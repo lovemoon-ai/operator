@@ -2,6 +2,9 @@ extends Node
 ## One system-owned menu, shared across input modes and robot sessions.
 signal connection_requested(connect_requested: bool)
 signal settings_requested
+## The user toggled the robot video panel from the system menu
+## (true = show, false = hide). Headset-local; not a Blueprint event.
+signal video_visibility_requested(visible: bool)
 
 const Runtime := preload("res://scripts/blueprint/blueprint_runtime.gd")
 const SystemBlueprint := preload("res://scripts/blueprint/system_menu_blueprint.gd")
@@ -65,6 +68,9 @@ func update_context(connected: bool, connecting: bool, enabled: bool) -> void:
 	var remote: Dictionary = robot_runtime.controller_status() if robot_runtime != null and connected else {}
 	_can_recenter = connected and robot_runtime != null and robot_runtime.can_recenter()
 	var state := indicator_state(connected, connecting, remote)
+	var video_present := connected and robot_runtime != null \
+		and not robot_runtime.user_overridable_component_id("video_panel").is_empty()
+	var video_minimized := video_present and video_panel_minimized(robot_runtime)
 	var detail := str(remote.get("message", "")) if connected else tr("UI_CONNECT_ROBOT_HINT")
 	if not _last_error.is_empty():
 		detail = _last_error
@@ -81,6 +87,8 @@ func update_context(connected: bool, connecting: bool, enabled: bool) -> void:
 		"local.connection_available": enabled,
 		"local.can_recenter": enabled and _can_recenter,
 		"local.recenter_value": false, "local.state": state,
+		"local.video_visible": not video_minimized,
+		"local.video_toggle_available": enabled and video_present,
 		"local.left_tracked": enabled and _tracked(_left),
 		"local.right_tracked": enabled and _tracked(_right),
 	}
@@ -140,6 +148,15 @@ func _on_menu_item(item: Dictionary) -> void:
 		robot_runtime.dispatch_menu(token, bool(item.get("value", false)))
 
 
+## True while the user has hidden the Blueprint's video panel (override false).
+static func video_panel_minimized(blueprint_runtime: BlueprintRuntime) -> bool:
+	var component_id := blueprint_runtime.user_overridable_component_id("video_panel")
+	if component_id.is_empty():
+		return false
+	var override_value: Variant = blueprint_runtime.user_visibility_override(component_id)
+	return override_value is bool and not bool(override_value)
+
+
 static func indicator_state(connected: bool, connecting: bool, remote: Dictionary) -> String:
 	if connecting:
 		return "busy"
@@ -168,6 +185,9 @@ func _on_local_action(event: Dictionary) -> void:
 		"connection":
 			_last_error = ""
 			connection_requested.emit(bool(event.get("value", false)))
+		"video_toggle":
+			# A menu_item click carries the requested new value.
+			video_visibility_requested.emit(bool(event.get("value", true)))
 		"recenter":
 			if _can_recenter and not robot_runtime.recenter_robot(2.0):
 				_last_error = tr("UI_RECENTER_ROBOT_FAILED")

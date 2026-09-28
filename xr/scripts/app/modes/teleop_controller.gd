@@ -656,6 +656,9 @@ func _create_settings_ui_nodes() -> void:
 	_controller_shell.call("configure", _origin, _camera, _left_controller, _right_controller, _tracking_provider, _blueprint_runtime)
 	_controller_shell.connect("connection_requested", _on_controller_connection_requested)
 	_controller_shell.connect("settings_requested", _on_settings_button_pressed)
+	_controller_shell.connect("video_visibility_requested", _on_video_visibility_requested, CONNECT_DEFERRED)
+	if _robot_view != null and _robot_view.has_signal("minimize_requested"):
+		_robot_view.connect("minimize_requested", _on_video_minimize_requested, CONNECT_DEFERRED)
 
 
 func _update_controller_shell() -> void:
@@ -1967,13 +1970,27 @@ func _on_blueprint_external_view_changed(
 			)
 
 
+## Last follow_camera / distance the Blueprint asked for. external_view_changed
+## fires on every bound-value change (status text ticks each second while
+## recording, mode changes, ...); re-applying the placement properties each
+## time snapped the panel back to the Blueprint distance and threw away the
+## user's own adjustment. Apply them only when the Blueprint's value changes.
+var _blueprint_video_placement := {}
+
+
 func _apply_blueprint_video_panel(visible: bool, properties: Dictionary) -> void:
 	if _robot_view == null:
 		return
 	if properties.has("follow_camera"):
-		_robot_view.follow_camera = bool(properties["follow_camera"])
+		var follow := bool(properties["follow_camera"])
+		if _blueprint_video_placement.get("follow_camera") != follow:
+			_blueprint_video_placement["follow_camera"] = follow
+			_robot_view.follow_camera = follow
 	if properties.has("distance") and _robot_view.has_method("set_panel_distance"):
-		_robot_view.call("set_panel_distance", float(properties["distance"]))
+		var distance := float(properties["distance"])
+		if _blueprint_video_placement.get("distance") != distance:
+			_blueprint_video_placement["distance"] = distance
+			_robot_view.call("set_panel_distance", distance)
 	if _robot_view.has_method("set_status_text"):
 		_robot_view.call(
 			"set_status_text",
@@ -2000,7 +2017,42 @@ func _on_blueprint_visibility_override_requested(
 	_sync_blueprint_visibility_options()
 
 
+## Blueprint component that owns the video panel's visibility, or "" when the
+## active session has none (manual/XRoboToolkit modes, no robot Blueprint).
+func _blueprint_video_panel_id() -> String:
+	if _blueprint_runtime == null or _active_target != _outside_target:
+		return ""
+	return _blueprint_runtime.user_overridable_component_id("video_panel")
+
+
+## Minimize hides the panel through the user visibility override so the
+## host's periodic `visible` state cannot re-show it. Without a Blueprint
+## video panel there is no recovery row in the system menu, so the sidecar
+## does not offer Minimize at all (see _sync_video_minimize_available).
+func _on_video_minimize_requested() -> void:
+	var component_id := _blueprint_video_panel_id()
+	if component_id.is_empty():
+		return
+	_on_blueprint_visibility_override_requested(component_id, false)
+
+
+## System-menu show/hide. Hide uses the same user override as the sidecar
+## Minimize; show clears it rather than forcing true, so the host's visible
+## binding applies again.
+func _on_video_visibility_requested(visible: bool) -> void:
+	var component_id := _blueprint_video_panel_id()
+	if component_id.is_empty():
+		return
+	_on_blueprint_visibility_override_requested(component_id, null if visible else false)
+
+
+func _sync_video_minimize_available() -> void:
+	if _robot_view != null and _robot_view.has_method("set_minimize_available"):
+		_robot_view.call("set_minimize_available", not _blueprint_video_panel_id().is_empty())
+
+
 func _sync_blueprint_visibility_options() -> void:
+	_sync_video_minimize_available()
 	if _settings_ui == null or not _settings_ui.has_method("set_blueprint_visibility_options"):
 		return
 	var options: Array = []

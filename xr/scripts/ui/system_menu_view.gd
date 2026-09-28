@@ -4,7 +4,7 @@ signal item_activated(item: Dictionary)
 const MENU_ACTION := &"menu_button"
 const HEIGHT_ABOVE_CONTROLLER_M := 0.24
 const PAGE_SIZE := 2
-const SYSTEM_ROW_LIMIT := 3
+const SYSTEM_ROW_LIMIT := 4
 var _groups := {"system": [], "robot": []}
 var _rows: Dictionary = {}
 var _page := 0
@@ -69,7 +69,7 @@ func _build_slots() -> void:
 	var hidden_system_height := (SYSTEM_ROW_LIMIT - system_rows) * 74
 	# Robot rows can arrive while the menu is open; resizing through the
 	# rebinding path keeps the panel from being drawn into its old swapchain.
-	set_viewport_size(Vector2i(360, (574 if expanded else 354) - hidden_system_height))
+	set_viewport_size(Vector2i(360, (648 if expanded else 428) - hidden_system_height))
 	var root := Control.new()
 	_viewport.add_child(root)
 	_title = _label(root, tr("UI_CONTROLLER_SESSION_MENU"), Rect2(18, 8, 324, 34), 25)
@@ -78,13 +78,13 @@ func _build_slots() -> void:
 			root, StringName("system_%d" % index), Rect2(18, 48 + index * 74, 324, 64)
 		)
 	if expanded:
-		var robot_heading_y := 264 - hidden_system_height
+		var robot_heading_y := 338 - hidden_system_height
 		_label(root, tr("UI_MENU_ROBOT_ACTIONS"), Rect2(18, robot_heading_y, 324, 26), 18)
 		_add_action_button(root, &"robot_0", Rect2(18, robot_heading_y + 30, 324, 70))
 		_add_action_button(root, &"robot_1", Rect2(18, robot_heading_y + 110, 324, 70))
 		_add_action_button(root, &"previous", Rect2(18, robot_heading_y + 190, 156, 44))
 		_add_action_button(root, &"next", Rect2(186, robot_heading_y + 190, 156, 44))
-	var detail_y := (504 if expanded else 270) - hidden_system_height
+	var detail_y := (578 if expanded else 344) - hidden_system_height
 	_detail_label = _label(root, "", Rect2(18, detail_y, 324, 74), 17)
 	_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for button_v in _buttons.values():

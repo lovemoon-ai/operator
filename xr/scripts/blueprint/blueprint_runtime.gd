@@ -324,6 +324,28 @@ func set_user_visibility_override(component_id: String, visible: Variant) -> voi
 	menu_changed.emit()
 
 
+## Id of the first active component with this primitive implementation whose
+## visibility the user may override, or "" when none is declared.
+func user_overridable_component_id(implementation: String) -> String:
+	for component_id in _component_order:
+		var entry_v: Variant = _components.get(component_id, null)
+		if not entry_v is Dictionary:
+			continue
+		var entry := entry_v as Dictionary
+		if str(entry.get("implementation", "")) != implementation:
+			continue
+		var spec: Dictionary = entry.get("spec", {})
+		if BlueprintContract.user_visibility_overridable(spec):
+			return component_id
+	return ""
+
+
+## The user's visibility override for a component: true/false, or null when
+## the Blueprint's own visible binding applies.
+func user_visibility_override(component_id: String) -> Variant:
+	return _user_visibility_overrides.get(component_id, null)
+
+
 func user_visibility_options() -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	for component_id in _component_order:

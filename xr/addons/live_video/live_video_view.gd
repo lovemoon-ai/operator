@@ -5,6 +5,10 @@ extends Node3D
 ## sends them to the Android MediaCodec decoder singleton, and presents the
 ## decoded output via AHB, YUV-plane, or RGBA texture paths.
 
+## The user pressed Minimize in the sidecar. The view only closes its menu;
+## the owner decides how the panel is hidden (and later restored).
+signal minimize_requested
+
 const VideoLatencyTracker = preload("res://addons/live_video/live_video_latency.gd")
 const VideoPanelSidecarScript = preload("res://scripts/ui/video_panel_sidecar.gd")
 const VideoPerformancePanelScript = preload("res://scripts/ui/video_performance_panel.gd")
@@ -35,6 +39,7 @@ var _system_performance_panel: Node3D
 var _more_button: Node3D
 var _status_bar: Node3D
 var _video_menu_open := false
+var _minimize_available := false
 var _status_state := ""
 var _status_message := ""
 
@@ -196,9 +201,13 @@ func _ensure_panel_sidecar() -> void:
 		_panel_sidecar.connect("reset_requested", reset_panel_position)
 	if _panel_sidecar.has_signal("distance_lock_changed"):
 		_panel_sidecar.connect("distance_lock_changed", set_panel_distance_locked)
+	if _panel_sidecar.has_signal("minimize_requested"):
+		_panel_sidecar.connect("minimize_requested", _on_sidecar_minimize_requested)
 	add_child(_panel_sidecar)
 	if _panel_sidecar.has_method("set_distance_locked"):
 		_panel_sidecar.call("set_distance_locked", panel_distance_locked)
+	if _panel_sidecar.has_method("set_minimize_available"):
+		_panel_sidecar.call("set_minimize_available", _minimize_available)
 	_performance_panel = VideoPerformancePanelScript.new()
 	_performance_panel.name = "VideoPerformancePanel"
 	add_child(_performance_panel)
@@ -271,6 +280,24 @@ func set_status_text(state: String, message: String) -> void:
 	if _status_bar != null and _status_bar.has_method("set_status"):
 		_status_bar.call("set_status", state, message)
 	_update_panel_visibility()
+
+
+## Owner-controlled: show the sidecar Minimize button only while the owner
+## can hide the panel and offer a way to bring it back.
+func set_minimize_available(available: bool) -> void:
+	_minimize_available = available
+	if _panel_sidecar != null and _panel_sidecar.has_method("set_minimize_available"):
+		_panel_sidecar.call("set_minimize_available", available)
+
+
+func is_minimize_available() -> bool:
+	return _minimize_available
+
+
+func _on_sidecar_minimize_requested() -> void:
+	_video_menu_open = false
+	_update_panel_visibility()
+	minimize_requested.emit()
 
 
 func _toggle_video_menu() -> void:

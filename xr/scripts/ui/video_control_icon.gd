@@ -1,7 +1,7 @@
 extends Control
 class_name VideoControlIcon
 
-enum Kind { MORE, LOCKED, UNLOCKED }
+enum Kind { MORE, LOCKED, UNLOCKED, MINIMIZE }
 
 const COLOR := Color("fff4e6")
 const STROKE := 5.0
@@ -19,6 +19,15 @@ func _draw() -> void:
 		Kind.MORE:
 			for offset in [-18.0, 0.0, 18.0]:
 				draw_circle(center + Vector2(offset, 0.0), 5.0, COLOR)
+		Kind.MINIMIZE:
+			# Down arrow onto a baseline: "put the panel away".
+			draw_line(center + Vector2(0.0, -26.0), center + Vector2(0.0, 4.0), COLOR, STROKE, true)
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-13.0, -9.0),
+				center + Vector2(0.0, 4.0),
+				center + Vector2(13.0, -9.0),
+			]), COLOR, STROKE, true)
+			draw_line(center + Vector2(-22.0, 20.0), center + Vector2(22.0, 20.0), COLOR, STROKE, true)
 		Kind.LOCKED, Kind.UNLOCKED:
 			var body := Rect2(center + Vector2(-20.0, -2.0), Vector2(40.0, 31.0))
 			draw_style_box(_lock_body_style(), body)

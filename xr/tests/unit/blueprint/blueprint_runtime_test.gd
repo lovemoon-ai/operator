@@ -9,6 +9,8 @@ const TeleopControllerScript = preload(
 	"res://scripts/app/modes/teleop_controller.gd"
 )
 const SessionScript = preload("res://scripts/network/session.gd")
+const SystemMenuHostScript = preload("res://scripts/blueprint/system_menu_host.gd")
+const SystemMenuBlueprintScript = preload("res://scripts/blueprint/system_menu_blueprint.gd")
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
@@ -512,8 +514,15 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	runtime.set_user_visibility_override("status", false)
 	t.is_true(runtime.component_visible("status"), "non-overridable components ignore user changes")
 	var builtin_override_change_count := builtin_changes.size()
+	t.eq(runtime.user_overridable_component_id("video_panel"), "fpv",
+		"the video panel id is resolved from the active Blueprint")
+	t.eq(runtime.user_visibility_override("fpv"), null, "no override until the user minimizes")
+	t.is_false(SystemMenuHostScript.video_panel_minimized(runtime),
+		"Show video row stays hidden while the robot owns visibility")
 	runtime.set_user_visibility_override("fpv", false)
 	t.is_false(runtime.component_visible("fpv"), "user override hides an XR-owned view")
+	t.is_true(SystemMenuHostScript.video_panel_minimized(runtime),
+		"a minimized video panel offers the Show video row")
 	t.eq(
 		builtin_changes.size(),
 		builtin_override_change_count + 1,
@@ -521,6 +530,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	runtime.set_user_visibility_override("fpv", null)
 	t.is_true(runtime.component_visible("fpv"), "clearing override restores the robot video gate")
+	t.is_false(SystemMenuHostScript.video_panel_minimized(runtime),
+		"Show video row hides again once the override is cleared")
 	runtime.set_suspended(true)
 	t.is_false(runtime.component_visible("message"), "suspending the host hides Blueprint UI")
 	t.is_false(runtime.component_visible("fpv"), "suspending the host closes external views")
@@ -578,6 +589,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
 		"clear closes every XR-owned view")
 	t.eq(runtime.component_count(), 0, "clear removes all blueprint components")
+	t.eq(runtime.user_overridable_component_id("video_panel"), "",
+		"no video panel id without an active Blueprint")
+	t.eq(
+		(BlueprintContract.parse_blueprint(SystemMenuBlueprintScript.definition()).get("errors", []) as Array).size(),
+		0,
+		"the local system menu Blueprint (with Show video) stays valid",
+	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
 	origin.free()
 

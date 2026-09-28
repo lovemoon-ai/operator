@@ -38,6 +38,20 @@ static func definition() -> Dictionary:
 			"available": "local.can_recenter",
 			"visible": "local.can_recenter",
 		},
+	}, {
+		# App-owned show/hide of the robot video panel. Always offered while
+		# a robot session declares a video panel; the robot's Blueprint does
+		# not control it. value=true (shown) reads "Hide video".
+		"id": "video_toggle", "type": "menu_item", "user_overridable": false,
+		"properties": {"title": "", "action": "video.toggle",
+			"locked_text": str(TranslationServer.translate("UI_VIDEO_SHOW_MINIMIZED")),
+			"unlocked_text": str(TranslationServer.translate("UI_VIDEO_HIDE")),
+			"unavailable_text": str(TranslationServer.translate("UI_VIDEO_SHOW_MINIMIZED"))},
+		"bindings": {
+			"value": "local.video_visible",
+			"available": "local.video_toggle_available",
+			"visible": "local.video_toggle_available",
+		},
 	}]
 	for hand in ["left", "right"]:
 		components.append({

@@ -3,11 +3,12 @@ class_name VideoPanelSidecar
 
 signal reset_requested
 signal distance_lock_changed(locked: bool)
+signal minimize_requested
 
 const RESET_ICON := preload("res://assets/icons/reset.svg")
 const VideoControlIconScript := preload("res://scripts/ui/video_control_icon.gd")
-const VIEWPORT_SIZE := Vector2i(360, 156)
-const PANEL_SIZE := Vector2(0.9, 0.39)
+const VIEWPORT_SIZE := Vector2i(516, 156)
+const PANEL_SIZE := Vector2(1.29, 0.39)
 const COL_BACKGROUND := Color(0.025, 0.032, 0.040, 0.94)
 const COL_BORDER := Color(1.0, 0.647, 0.169, 0.92)
 
@@ -15,6 +16,7 @@ var _reset_button: Button
 var _lock_button: Button
 var _lock_icon: Control
 var _distance_locked := true
+var _minimize_container: Control
 
 
 func _init() -> void:
@@ -110,10 +112,56 @@ func _build_content(viewport: SubViewport) -> void:
 	_lock_button.add_child(_lock_icon)
 	_refresh_lock_button()
 
+	# Only offered while an owner can restore the panel again (see
+	# set_minimize_available); hidden by default.
+	_minimize_container = CenterContainer.new()
+	_minimize_container.custom_minimum_size.x = 132
+	_minimize_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_minimize_container.visible = false
+	content.add_child(_minimize_container)
+
+	var minimize_button := Button.new()
+	minimize_button.text = ""
+	minimize_button.tooltip_text = tr("UI_VIDEO_MINIMIZE")
+	minimize_button.focus_mode = Control.FOCUS_NONE
+	minimize_button.custom_minimum_size = Vector2(124, 104)
+	minimize_button.add_theme_stylebox_override(
+		"normal", _button_style(Color(0.10, 0.12, 0.14, 0.98))
+	)
+	minimize_button.add_theme_stylebox_override(
+		"hover", _button_style(Color(0.16, 0.18, 0.20, 1.0))
+	)
+	minimize_button.add_theme_stylebox_override(
+		"pressed", _button_style(Color(0.22, 0.20, 0.14, 1.0))
+	)
+	minimize_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	minimize_button.mouse_entered.connect(func() -> void: _play_feedback("hover", -5.0, self))
+	minimize_button.pressed.connect(_on_minimize_pressed)
+	_minimize_container.add_child(minimize_button)
+	var minimize_icon: Control = VideoControlIconScript.new()
+	minimize_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	minimize_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimize_icon.call("set_kind", VideoControlIconScript.Kind.MINIMIZE)
+	minimize_button.add_child(minimize_icon)
+
 
 func _on_reset_pressed() -> void:
 	_play_feedback("click", 0.0, self)
 	reset_requested.emit()
+
+
+func _on_minimize_pressed() -> void:
+	_play_feedback("click", 0.0, self)
+	minimize_requested.emit()
+
+
+func set_minimize_available(available: bool) -> void:
+	if _minimize_container != null:
+		_minimize_container.visible = available
+
+
+func is_minimize_available() -> bool:
+	return _minimize_container != null and _minimize_container.visible
 
 
 func set_distance_locked(locked: bool) -> void:
