@@ -12,8 +12,13 @@ signal telemetry_received(data: Dictionary)
 signal blueprint_received(blueprint: Dictionary)
 signal blueprint_cleared()
 signal blueprint_state_received(state: Dictionary)
+## A host StreamsControl (capture_streams_v1), already shape-validated.
+signal streams_control_received(control: Dictionary)
 
 var tcp_handler: TcpHandler
+## Capabilities this build adds to Hello beyond the fixed set (e.g.
+## capture_streams_v1 and stream.<name> when a capture stack is present).
+var extra_capabilities: Array = []
 var _handshake_done: bool = false
 var _is_legacy: bool = false
 var _blueprint_enabled: bool = false
@@ -21,6 +26,12 @@ var _descriptor: Dictionary = {}
 var _handshake_timer: float = 0.0
 const HANDSHAKE_TIMEOUT: float = 3.0
 const DEDICATED_TELEMETRY_CAPABILITY := "dedicated_telemetry_v1"
+## Published 0.2.x bridges enable Blueprint only when Hello carries their exact
+## spec hash. This headset reads that additive subset of blueprint_v1, so it
+## keeps advertising it; 1.x peers match on blueprint_v1 alone. Frozen list.
+const LEGACY_BLUEPRINT_SPEC_CAPABILITIES := [
+	"blueprint_v1@sha256:85fc4ff0499ed3dbc3949778f9d5ba57806c2ab5632693be909108af1e4395b2",
+]
 
 
 func start_handshake() -> void:
@@ -28,26 +39,32 @@ func start_handshake() -> void:
 	_is_legacy = false
 	_handshake_timer = 0.0
 	# Send Hello
-	var hello := hello_payload()
+	var hello := hello_payload(extra_capabilities)
 	var json_bytes = JSON.stringify(hello).to_utf8_buffer()
 	tcp_handler.send_command("Hello", json_bytes)
 	print("[Session] Hello sent, waiting for DeviceDescriptor...")
 
 
-static func hello_payload() -> Dictionary:
+static func hello_payload(extra: Array = []) -> Dictionary:
+	var capabilities: Array = [
+		"xr_state_v1",
+		DEDICATED_TELEMETRY_CAPABILITY,
+		BlueprintPrimitiveSpec.CAPABILITY,
+		BlueprintPrimitiveSpec.SPEC_CAPABILITY,
+	] + LEGACY_BLUEPRINT_SPEC_CAPABILITIES + [
+		"hand_tracking",
+		"body_tracking",
+		"motion_trackers",
+		"controller",
+	]
+	for capability_v in extra:
+		var capability := str(capability_v)
+		if not capability.is_empty() and not capabilities.has(capability):
+			capabilities.append(capability)
 	return {
 		"version": "2.0",
 		"client": "godot",
-		"capabilities": [
-			"xr_state_v1",
-			DEDICATED_TELEMETRY_CAPABILITY,
-			BlueprintPrimitiveSpec.CAPABILITY,
-			BlueprintPrimitiveSpec.SPEC_CAPABILITY,
-			"hand_tracking",
-			"body_tracking",
-			"motion_trackers",
-			"controller",
-		],
+		"capabilities": capabilities,
 	}
 
 
@@ -85,7 +102,7 @@ func handle_command(command: String, data: PackedByteArray) -> bool:
 		BlueprintPrimitiveSpec.BLUEPRINT_COMMAND:
 			if not _blueprint_enabled:
 				push_warning(
-					"[Session] Ignoring Blueprint without an exact descriptor spec match"
+					"[Session] Ignoring Blueprint from a host without blueprint_v1"
 				)
 				return true
 			var blueprint_json := data.get_string_from_utf8()
@@ -100,6 +117,10 @@ func handle_command(command: String, data: PackedByteArray) -> bool:
 					parsed_blueprint as Dictionary
 				)
 				var blueprint_errors: Array = blueprint_result.get("errors", [])
+				var ignored: Array = blueprint_result.get("ignored", [])
+				if not ignored.is_empty():
+					push_warning("[Session] Blueprint entries unsupported by this headset, ignored: %s" % str(ignored))
+				parsed_blueprint = blueprint_result.get("blueprint", parsed_blueprint)
 				if blueprint_errors.is_empty():
 					print(
 						"[Session] Blueprint received id=%s revision=%d components=%d"
@@ -118,7 +139,7 @@ func handle_command(command: String, data: PackedByteArray) -> bool:
 		BlueprintPrimitiveSpec.STATE_COMMAND:
 			if not _blueprint_enabled:
 				push_warning(
-					"[Session] Ignoring BlueprintState without an exact descriptor spec match"
+					"[Session] Ignoring BlueprintState from a host without blueprint_v1"
 				)
 				return true
 			var parsed_state: Variant = JSON.parse_string(data.get_string_from_utf8())
@@ -146,6 +167,17 @@ func handle_command(command: String, data: PackedByteArray) -> bool:
 					)
 				return true
 			push_warning("[Session] BlueprintState payload must be an object")
+			return true
+		StreamsContract.CONTROL_COMMAND:
+			if not extra_capabilities.has(StreamsContract.CAPABILITY):
+				push_warning("[Session] Ignoring StreamsControl: capture streams were not advertised")
+				return true
+			var control_result := StreamsContract.parse_control(JSON.parse_string(data.get_string_from_utf8()))
+			var control_errors: Array = control_result.get("errors", [])
+			if control_errors.is_empty():
+				streams_control_received.emit(control_result.get("control", {}) as Dictionary)
+			else:
+				push_warning("[Session] Invalid StreamsControl: %s" % str(control_errors))
 			return true
 	return false
 
@@ -178,6 +210,18 @@ func send_blueprint_event(event: Dictionary) -> Error:
 		return ERR_INVALID_DATA
 	return tcp_handler.send_command(
 		BlueprintPrimitiveSpec.EVENT_COMMAND, JSON.stringify(event).to_utf8_buffer()
+	)
+
+
+## Reports the effective capture-stream composition to the host
+## (operator.streams_status.v1). Only sent when capture streams were advertised.
+func send_streams_status(status: Dictionary) -> Error:
+	if tcp_handler == null or not tcp_handler.is_connected_to_robot():
+		return ERR_CONNECTION_ERROR
+	if not extra_capabilities.has(StreamsContract.CAPABILITY):
+		return ERR_UNAVAILABLE
+	return tcp_handler.send_command(
+		StreamsContract.STATUS_COMMAND, JSON.stringify(status).to_utf8_buffer()
 	)
 
 
@@ -221,8 +265,7 @@ static func descriptor_supports_blueprint(descriptor: Dictionary) -> bool:
 	if not capabilities_v is Dictionary:
 		return false
 	var capabilities := capabilities_v as Dictionary
-	return (
-		capabilities.get(BlueprintPrimitiveSpec.CAPABILITY) == true
-		and str(capabilities.get(BlueprintPrimitiveSpec.SPEC_HASH_CAPABILITY, ""))
-			== BlueprintPrimitiveSpec.SPEC_SHA256
-	)
+	# Compatibility is the major contract (blueprint_v1); minor spec additions
+	# on either side are skipped by BlueprintContract, so the hash is only
+	# diagnostic.
+	return capabilities.get(BlueprintPrimitiveSpec.CAPABILITY) == true

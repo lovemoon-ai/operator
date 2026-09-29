@@ -1,9 +1,9 @@
 # Rust Side Architecture
 
-`robot/` is a Rust workspace for the robot/server side of Operator.
+`rust/` is a Rust workspace for the robot/server side of Operator.
 
 ```text
-robot/
+rust/
   Cargo.toml
   configs/
     xr-bridge-default.yaml
@@ -36,8 +36,8 @@ same implementation through bindings.
 
 Key paths:
 
-- `robot/crates/operator/src/lib.rs`
-- `robot/crates/operator-c/src/lib.rs`
+- `rust/crates/operator/src/lib.rs`
+- `rust/crates/operator-c/src/lib.rs`
 - `cpp/liboperator/include/operator/operator.hpp`
 
 `operator-c` exports the stable C ABI as `liboperator.a` and `liboperator.so`.
@@ -56,11 +56,11 @@ Internal protocol crate used by the public SDK and robot services. It owns:
 
 Key paths:
 
-- `robot/crates/teleop-protocol/src/wire.rs`
-- `robot/crates/teleop-protocol/src/descriptor.rs`
-- `robot/crates/teleop-protocol/src/transport.rs`
-- `robot/crates/teleop-protocol/src/adapter.rs`
-- `robot/crates/teleop-protocol/src/xr_state.rs`
+- `rust/crates/teleop-protocol/src/wire.rs`
+- `rust/crates/teleop-protocol/src/descriptor.rs`
+- `rust/crates/teleop-protocol/src/transport.rs`
+- `rust/crates/teleop-protocol/src/adapter.rs`
+- `rust/crates/teleop-protocol/src/xr_state.rs`
 
 ### `robot-service`
 
@@ -70,10 +70,10 @@ adapter endpoint. This is the default process to run next to a robot.
 
 Key paths:
 
-- `robot/crates/robot-service/src/main.rs`
-- `robot/configs/mujoco_so101.yaml`
-- `robot/configs/so101_real.yaml`
-- `robot/configs/so101_dual_real.yaml`
+- `rust/crates/robot-service/src/main.rs`
+- `rust/configs/mujoco_so101.yaml`
+- `rust/configs/so101_real.yaml`
+- `rust/configs/so101_dual_real.yaml`
 
 ### `xr-bridge`
 
@@ -89,14 +89,14 @@ Bridge between XR clients and robot/video sources. It owns:
 
 Key paths:
 
-- `robot/crates/xr-bridge/src/main.rs`
-- `robot/crates/xr-bridge/src/service.rs`
-- `robot/crates/xr-bridge/src/discovery.rs`
-- `robot/crates/xr-bridge/src/pose_server.rs`
-- `robot/crates/xr-bridge/src/pose_udp_server.rs`
-- `robot/crates/xr-bridge/src/telemetry_server.rs`
-- `robot/crates/xr-bridge/src/video/`
-- `robot/crates/xr-bridge/src/sdk.rs`
+- `rust/crates/xr-bridge/src/main.rs`
+- `rust/crates/xr-bridge/src/service.rs`
+- `rust/crates/xr-bridge/src/discovery.rs`
+- `rust/crates/xr-bridge/src/pose_server.rs`
+- `rust/crates/xr-bridge/src/pose_udp_server.rs`
+- `rust/crates/xr-bridge/src/telemetry_server.rs`
+- `rust/crates/xr-bridge/src/video/`
+- `rust/crates/xr-bridge/src/sdk.rs`
 
 ### `pyoperator-native`
 
@@ -118,7 +118,8 @@ Device abstraction and concrete robot drivers. It owns:
 - pose mapping (the single operator→robot retarget, shared by all drivers);
 - MuJoCo SO-101 driver path (`mujoco_so101`, spawns the sim as a subprocess);
 - real SO-101 driver path (`lerobot_link`, listens for a LeRobot `vr_operator`
-  plugin that owns IK and the Feetech bus);
+  plugin that owns IK and the Feetech bus; the plugin now lives in the
+  `so101-dual-arm` project, whose Python host replaces this path);
 - dual real SO-101 path with one endpoint and one plugin process per arm;
 - server that consumes bridge-side commands.
 
@@ -127,11 +128,11 @@ ever receive robot base-frame targets.
 
 Key paths:
 
-- `robot/crates/robot-adapter/src/main.rs`
-- `robot/crates/robot-adapter/src/device.rs`
-- `robot/crates/robot-adapter/src/devices/`
-- `robot/crates/robot-adapter/src/control/`
-- `robot/crates/robot-adapter/src/server.rs`
+- `rust/crates/robot-adapter/src/main.rs`
+- `rust/crates/robot-adapter/src/device.rs`
+- `rust/crates/robot-adapter/src/devices/`
+- `rust/crates/robot-adapter/src/control/`
+- `rust/crates/robot-adapter/src/server.rs`
 
 ### `e2e-tests`
 
@@ -147,7 +148,7 @@ adapters use `liboperator` for shared SDK behavior and follow the adapter wire
 boundary as it evolves; unknown messages must not be mistaken for motion
 commands.
 
-`examples/unitree-g1d/` is the first such client. It is a C++17 process
+The `unitree-g1d` project (outside this repository) is the first such client. It is a C++17 process
 using Unitree SDK2/DDS and serves the standard `[4-byte little-endian
 length][JSON]` protocol over UDS or TCP. It controls the mobile base and lift,
 and runs a self-contained G1-D 7-DoF IK solver for both arms. Each arm accepts a
@@ -162,12 +163,8 @@ to the adapter and is never granted by Blueprint UI state.
 
 Key paths:
 
-- `examples/unitree-g1d/README.md`
-- `examples/unitree-g1d/src/main.cpp`
-- `examples/unitree-g1d/src/unitree_backend.cpp`
-- `examples/unitree-g1d/config/unitree_g1d_descriptor.json`
-- `examples/unitree-g1d/config/unitree_g1d_blueprint.json`
-- `examples/unitree-g1d/config/unitree_g1d_bridge.yaml`
+- `unitree-g1d`: `README.md`, `src/main.cpp`, `src/unitree_backend.cpp`,
+  `config/unitree_g1d_{descriptor,blueprint}.json`, `config/unitree_g1d_bridge.yaml`
 - `cpp/liboperator/include/operator/operator.hpp`
 
 ## Runtime Responsibilities
@@ -179,7 +176,7 @@ The robot side keeps these concerns separate even when they run inside
 - process composition belongs in `robot-service`;
 - network fan-out and video transport belong in `xr-bridge`;
 - device control and safety belong in `robot-adapter`;
-- vendor-native device control may live in `examples/`, behind the same
+- vendor-native device control lives in separate projects, behind the same
   adapter protocol boundary;
 - Python process embedding belongs in `pyoperator-native` and `python/`;
 - scenario-level verification belongs in `e2e-tests` or top-level shell tests.
@@ -210,11 +207,11 @@ not select Unitree/Galbot/SO101 profiles or connect to retargeting-service on
 the robot's behalf. If an outside robot needs retargeting-service, that is an
 internal robot-side dependency behind `robot-service`.
 
-Current config examples live in `robot/configs/`.
+Current config examples live in `rust/configs/`.
 
 ## Common Commands
 
-Run from `robot/`:
+Run from `rust/`:
 
 ```bash
 cargo build --release
@@ -230,15 +227,15 @@ cargo run -p robot-service -- --config configs/mujoco_so101.yaml
 Run the G1-D native adapter and the existing bridge as two processes:
 
 ```bash
-# Terminal 1, from the repository root
-examples/unitree-g1d/build/operator-g1d-client \
+# Terminal 1, from the unitree-g1d project
+build/operator-g1d-client \
   --backend mock \
-  --descriptor examples/unitree-g1d/config/unitree_g1d_descriptor.json \
-  --blueprint examples/unitree-g1d/config/unitree_g1d_blueprint.json
+  --descriptor config/unitree_g1d_descriptor.json \
+  --blueprint config/unitree_g1d_blueprint.json
 
-# Terminal 2, from the repository root
-cargo run --manifest-path robot/Cargo.toml -p xr-bridge -- \
-  --config examples/unitree-g1d/config/unitree_g1d_bridge.yaml
+# Terminal 2, from this repository's root
+cargo run --manifest-path rust/Cargo.toml -p xr-bridge -- \
+  --config /path/to/unitree-g1d/config/unitree_g1d_bridge.yaml
 ```
 
 The real SO-101 path runs as **two processes**: `robot-service` does not touch
@@ -249,7 +246,7 @@ and a LeRobot `vr_operator` teleoperator plugin dials in.
 # Terminal 1
 cargo run -p robot-service -- --config configs/so101_real.yaml
 
-# Terminal 2 (venv with lerobot_teleoperator_vr_operator installed)
+# Terminal 2 (the so101-dual-arm project's venv, which installs its plugin/)
 lerobot-teleoperate \
   --teleop.type=vr_operator \
   --teleop.endpoint=uds:/tmp/lerobot-vr.sock \

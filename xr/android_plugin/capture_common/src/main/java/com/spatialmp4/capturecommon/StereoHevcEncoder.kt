@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Bundle
 import android.util.Log
 import com.spatialmp4.contract.Intrinsics
 import com.spatialmp4.contract.RgbStreamConfig
@@ -54,13 +55,29 @@ class StereoHevcEncoder(
     private val onMonoEncoded: () -> Unit = {},
     private val onPacketEmitted: () -> Unit = {}
 ) {
-    private val frameDurationUs = 1_000_000L / max(fps, 1)
+    // `fps` is the capture rate the camera and codec are configured for; the
+    // delivered rate can be lowered while running (setTargetRate).
+    private val rateGate = RgbRateGate(max(fps, 1))
+    private val frameDurationUs: Long
+        get() = rateGate.intervalUs
+    // The codec's GOP and rate control are sized for `fps`. While fewer frames
+    // are delivered, a keyframe is requested every ~1 s of delivered frames
+    // (0 = the codec's own 1 s interval applies) and after every rate change.
+    @Volatile
+    private var keyframeEveryFrames = 0
+    @Volatile
+    private var syncPending = false
+    private var deliveredSinceSync = 0
     private val normalizedCodec = RgbVideoCodec.normalize(rgbCodec)
     private val codecMimeType = mimeTypeForCodec(normalizedCodec)
     private val codecLabel = labelForCodec(normalizedCodec)
     private val encodedWidth = if (stereo) eyeWidth * 2 else eyeWidth
     private val encodedHeight = eyeHeight
     private val bufferInfo = MediaCodec.BufferInfo()
+    // Set once the codec config (CSD) reached the sink. Some encoders
+    // (Qualcomm c2.qti.hevc) publish it only as a BUFFER_FLAG_CODEC_CONFIG
+    // output buffer, with no csd-* in the output format.
+    private var rgbConfigured = false
     private var codec: MediaCodec? = null
     private var pendingLeft: CapturedYuvFrame? = null
     private var pendingRight: CapturedYuvFrame? = null
@@ -108,8 +125,12 @@ class StereoHevcEncoder(
 
         if (!stereo) {
             if (frame.eye == "left") {
-                encodePayload(buildMonoPayload(frame), frame.timestampNs, "left RGB frame")
-                onMonoEncoded()
+                if (!acceptFrame(frame.timestampNs)) {
+                    return
+                }
+                if (encodePayload(buildMonoPayload(frame), frame.timestampNs, "left RGB frame")) {
+                    onMonoEncoded()
+                }
             }
             return
         }
@@ -167,30 +188,85 @@ class StereoHevcEncoder(
     }
 
     private fun encodePair(left: CapturedYuvFrame, right: CapturedYuvFrame, timestampNs: Long) {
-        encodePayload(buildStereoPayload(left, right), timestampNs, "RGB pair")
-        onPairEncoded()
+        if (!acceptFrame(timestampNs)) {
+            return
+        }
+        if (encodePayload(buildStereoPayload(left, right), timestampNs, "RGB pair")) {
+            onPairEncoded()
+        }
     }
 
-    private fun encodePayload(payload: ByteArray, timestampNs: Long, label: String) {
-        val localCodec = codec ?: return
+    private fun encodePayload(payload: ByteArray, timestampNs: Long, label: String): Boolean {
+        val localCodec = codec ?: return false
         drainEncoder(false)
         val inputIndex = localCodec.dequeueInputBuffer(10_000)
         if (inputIndex < 0) {
             onError("$codecLabel encoder input buffer was not available; dropping $label")
-            return
+            return false
         }
         val inputBuffer = localCodec.getInputBuffer(inputIndex) ?: run {
             onError("$codecLabel encoder returned null input buffer")
-            return
+            return false
         }
         inputBuffer.clear()
         if (payload.size > inputBuffer.remaining()) {
             onError("$codecLabel input buffer too small: ${inputBuffer.remaining()} < ${payload.size}")
             localCodec.queueInputBuffer(inputIndex, 0, 0, timestampNs / 1000L, 0)
-            return
+            return false
         }
         inputBuffer.put(payload)
         localCodec.queueInputBuffer(inputIndex, 0, payload.size, timestampNs / 1000L, 0)
+        return true
+    }
+
+    /**
+     * Rate gate ahead of the (expensive) payload copy. Dropped frames still
+     * drain the codec so a low delivered rate never holds encoded packets back.
+     */
+    private fun acceptFrame(timestampNs: Long): Boolean {
+        if (codec != null) {
+            drainEncoder(false)
+        }
+        if (!rateGate.accept(timestampNs)) {
+            return false
+        }
+        val every = keyframeEveryFrames
+        if (syncPending || (every > 0 && deliveredSinceSync >= every)) {
+            syncPending = false
+            deliveredSinceSync = 0
+            setCodecParameter(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0, "keyframe request")
+        }
+        deliveredSinceSync++
+        return true
+    }
+
+    private fun setCodecParameter(key: String, value: Int, what: String) {
+        try {
+            codec?.setParameters(Bundle().apply { putInt(key, value) })
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "could not apply $codecLabel $what live: ${error.message}")
+        }
+    }
+
+    /**
+     * Changes the delivered rate and bitrate of the running capture without a
+     * restart. [fps] cannot exceed the capture rate the camera runs at; a
+     * non-positive [bitrateBps] keeps the configured bitrate.
+     */
+    fun setTargetRate(fps: Int, bitrateBps: Int): Boolean {
+        if (!rateGate.setTargetFps(fps)) {
+            return false
+        }
+        val captureFps = max(this.fps, 1)
+        val target = if (bitrateBps > 0) bitrateBps else bitrate
+        // Rate control budgets bits per frame at the capture rate; scale so
+        // the delivered frames average the requested bitrate.
+        val codecBitrate = (target.toLong() * captureFps / fps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        keyframeEveryFrames = if (fps < captureFps) fps else 0
+        syncPending = true
+        setCodecParameter(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, codecBitrate, "bitrate")
+        Log.i(TAG, "$codecLabel delivered rate $fps fps of capture $captureFps fps, bitrate $target (codec $codecBitrate)")
+        return true
     }
 
     private fun drainEncoder(endOfStream: Boolean) {
@@ -214,7 +290,17 @@ class StereoHevcEncoder(
                     }
                     val outputBuffer = localCodec.getOutputBuffer(outputIndex)
                     if (outputBuffer != null && bufferInfo.size > 0) {
-                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                        if (isConfig && !rgbConfigured) {
+                            outputBuffer.position(bufferInfo.offset)
+                            outputBuffer.limit(bufferInfo.offset + bufferInfo.size)
+                            emitRgbConfig(outputBuffer.toByteArray())
+                        } else if (!isConfig && !rgbConfigured) {
+                            onError("$codecLabel encoder produced frames before its codec config")
+                            localCodec.releaseOutputBuffer(outputIndex, false)
+                            return
+                        }
+                        if (!isConfig) {
                             // Forward the MediaCodec output buffer as-is to the
                             // sink: the SpatialDataSink contract documents
                             // data.remaining() as the packet bytes, valid only
@@ -245,11 +331,21 @@ class StereoHevcEncoder(
     }
 
     private fun configureNativeRgb(format: MediaFormat) {
-        val csd = collectCodecConfig(format)
-        if (csd.isEmpty()) {
-            onError("$codecLabel encoder output format did not include codec config")
+        if (rgbConfigured) {
             return
         }
+        val csd = collectCodecConfig(format)
+        if (csd.isEmpty()) {
+            // Delivered as a BUFFER_FLAG_CODEC_CONFIG output buffer instead
+            // (drainEncoder); frames before it are an error there.
+            Log.i(TAG, "$codecLabel output format carries no codec config; waiting for a codec-config buffer")
+            return
+        }
+        emitRgbConfig(csd)
+    }
+
+    private fun emitRgbConfig(csd: ByteArray) {
+        rgbConfigured = true
         // Hand the codec config through the SpatialDataSink contract. The
         // muxer is responsible for ICAM/ECAM/DSTR boxes -- it consumes the
         // per-camera intrinsics list we captured at construction time.

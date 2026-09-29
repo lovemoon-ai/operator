@@ -5,7 +5,7 @@ Recorded: 2026-09-21
 
 ## Why
 
-`examples/light-o1` drives a Unitree G1 from natural-language prompts. The
+The `light-o1` project (outside this repository) drives a Unitree G1 from natural-language prompts. The
 shipped Blueprint v1 spec has no way for the wearer to *type* text: prompts
 are chosen from a host-published library through `menu_item` rows, and
 arbitrary text has to be entered on the host terminal. The headset already
@@ -49,12 +49,12 @@ The generator must learn nothing new: `string` properties/bindings and a
 
 - `pyoperator.BlueprintComponent.text_input(...)` factory and Rust/C++ parity
   through the shared `operator` core (validation is spec-driven already).
-- `examples/light-o1`: replace the host-terminal path with a `text_input` row
+- `light-o1` project: replace the host-terminal path with a `text_input` row
   whose event calls `MotionSession.submit()`; keep the library rows.
 
 ## Validation
 
 - `python3 scripts/generate_blueprint_spec.py --check`, `cicd/validate_xr_features.py`.
 - `bash cicd/xr_module_harness.sh --suite teleop.settings` plus the new
-  `blueprint` device case on Quest and Pico; the APK must be rebuilt because
-  the spec hash changes and all three sides must match.
+  `blueprint` device case on Quest and Pico. A new primitive is a minor,
+  additive change: older APKs and hosts drop it and keep the rest working.
