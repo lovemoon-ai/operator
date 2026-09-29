@@ -84,7 +84,10 @@ func _track(source: Node3D, mesh: MeshInstance3D, material: StandardMaterial3D, 
 
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(_source):
+	# A lamp node already queued for deletion (BlueprintRuntime.clear) must
+	# not keep its layer on screen for another frame. (From duplicate task
+	# cc1327's status_lamp_layer.gd.)
+	if not is_instance_valid(_source) or _source.is_queued_for_deletion():
 		queue_free()
 		return
 	var parent := get_parent() as Node3D
