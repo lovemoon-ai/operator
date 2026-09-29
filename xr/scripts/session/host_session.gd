@@ -36,6 +36,9 @@ const DEFAULT_VIDEO_PORT := 12345
 ## A `transport: auto` feed that has not delivered a single UDP datagram
 ## within this window (firewall, AP client isolation, NAT) reconnects on TCP.
 const UDP_AUTO_FALLBACK_SEC := 3.0
+## Descriptor video comes from the ctrl host, whose clock RobotClockSync
+## tracks, so the view may drop frames that are already this old on arrival.
+const STALE_FRAME_MAX_AGE_MS := 150.0
 
 ## ctrl transport (the scene-owned TcpHandler; typed as Node like the mode's
 ## own reference so tests can inject a transport double).
@@ -420,6 +423,7 @@ func connect_video(ip: String, pose_port: int = 0) -> void:
 	var configure_arg: Dictionary = {}
 	if not _last_video_feed.is_empty():
 		configure_arg = {"video_feeds": [_last_video_feed]}
+	_set_stale_frame_drop(true)
 	if transport == "udp":
 		print("[Operator] Connecting video stream (UDP) to %s:%d" % [ip, udp_port])
 		active_video_transport = "udp"
@@ -460,6 +464,9 @@ func connect_manual_video(options: Dictionary) -> void:
 	video_tcp_handler.disconnect_from_robot()
 	if video_view and video_view.has_method("configure_video_stream"):
 		video_view.configure_video_stream(feed)
+	# A pinned endpoint may be another machine; the ctrl clock offset does not
+	# apply to its send stamps.
+	_set_stale_frame_drop(false)
 	active_video_transport = "tcp"
 	if video_view and video_view.has_method("set_packet_source"):
 		video_view.set_packet_source(video_tcp_handler)
@@ -470,6 +477,7 @@ func connect_manual_video(options: Dictionary) -> void:
 ## takes the decoder over).
 func release_video() -> void:
 	_udp_probe_remaining = -1.0
+	_set_stale_frame_drop(false)
 	video_tcp_handler.disconnect_from_robot()
 	video_udp_handler.disconnect_from_robot()
 	active_video_transport = ""
@@ -525,6 +533,11 @@ func _tick_video_reconnect(delta: float) -> void:
 	_video_retry_remaining = -1.0
 	print("[Operator] Reconnecting latest-frame video stream")
 	connect_video(host(), port())
+
+
+func _set_stale_frame_drop(enabled: bool) -> void:
+	if video_view and video_view.has_method("set_stale_frame_drop"):
+		video_view.call("set_stale_frame_drop", enabled, STALE_FRAME_MAX_AGE_MS)
 
 
 func _udp_received_bytes() -> int:

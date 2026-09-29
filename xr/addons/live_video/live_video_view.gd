@@ -10,6 +10,7 @@ extends Node3D
 signal minimize_requested
 
 const VideoLatencyTracker = preload("res://addons/live_video/live_video_latency.gd")
+const StaleFrameGate = preload("res://addons/live_video/stale_frame_gate.gd")
 const VideoPanelSidecarScript = preload("res://scripts/ui/video_panel_sidecar.gd")
 const VideoPerformancePanelScript = preload("res://scripts/ui/video_performance_panel.gd")
 const VideoPanelMoreButtonScript = preload("res://scripts/ui/video_panel_more_button.gd")
@@ -81,6 +82,9 @@ var _clock_samples: int = 0
 # this is available for both Operator timed frames and XRobotToolkit frames.
 const _LATENCY_EWMA_ALPHA: float = 0.2
 var _smoothed_local_latency_ms: float = -1.0
+# Drops access units older than a bound at receive time (TCP backlog after a
+# stall). Off until the owner enables it for a clock-synced source.
+var _stale_gate := StaleFrameGate.new()
 # Raw samples for the once-per-second `[LiveVideo] latency window` log line:
 # headset receive -> frame ready, and (once clock sync has samples) host send
 # stamp -> frame ready. The host stamps `send_ns` right before the socket
@@ -858,7 +862,10 @@ func _record_local_latency(packet: Dictionary, completed_ns: int) -> void:
 
 func _total_drop_count() -> int:
 	var decoder_drops := maxi(_decoder_busy_count, _decoder_dropped_access_unit_count)
-	var drops := _stale_dropped_count + decoder_drops + _display_skipped_frame_count
+	var drops := (
+		_stale_dropped_count + decoder_drops + _display_skipped_frame_count
+		+ _stale_gate.dropped_count
+	)
 	if (
 		bool(_last_video_packet.get("transport_loss_available", true))
 		and _packet_source != null
@@ -954,10 +961,11 @@ func _log_latency_window() -> void:
 	var transport_drops := -1
 	if _packet_source != null and _packet_source.has_method("get_drop_count"):
 		transport_drops = int(_packet_source.call("get_drop_count"))
-	print("[LiveVideo] latency window: rx_to_frame %s bridge_to_frame %s transport_drops=%d" % [
+	print("[LiveVideo] latency window: rx_to_frame %s bridge_to_frame %s transport_drops=%d stale_drops=%d" % [
 		_latency_window_stats(_window_local_ms),
 		_latency_window_stats(_window_bridge_ms),
 		transport_drops,
+		_stale_gate.dropped_count,
 	])
 	_window_local_ms.clear()
 	_window_bridge_ms.clear()
@@ -1700,6 +1708,16 @@ func report_video_packet(packet: Dictionary) -> void:
 	_pending_access_unit = PackedByteArray()
 	_received_access_unit_count += 1
 
+	if not _stale_gate.admit(
+		access_unit,
+		int(_last_video_packet.get("send_ns", 0)),
+		int(_last_video_packet.get("receive_ns", 0)),
+		_clock_offset_ns,
+		_clock_samples,
+		_configured_codec,
+	):
+		return
+
 	var decoder_running := _decoder_is_running()
 
 	if _submit_video_access_unit(access_unit, _last_video_packet):
@@ -1728,6 +1746,19 @@ func report_video_packet(packet: Dictionary) -> void:
 		))
 
 
+## Drop access units that are older than `max_age_ms` on arrival (host send
+## stamp, clock-sync corrected) and resume at the next keyframe. Enable it only
+## for a source whose clock the ctrl session synchronises.
+func set_stale_frame_drop(enabled: bool, max_age_ms: float = 150.0) -> void:
+	_stale_gate.enabled = enabled
+	_stale_gate.max_age_ns = int(max_age_ms * 1_000_000.0)
+	_stale_gate.reset()
+
+
+func get_stale_frame_drop_count() -> int:
+	return _stale_gate.dropped_count
+
+
 ## Backward-compatible alias used by older hooks.
 func report_video_frame(packet: Dictionary) -> void:
 	report_video_packet(packet)
@@ -1738,6 +1769,7 @@ func clear_video_stream() -> void:
 	_decoder_restart_pending = false
 	_reset_frame_pipeline_metrics()
 	_smoothed_local_latency_ms = -1.0
+	_stale_gate.reset()
 	_window_local_ms.clear()
 	_window_bridge_ms.clear()
 	_stale_dropped_count = 0

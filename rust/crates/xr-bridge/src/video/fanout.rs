@@ -41,12 +41,15 @@ const UDP_FRAGMENT_VERSION: u8 = 1;
 /// Size of the fragment sub-header that precedes the timed video header.
 const UDP_FRAGMENT_HEADER_BYTES: usize = 4 + 1 + 1 + 2 + 2 + 8;
 /// Bound the amount of stale compressed video that the kernel may retain for
-/// a headset that has stopped reading. Linux doubles the requested value.
-const TCP_SEND_BUFFER_BYTES: usize = 256 * 1024;
+/// a headset that has stopped reading. Linux doubles the requested value, so
+/// this queues at most ~128 KiB: ~250 ms at 4 Mbps, ~85 ms at 12 Mbps, and
+/// still above the bandwidth-delay product of 20 Mbps over a 50 ms Wi-Fi RTT.
+const TCP_SEND_BUFFER_BYTES: usize = 64 * 1024;
 /// Drop compressed packets that have already spent too long waiting inside
 /// the relay. Continuing from an arbitrary P-frame is unsafe, so delivery
-/// resumes at the next random-access frame.
-const TCP_MAX_PACKET_AGE: Duration = Duration::from_millis(500);
+/// resumes at the next random-access frame. The headset discards frames
+/// older than 150 ms on arrival, so relaying older ones only delays recovery.
+const TCP_MAX_PACKET_AGE: Duration = Duration::from_millis(200);
 /// A live video packet that cannot be written promptly is already stale. An
 /// abortive disconnect discards queued bytes and lets the headset reconnect at
 /// the next clean GOP instead of replaying old frames.
@@ -629,8 +632,8 @@ mod tests {
             send_ns: 1_000_000_000,
             nal: idr(),
         };
-        assert!(!packet_is_stale(&packet, 1_400_000_000, TCP_MAX_PACKET_AGE));
-        assert!(packet_is_stale(&packet, 1_600_000_000, TCP_MAX_PACKET_AGE));
+        assert!(!packet_is_stale(&packet, 1_150_000_000, TCP_MAX_PACKET_AGE));
+        assert!(packet_is_stale(&packet, 1_250_000_000, TCP_MAX_PACKET_AGE));
         packet.send_ns = 0;
         assert!(!packet_is_stale(&packet, u64::MAX, TCP_MAX_PACKET_AGE));
     }
