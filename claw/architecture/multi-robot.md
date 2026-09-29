@@ -1,264 +1,198 @@
 # Multi-robot Operation (1:N)
 
-Can one operator, in one headset, control several remote robots at once?
-Yes. There are two topologies, and only one of them works today:
+One operator, in one headset, can operate several remote robots through the
+**1:N relay** (`operator_xr.relay`, `operator relay`). The relay is a new
+host-side component, and it changes nothing else:
 
-| Topology | Headset sessions | Status |
-| --- | --- | --- |
-| **A. Host fan-out** | One host session. The host drives N robots behind it. | Supported. `operator_xr.fleet` implements the control loop. The APK is unchanged. |
-| **B. Headset multi-session** | N host sessions, one per robot host. | Not supported. The design is below; it needs XR client work and one additive protocol message. |
-
-Both topologies share one operating model: **control focus**. At every
-instant the operator can see which robots a gesture can move, and a robot only
-starts moving after its deadman has been released and re-engaged.
-
-## Operating modes
-
-"Controlling several robots" means one of four modes. They differ in what the
-operator's hands do:
-
-| Mode | What moves | Typical use | Needs |
-| --- | --- | --- | --- |
-| Hand split | Left hand drives robot A and right hand drives robot B, both live. | Two single arms, or an arm plus a mobile base. | One retargeter per hand. Each has its own deadman. |
-| Focus switch | One robot (or one group) at a time. A button or menu moves the focus. | Several stations or cells, tended one at a time. | A focus selector. The newly focused robot starts latched. |
-| Supervisory | One robot is under control. The others are only monitored (state, video, Blueprint). | Fleet oversight, with intervention on demand. | Monitoring data for robots outside the focus. |
-| Broadcast | One gesture drives several robots. | Synchronised demonstrations, identical cells. | Explicit opt-in. It is never the default. |
-
-The existing dual SO-101 rig is already the hand-split mode with one host and
-two arms: independent `left_*` / `right_*` controls, independent deadmen, and
-per-side control-frame telemetry. See `rust-agent.md` and `wire-protocol.md`.
-
-## What assumes "one" today
-
-A host session is 1:1 (`overview.md`, Layers). The limits sit in the
-following places.
-
-Headset (`xr/`):
-
-- `scripts/app/modes/teleop_controller.gd` holds one scalar each of
-  `HostSession`, `DeviceDescriptor`, `BlueprintRuntime`, `CommandSender`,
-  `XrStateSender`, host capture, and the active `TeleopTarget`. The
-  single-stream invariant means only one of DeviceCommand, XrStateFrame, or
-  XRT Tracking is active at a time.
-- The scene has one ctrl `TcpHandler`, one `TrackingProvider` / `ControlMode`
-  (one deadman latch set), and one `RobotView` (`LiveVideoView`).
-- `addons/live_video/live_video_view.gd` obtains the Android decoder through
-  `Engine.get_singleton`, a single MediaCodec plugin for the whole process.
-- `scripts/network/clock_sync.gd` keeps its offset and RTT in `static var`s.
-  Several `RobotClockSync` instances would overwrite each other.
-- Blueprint external views (`video_panel`, `controller_help`,
-  `control_frame`, `dense_map`) map onto single views owned by the
-  controller. Robot scopes share the same world, head, controller, and palm
-  anchors.
-- Host capture runs one `CapturePipeline` (one camera and encoder), which
-  pushes `media_up` to one session peer.
-- `scripts/ui/teleop_settings_panel.gd` persists one `ip` / `port` /
-  `protocol`, and auto-connect uses it.
-- The tracking interlock in `scripts/input/xr_state_sender.gd` drops its one
-  ctrl connection. The client has no e-stop message. Safety relies on the
-  deadman bit, stopping the stream, closing the connection, and robot-side
-  watchdogs.
-
-Already reusable per connection: `HostSession`, `Session`, `TcpHandler`,
-`UdpVideoHandler` (binds an ephemeral port), `OutsideRobotTarget`,
-`BlueprintRuntime`, `RobotModelView`, and the content-addressed robot asset
-cache. Discovery already lists many hosts (`_known_robots`, keyed by
-protocol, IP, and port). Host permissions are already keyed by host address and
-declaration hash. The headset only dials out to hosts (ctrl, telemetry, video),
-so N sessions do not collide on local ports. The one fixed local bind is the
-UDP discovery listener, and it is shared.
-
-Host (`rust/`, `python/`):
-
-- Per bridge instance, an SDK-mode bridge serves exactly one headset: a newer
-  connection replaces the old one (`xr-bridge/src/pose_server.rs`). Media,
-  streams, and Blueprint ownership follow the newest headset (`sdk.rs`,
-  `media.rs`).
-- `robot-adapter` serves one bridge connection and one `Device`
-  (`robot-adapter/src/server.rs`). `robot-service` is one config, one device,
-  and one bridge. A bridge dials exactly one `adapter_endpoint`.
-- `DeviceDescriptor` has one `device` and one `control_schema`. The protocol
-  has no host, robot, or operator identity: no id in the beacon, `Hello`,
-  descriptor, or `DeviceCommand`. The headset tells hosts apart only by
-  IP:port and a display name, and neither is guaranteed unique.
-- None of this is process-global. xr-bridge has no statics. Each Python
-  `XrSession` owns its own native runtime thread and ports. The only Python
-  singleton is the `xr_bridge.start()` convenience wrapper. One process can
-  therefore run several bridges if each has distinct ports and a distinct
-  `name` (mDNS instance).
-
-Adapter mode currently lets **several headsets** connect to one
-`robot-service`, and their `DeviceCommand`s overwrite each other in the same
-latest-wins `watch` channel. That is the inverse (N:1) problem: two operators
-can fight over one robot. It is outside this document's scope, but any
-multi-robot deployment must avoid running it that way.
-
-## A. Host fan-out (supported)
+- **The APK is unchanged.** The headset sees one ordinary `XrSession` host.
+- **Robot programs are unchanged.** Every robot program built on `XrSession`
+  sees one ordinary headset.
+- **Headset-owned control focus** decides which robot receives motion. The
+  relay implements it with the same rules the headset uses today: suspended
+  streams, neutral input, and deadman latching.
 
 ```text
-headset --(one host session: xr_state, Blueprint, video)--> Python host
-                                                            |-- run_fleet
-                                                            |    |-- FleetMember a: Retargeter -> [IK] -> Robot a
-                                                            |    |-- FleetMember b: Retargeter -> [IK] -> Robot b
-                                                            |    `-- ...
-                                                            `-- one Blueprint showing every robot
+                         one host session                       N ordinary headset sessions
+headset (unchanged APK) ------------------> operator relay ----> robot program A (XrSession, unchanged)
+   xr_state, Blueprint,                     |  focus + latch  --> robot program B (XrSession, unchanged)
+   events, video                            |  asset proxy    --> ...
+                                            `  video switch
 ```
 
-The headset sees one ordinary host. The host owns how its robots are reached,
-for example a vendor SDK, DDS, or ROS on the robot's own network. Hosts
-already own robot policy, so nothing in the headset contract changes.
+The relay targets robot programs built on `XrSession` (the embedded
+`operator_xr` path). The older `robot-service` / `DeviceCommand` stack is out
+of scope. Its adapter mode also lets several headsets overwrite each other's
+commands, so never run it next to a relay.
 
-`operator_xr.fleet.run_fleet(members, session=..., focus=..., initial_focus=...)`
-is the managed loop. It is the 1:N sibling of `control_loop.run`.
+## Channels
 
-- **Members.** A `FleetMember` is a name, a `Robot`, a `Retargeter`, and an
-  optional `IKSolver`. Names must be unique.
-- **Streams.** An owned `XrSession` requests the union of every
-  retargeter's `required_streams`. A supplied session must already cover that
-  union.
-- **Focus.** `focus` is a callable, `XrFrame -> names | None`, where `None`
-  keeps the current focus. Without a selector, the focus is fixed at
-  `initial_focus` (default: every member). A fixed focus is the hand-split
-  mode, with each retargeter bound to a different hand. `CycleFocus(names,
-  hand=..., button=...)` is the built-in focus-switch selector: a press edge
-  moves single-robot focus to the next name. A Blueprint `input_binding` or
-  menu event can drive a custom selector the same way.
-- **Safety rules** (in addition to each robot's own limits):
-  - A robot outside the focus never receives a command. Losing focus calls
-    `stop()` and resets its retargeter.
-  - Every robot starts latched. So does a robot that gains focus or survives
-    a watchdog stop. A latched robot ignores commands until its retargeter
-    returns `None` (deadman released) at least once. Moving the focus while
-    the grip is held therefore never starts the new robot. The retargeter is
-    reset on every latched frame, so its reference is captured fresh at
-    re-engagement. Any `None` clears the latch, so `None` must mean
-    "no command" (deadman released, or tracking/state unavailable) and the
-    retargeter must re-anchor after `reset()` instead of jumping to an
-    absolute target. A retargeter with no deadman, such as body-tracking
-    `OperatorRetargeter(source="body")`, never returns `None` while
-    tracking and so never moves its robot under `run_fleet`; such members
-    need a deadman-gated wrapper.
-  - The XR-frame watchdog stops every robot, not only the focused ones.
-  - Fail-stop-all: any exception, including an unknown focus name, stops and
-    disconnects every robot before propagating.
-  - Broadcast happens only when the caller binds several focused members to
-    the same hand.
+| Channel | Toward the headset | Toward each robot |
+| --- | --- | --- |
+| Handshake | An `XrSession` descriptor. `xr_stream` requests the union of every robot's streams. The descriptor advertises one video feed and `blueprint_v1`. | `Hello` with `xr_state_v1`, `blueprint_v1` + spec digest, and `dedicated_telemetry_v1`. It never advertises `capture_streams_v1`. |
+| `XrStateFrame` | Received once. | Only the focused robot receives frames, reduced to the streams it requested. Each link has its own increasing `frame_id`. Timestamps pass through unchanged. |
+| Blueprint / state | The focused robot's Blueprint, passed through with its own id, revision, and state sequence. The relay makes the changes listed below. | Received from every robot and cached. |
+| `BlueprintEvent` | Received. | Sent only to the robot whose Blueprint id and revision match the active Blueprint. Events on the relay's focus label are dropped. |
+| `robot_model` assets | Served by the relay's asset proxy. `asset_port` is rewritten to the proxy. | Fetched on demand from the robot that declared the hash. The proxy verifies size and SHA-256 before serving. |
+| Video | One feed that follows focus. | The relay taps every robot's feed continuously. |
+| Capture streams, legacy telemetry | Not relayed. | The robot sees the documented "capture unsupported" status and degrades. |
 
-The limits of topology A all come from the single host session. The host
-publishes one Blueprint, so it places each robot's `robot_model`, labels, and
-status lamps itself, and it shows the focus through bound state. The headset
-decodes one video feed, so the host must composite streams or switch them to
-the focused robot's camera. Robots on other networks add a hop between host and
-robot. Robots that are only reachable through their own `robot-service` need a
-`Robot` implementation that speaks the adapter protocol. That implementation
-does not exist yet (see Follow-ups).
+The relay changes the focused robot's Blueprint in three ways:
 
-## B. Headset multi-session (design, not implemented)
+- It rewrites `asset_port` on `robot_model` components.
+- It drops `video_panel` when that robot's video cannot be relayed.
+- It appends a head-anchored label, for example `Controlling: arm_b (2/3) · Y: next robot`.
 
-Here the headset holds N ordinary 1:1 host sessions at the same time. Each
-host still sees exactly one headset, so hosts and bridges need no change beyond
-the optional focus message below. The design keeps the principles in
-`overview.md`. Principle 5 matters most: the **headset owns control
-arbitration**. No host can take focus, and a host can at most request it.
+A robot without a Blueprint, or while disconnected, gets a relay-owned
+Blueprint (`operator_relay`) that contains only the label.
 
-### Session set
+Data only flows to the host that declared it (overview principle 3). A robot
+that did not request `body` never receives the operator's body pose just
+because another robot behind the relay did.
 
-- A `HostSessionSet` owns N `HostSession`s, each with its own ctrl
-  `TcpHandler`, telemetry, video handler, and `RobotClockSync`. The static
-  offset in `clock_sync.gd` becomes per-instance state, keyed by session.
-- The session key is an optional `host_id` when the host advertises one
-  (additive: a stable id in the beacon and the descriptor `device` block),
-  otherwise IP:port. Permissions, overrides, and the saved endpoint list use
-  the same key.
-- The teleop settings persist an endpoint list plus the default focus.
-  Auto-connect restores the list. N is capped by a local limit (initially 4),
-  because every session costs sockets, Blueprint assets, and render budget.
+## Control focus and safety
 
-### Control focus
+Principle 5 of the overview says the headset owns control arbitration. The
+relay is the headset's arbiter for everything behind it. No robot program
+can take focus.
 
-- One headset-local `ControlFocus` maps each hand (or both) to at most one
-  session. Only focused sessions receive a command stream: `DeviceCommand` or
-  `XrStateFrame`, whichever their descriptor selects. The single-stream
-  invariant still holds per session.
-- Unfocused sessions receive **no motion stream**. Today that already means
-  "robot holds" through the robot-side watchdog, so it is safe with existing
-  hosts.
-- The deadman latches on every focus change, as in topology A. The newly
-  focused session gets motion only after a release and re-engage. `ControlMode`
-  latches are cleared on each focus change.
-- Operator affordances (headset-owned, never Blueprint-driven) are a focus
-  ring or tint on the focused scope, a system-menu entry per session, and an
-  optional controller shortcut to cycle focus.
-- Global interlocks apply to every session. The tracking interlock, the
-  settings-open input guard, pause/unfocus, and Teleop exit stop or close all
-  sessions, not only the focused one.
+- **Only the focused robot receives frames.** For every other robot the
+  stream is suspended with the connection kept open. This is exactly what
+  the APK does when it suspends teleop, so the robot's own frame watchdog
+  (`control_loop.run`: 0.5 s) stops it.
+- **Losing focus sends neutral frames first.** A neutral frame zeroes every
+  controller input value (as the APK's settings-page input guard does) and
+  withholds hands, body, and motion trackers. The robot's bridge is
+  latest-wins, so the last frame a robot outside the focus can read, even
+  through `XrSession.latest()`, is neutral rather than a held grip.
+- **The latch.** The focused robot starts latched. It re-latches after a
+  focus change, after reconnecting, and after an upstream frame gap
+  (`gap_timeout`, 0.25 s, which also releases it with neutral frames). While
+  latched it receives neutral frames, until no controller button (grip,
+  trigger, face buttons) is held. Only then does the real stream resume.
+  Moving focus while squeezing the grip therefore never starts the next
+  robot.
+- **The focus button.** Its press edge cycles focus. The default is left Y,
+  `left:by_button`. It can be configured, or disabled in favour of
+  `Relay.set_focus()`. The button is zeroed in every forwarded frame, so no
+  robot ever sees it.
+- **Relay shutdown** releases the focused robot with neutral frames before it
+  closes anything.
 
-### Optional protocol addition: `control_focus_v1`
+The latch keys on controller buttons. Optical-hand and body data are withheld
+while latched, but the relay cannot detect an optical-hand "fist" deadman
+that is still held at the moment the controllers are released. Robot
+programs with bare-hand or body-only control rely on their own engage logic
+at that instant, just as they do on a fresh headset connection.
 
-Supervisory mode needs tracking or media to keep flowing to an unfocused host
-without that host moving its robot. Streaming without a focus signal would be
-unsafe, because the embedded path has no robot-independent neutral command.
-The design therefore adds one ctrl message, used only with hosts that
-advertise it:
+The relay's single upstream session is latest-wins, like any `XrSession`.
+Input states shorter than a frame interval can be coalesced away, so a
+release is only observed if it lasts at least one relayed frame. Human
+releases last far longer than that.
 
-```json
-{"schema": "operator.control_focus.v1", "focused": false, "hands": []}
+## Video
+
+Every robot's timed-video feed is tapped continuously (`VideoTap`), and each
+robot's latest VPS/SPS/PPS is cached. The upstream feed is a command source
+(`python -m operator_xr.relay.video_pipe`) fed with the focused robot's NALs
+(`FocusedVideo`). After a focus change, the new robot's cached parameter sets
+are emitted immediately before its next keyframe, and everything up to that
+keyframe is dropped. The headset decoder therefore never receives a P-frame
+that references another robot's picture. The cost of a switch is waiting for
+that robot's next keyframe.
+
+The relay descriptor copies the first robot's feed (codec, size, fps,
+stereo). A robot whose feed differs in codec, size, or stereo layout is
+not relayed, and its Blueprint's `video_panel` is removed, so the headset
+never shows another robot's picture under this robot's UI. `RobotEndpoint.video_feed`
+selects a feed by name. Otherwise the robot's first feed is used.
+
+## Deployment
+
+```bash
+operator relay \
+  --robot arm_a=192.168.1.21:63901 \
+  --robot arm_b=192.168.1.22:63901#wrist \
+  --focus-button left:by_button
 ```
 
-- The headset advertises `control_focus_v1` in `Hello.capabilities`, and a
-  host opts in with `capabilities.control_focus_v1: true` in its descriptor.
-- The headset sends the message after negotiation and on every focus change.
-  An opted-in host must treat `focused: false` as "stop and hold", exactly
-  like a released deadman.
-- Hosts that do not opt in keep today's behaviour and receive no stream while
-  unfocused. The bridge exposes the message to Python as session state.
-  `run_fleet`-style gating is the host-side reference behaviour.
+- The headset connects to the relay (it is discovered as `operator-relay`).
+  Headsets must not also connect directly to the robots. An `XrSession`
+  bridge keeps only its newest headset, so a direct connection and the relay
+  would keep replacing each other.
+- The robot programs still broadcast discovery beacons, so their entries
+  appear in the headset's host list. Connect to the relay entry only.
+- All robots must answer the relay's `Hello` at startup (`connect_timeout`),
+  because the union of their streams fixes the upstream descriptor. After
+  startup, robots may restart: the relay reconnects, re-latches, and reloads
+  their Blueprint. A new stream request after a restart is not picked up
+  until the relay restarts.
+- Latency: one extra hop, both TCP. It costs a few milliseconds on a LAN.
 
-### Views and media
+## Code map
 
-- Each session gets its own `BlueprintRuntime` under its own scope root. The
-  headset lays the scopes out, for example side by side or as per-session
-  workspace offsets stored locally like the recenter offset. Hosts never
-  position themselves relative to each other. Singleton external views
-  (`video_panel`, `controller_help`, `control_frame`, `dense_map`) bind to
-  the focused session.
-- Video starts as **focused session only**. The decoder is a process-wide
-  plugin singleton, so a focus change reconfigures the one `LiveVideoView` to
-  the new session's feed. The bridge's SPS/PPS priming makes the switch cost
-  one keyframe. Decoding several feeds at once needs decoder-plugin work
-  (multiple MediaCodec instances) and a budget check on Quest and PICO.
-- Host capture (`capture_streams`) is granted to at most one session at a
-  time, because there is one camera and encoder pipeline. The permission table
-  is already per host.
-
-## Choosing a topology
-
-| Need | Use |
+| Path | Role |
 | --- | --- |
-| Robots reachable from one machine, one operator program | A |
-| Robots already running their own `robot-service` / SDK host, unchanged | B |
-| Hand split or focus switch among robots that share one host program | A |
-| Robots owned by different teams or programs that must not share a process | B |
-| Several simultaneous videos | A with host-side compositing. In B this waits for multi-decoder work. |
+| `python/operator_xr/relay/policy.py` | Pure policy: `FocusController`, neutral frames, stream restriction, Blueprint rewrite. |
+| `python/operator_xr/relay/links.py` | `RobotLink` (headset-shaped ctrl client with reconnect), `VideoTap`, `FocusedVideo`. |
+| `python/operator_xr/relay/servers.py` | `AssetProxy`, `AnnexBPipe`. |
+| `python/operator_xr/relay/runtime.py` | `Relay` / `RelayConfig`: wiring, forwarding loop, Blueprint and event routing. |
+| `python/operator_xr/relay/wire.py` | Command envelope, timed-video codec, NAL classification. |
+| `python/tests/test_relay_policy.py` | Unit tests for every rule above. |
+| `python/tests/test_relay_loopback.py` | End to end: fake headset → relay → two real `XrSession` robot programs (focus, latch, streams, Blueprint, events, video). |
 
-Topology A is the recommended path now. Topology B is the long-term general
-form, and it is additive: every session remains a normal 1:1 host session.
+## What still assumes one host
+
+The relay is needed because the headset is built around a single host
+session. These are the limits a future headset-side design would lift:
+
+- `xr/scripts/app/modes/teleop_controller.gd` holds one `HostSession`,
+  `BlueprintRuntime`, `CommandSender`, `XrStateSender`, and host capture.
+  The scene has one ctrl `TcpHandler`, one `ControlMode` (deadman latches),
+  and one `LiveVideoView`.
+- The Android video decoder is a process-wide plugin singleton
+  (`live_video_view.gd`, `Engine.get_singleton`).
+- `scripts/network/clock_sync.gd` keeps its offset in `static var`s.
+- Blueprint external views (`video_panel`, `controller_help`,
+  `control_frame`, `dense_map`) bind to single controller-owned views.
+- Teleop settings persist one endpoint. The protocol has no host id: the
+  beacon, `Hello`, and descriptor identify hosts only by IP:port and a
+  display name.
+
+Already reusable per connection: `HostSession`, `Session`, `TcpHandler`,
+`UdpVideoHandler`, `BlueprintRuntime`, `RobotModelView`, the
+content-addressed asset cache, and discovery (which already lists many
+hosts).
+
+## Future: headset multi-session
+
+If robots must also be operated directly, without a relay host, the headset
+could hold N ordinary 1:1 host sessions under the same focus rules:
+
+- a `HostSessionSet` with a per-instance `RobotClockSync`;
+- an endpoint list in settings;
+- focused-only streaming, and a latch on every focus change;
+- global interlocks (tracking loss, settings open, pause, exit) that apply to
+  all sessions;
+- one Blueprint scope per session, laid out by the headset;
+- video from the focused session only, until multiple decoders exist.
+
+Supervisory monitoring, where tracking keeps flowing to hosts outside the
+focus, would need an opt-in `control_focus_v1` ctrl message that such hosts
+must treat as "hold". Hosts would not change otherwise. The relay's
+`FocusController` is the reference behaviour for that design.
 
 ## Follow-ups
 
-These are proposed work items. They are not created as issues here.
+These are proposed work items. No issues have been created for them.
 
-1. XR: make `RobotClockSync` state per-instance (prerequisite for B, small).
-2. Protocol: optional `host_id` in the discovery beacon and descriptor `device`
-   block. XR keys sessions, permissions, and settings by it.
-3. XR: `HostSessionSet` plus `ControlFocus`, with focus-switch mode only:
-   focused-only streaming, focus latch, all-session interlocks, and an endpoint
-   list in settings. Include device tests for focus change with the grip held.
-4. XR: per-session Blueprint scopes with a headset-owned layout, and
-   singleton external views bound to focus.
-5. Protocol + bridge + Python: `control_focus_v1` for supervisory mode.
-6. XR plugin: multiple simultaneous video decoders, with performance budgets.
-7. Python: a `Robot` that drives a remote `robot-service` over the adapter
-   boundary, so `run_fleet` can include existing Rust-adapter robots.
-8. Rust: reject or arbitrate a second headset on adapter-mode `robot-service`,
-   instead of merging commands latest-wins (the N:1 hazard above).
+1. Relay: merged Blueprint that shows every robot at once (namespaced ids and
+   state keys, per-robot placement, events routed by prefix). The singleton
+   primitives and the 256-component limit need an explicit policy.
+2. Relay: forward `capture_streams` (headset camera) to the focused robot,
+   with the grant made to the relay host.
+3. Relay: pick up a changed `xr_stream` request after a robot restarts
+   (currently fixed at relay start).
+4. XR: per-instance `RobotClockSync`, an optional `host_id` in the beacon and
+   descriptor, then headset multi-session as described above.
+5. XR plugin: multiple simultaneous video decoders.
+6. Rust: reject or arbitrate a second headset on adapter-mode `robot-service`.

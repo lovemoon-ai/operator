@@ -44,6 +44,28 @@ class CliTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cli.main(["serve", "--service", "nope"])
 
+    def test_relay_forwards_robots_and_options(self) -> None:
+        from operator_xr import relay
+
+        calls = []
+        original = relay.serve
+        relay.serve = lambda robots, **options: calls.append((robots, options))
+        self.addCleanup(setattr, relay, "serve", original)
+        cli.main(["relay", "--robot", "a=10.0.0.1", "--robot", "b=10.0.0.2:7000#wrist",
+                  "--pose-port", "7101", "--focus-button", "right:ax_button", "--log-level", "warning"])
+        robots, options = calls[0]
+        self.assertEqual(robots, ["a=10.0.0.1", "b=10.0.0.2:7000#wrist"])
+        self.assertEqual(options["pose_port"], 7101)
+        self.assertEqual((options["focus_hand"], options["focus_input"]), ("right", "ax_button"))
+        cli.main(["relay", "--robot", "a=h", "--focus-button", "none"])
+        self.assertIsNone(calls[1][1]["focus_input"])
+
+    def test_relay_rejects_bad_focus_button_and_missing_robot(self) -> None:
+        with self.assertRaises(SystemExit):
+            cli.main(["relay", "--robot", "a=h", "--focus-button", "middle:x"])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            cli.main(["relay"])
+
     def test_version_matches_the_repo_version(self) -> None:
         if operator_xr.__version__ == "0+unknown":
             self.skipTest("operator-xr is not installed; its version comes from the package metadata")
