@@ -1026,8 +1026,13 @@ func _refresh_live_connect_button() -> void:
 	if _live_connect_button != null:
 		_live_connect_button.disabled = local_only
 		_live_connect_button.tooltip_text = tr("UI_LIVE_SERVER_OUTPUT_LOCAL") if local_only else tr("UI_LIVE_SERVER_CONNECT_TOOLTIP")
-	if local_only and _live_server_status_label != null and _live_server_status_label.visible:
+	if _live_server_status_label == null or not _live_server_status_label.visible:
+		return
+	if local_only:
 		set_live_server_connectivity_status(tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "normal")
+	elif _live_server_status_label.text == tr("UI_LIVE_SERVER_OUTPUT_LOCAL"):
+		# Back on a streaming Output: the local-only notice no longer applies.
+		set_live_server_connectivity_status("", "normal")
 
 
 func _on_capture_output_button_pressed() -> void:

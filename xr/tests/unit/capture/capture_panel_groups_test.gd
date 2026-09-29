@@ -40,6 +40,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	panel.call("set_live_server_connectivity_status", "Connecting…", "normal")
 	panel.call("_on_capture_output_option_pressed", "local")
 	t.eq(status_label.text, panel.tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "Switching back to local replaces a stale connection status")
+	panel.call("_on_capture_output_option_pressed", "both")
+	t.is_false(status_label.visible, "A streaming Output clears the local-only notice")
 
 	panel.queue_free()
 
