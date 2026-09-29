@@ -139,6 +139,7 @@ operator relay \
 | `python/operator_xr/relay/wire.py` | Command envelope, timed-video codec, NAL classification. |
 | `python/tests/test_relay_policy.py` | Unit tests for every rule above. |
 | `python/tests/test_relay_loopback.py` | End to end: fake headset → relay → two real `XrSession` robot programs (focus, latch, streams, Blueprint, events, video). |
+| `python/tests/test_real_headset.py::test_relay_routes_real_headset_to_the_focused_robot` | Device test: the installed, unmodified APK → relay → two `XrSession` robots; only the focused robot receives real tracking, and focus moves it (`pytest -m xr_device --run-device`). |
 
 ## What still assumes one host
 
