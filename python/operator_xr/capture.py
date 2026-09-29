@@ -463,8 +463,10 @@ def _controls(values: Any, kind: type) -> dict[str, Any]:
 
 #: Longest single native media poll. The native binding converts the timeout
 #: to a Rust ``Duration``; a huge value would overflow there and surface as a
-#: ``PanicException`` that ``except Exception`` does not catch.
-MAX_POLL_TIMEOUT_S = 60.0
+#: ``PanicException`` that ``except Exception`` does not catch. Kept short
+#: (the value from the duplicate task 7b6a7a) so that, even if a stop path did
+#: not wake the native wait, ``frames()`` notices a stopped session within 1 s.
+MAX_POLL_TIMEOUT_S = 1.0
 
 
 def _poll_timeout(timeout: float | None) -> float:
