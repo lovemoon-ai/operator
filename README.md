@@ -118,6 +118,9 @@ xr_bridge.stop()
 
 See [`python/README.md`](python/README.md) for custom `Robot`,
 retargeting/IK, record/replay, and the existing standalone-bridge hosted mode.
+Blueprint component reference: open [`docs/blueprint/index.html`](docs/blueprint/index.html)
+(LLM-friendly index: [`docs/blueprint/llms.txt`](docs/blueprint/llms.txt)); regenerate it
+with `python3 scripts/generate_blueprint_docs.py` after changing the Blueprint spec.
 
 ```bash
 # Robot-authored Outside Robot UI without physical hardware.
