@@ -13,7 +13,13 @@ Safety rules enforced here, in addition to each robot's own limits:
 * Every robot starts *latched*, and so does a robot that gains focus or
   outlives a watchdog stop: it ignores commands until its retargeter reports
   the deadman released (returns ``None``) at least once. Moving focus while a
-  grip is held therefore never starts the new robot.
+  grip is held therefore never starts the new robot. The latch contract is
+  "``None`` means no command": a retargeter that never returns ``None``
+  (for example body-tracking ``OperatorRetargeter(source="body")``, which
+  has no deadman) keeps its robot latched and never moves it. Any ``None``
+  clears the latch, including one caused by lost tracking or an invalid
+  robot state, so retargeters must re-anchor after ``reset()`` (as
+  ``PoseDeltaRetargeter`` does) rather than jump to an absolute target.
 * The XR frame watchdog stops every robot, not only the focused ones.
 * Any exception stops and disconnects every robot before it propagates
   (fail-stop-all); one robot's failure is never silently isolated.

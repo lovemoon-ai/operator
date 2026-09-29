@@ -431,7 +431,10 @@ run_fleet(
 
 Unfocused robots never receive commands and are stopped when focus leaves
 them. Every robot starts latched, and so does a robot that gains focus: it
-moves only after its deadman is released and re-engaged. The frame watchdog
+moves only after its deadman is released and re-engaged, i.e. after its
+retargeter returns `None` at least once. A retargeter without a deadman
+(body-tracking `OperatorRetargeter`) therefore never moves its robot here;
+wrap it in a deadman gate first. The frame watchdog
 and any error stop every robot. See `claw/architecture/multi-robot.md`.
 
 ## Robot-specific retargeting and the retargeting service

@@ -131,7 +131,13 @@ is the managed loop. It is the 1:N sibling of `control_loop.run`.
     returns `None` (deadman released) at least once. Moving the focus while
     the grip is held therefore never starts the new robot. The retargeter is
     reset on every latched frame, so its reference is captured fresh at
-    re-engagement.
+    re-engagement. Any `None` clears the latch, so `None` must mean
+    "no command" (deadman released, or tracking/state unavailable) and the
+    retargeter must re-anchor after `reset()` instead of jumping to an
+    absolute target. A retargeter with no deadman, such as body-tracking
+    `OperatorRetargeter(source="body")`, never returns `None` while
+    tracking and so never moves its robot under `run_fleet`; such members
+    need a deadman-gated wrapper.
   - The XR-frame watchdog stops every robot, not only the focused ones.
   - Fail-stop-all: any exception, including an unknown focus name, stops and
     disconnects every robot before propagating.

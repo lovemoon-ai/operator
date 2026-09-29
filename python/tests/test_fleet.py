@@ -180,6 +180,18 @@ class FleetControlTests(unittest.TestCase):
         self.assertEqual(stats.commands["a"], 1)
         self.assertEqual(robot.commands[0].timestamp_ns, frames[3].timestamp_ns)
 
+    def test_retargeter_that_never_returns_none_stays_latched(self):
+        class AlwaysOn(Deadman):
+            def retarget(self, xr_frame, _state):
+                return JointTarget((0.1,), timestamp_ns=xr_frame.timestamp_ns)
+
+        robot, retargeter = FakeRobot(), AlwaysOn()
+        stats, _ = run([FleetMember("a", robot, retargeter)], [frame(i) for i in range(1, 5)])
+        self.assertEqual(stats.commands["a"], 0)
+        self.assertEqual(robot.commands, [])
+        # Reset on every latched frame so no reference is captured while latched.
+        self.assertEqual(retargeter.resets, 4)
+
     def test_unfocused_members_never_receive_commands(self):
         a, b = FakeRobot(), FakeRobot()
         frames = [frame(1), frame(2, right=controller(grip=1.0))]
