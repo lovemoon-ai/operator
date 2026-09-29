@@ -192,6 +192,17 @@ func _check_fragment_reassembly(t: OperatorTestAssertions) -> void:
 	t.eq(sink.packets.size(), 2, "a later complete keyframe recovers")
 	handler.free()
 
+	# Receive-queue split used between the socket thread and the main thread.
+	var items: Array[PackedByteArray] = [
+		PackedByteArray([1]), PackedByteArray([2]), PackedByteArray([3]),
+	]
+	var tail: Array[PackedByteArray] = UdpVideoHandlerScript._take_tail(items, 1)
+	t.eq(items.size(), 1, "the head keeps the requested count")
+	t.eq(tail.size(), 2, "the tail holds the rest")
+	t.eq(tail[0] if not tail.is_empty() else PackedByteArray(), PackedByteArray([2]),
+		"order is preserved")
+	t.eq(UdpVideoHandlerScript._take_tail(items, 4).size(), 0, "a short queue has no tail")
+
 
 func _check_hevc_classification(t: OperatorTestAssertions) -> void:
 	var idr_w_radl: Array[PackedByteArray] = [_nal([0x26, 0x01])]

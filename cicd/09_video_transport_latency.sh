@@ -31,8 +31,12 @@
 #   --host-ip IP      address the headset should dial (default: route to the
 #                     headset's wlan0 address)
 #   --transports L    space-separated list of tcp|udp|auto (default "tcp udp")
-#   --udp-port P      UDP port advertised for udp/auto runs (default 12345;
-#                     use an unreachable/unused port to exercise auto fallback)
+#   --pose-port P     bridge ctrl port (default 63901); pose-UDP, telemetry and
+#                     discovery use P+1, P+2 and P-1. Pick another base when a
+#                     different host already owns the Operator defaults.
+#   --video-port P    feed TCP port (default 12345)
+#   --udp-port P      UDP port advertised for udp/auto runs (default: the
+#                     video port; use an unused port to exercise auto fallback)
 #   --duration S      measurement seconds per transport (default 30)
 #   --warmup S        seconds discarded after first decoded frame (default 5)
 #   --bitrate B       x264 bitrate (default 4M)
@@ -42,6 +46,9 @@
 #   --skip-build      use existing rust/target/release/xr-bridge
 #   --bridge PATH     use this xr-bridge binary (implies --skip-build)
 #   --out DIR         log directory (default /tmp/operator-video-latency-<ts>)
+#   --no-keep-awake   do not hold the headset awake (by default the proximity
+#                     sensor is overridden and KEYCODE_WAKEUP is sent every 3 s
+#                     because an unworn PICO sleeps ~5 s after launch)
 
 set -euo pipefail
 
@@ -52,7 +59,9 @@ ADB="${ADB:-adb}"
 SERIAL="${ADB_SERIAL:-}"
 HOST_IP=""
 TRANSPORTS="tcp udp"
-UDP_PORT=12345
+POSE_PORT=63901
+VIDEO_PORT=12345
+UDP_PORT=""
 DURATION=30
 WARMUP=5
 BITRATE=4M
@@ -60,6 +69,7 @@ GOP=30
 SIZE=1280x720
 FPS=30
 SKIP_BUILD=0
+KEEP_AWAKE=1
 XB=""
 OUT="/tmp/operator-video-latency-$(date +%Y%m%d-%H%M%S)"
 
@@ -69,6 +79,8 @@ while (("$#")); do
     --host-ip) HOST_IP="$2"; shift 2 ;;
     --transports) TRANSPORTS="$2"; shift 2 ;;
     --udp-port) UDP_PORT="$2"; shift 2 ;;
+    --pose-port) POSE_PORT="$2"; shift 2 ;;
+    --video-port) VIDEO_PORT="$2"; shift 2 ;;
     --duration) DURATION="$2"; shift 2 ;;
     --warmup) WARMUP="$2"; shift 2 ;;
     --bitrate) BITRATE="$2"; shift 2 ;;
@@ -78,11 +90,13 @@ while (("$#")); do
     --skip-build) SKIP_BUILD=1; shift ;;
     --bridge) XB="$2"; SKIP_BUILD=1; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
+    --no-keep-awake) KEEP_AWAKE=0; shift ;;
     -h | --help) sed -n '2,45p' "${BASH_SOURCE[0]}" | sed 's/^# \?//'; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
 
+UDP_PORT="${UDP_PORT:-$VIDEO_PORT}"
 for tool in ffmpeg "$ADB" python3; do
     command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
 done
@@ -110,8 +124,21 @@ XB="${XB:-$ROOT/rust/target/release/xr-bridge}"
 [ -x "$XB" ] || { echo "missing $XB" >&2; exit 1; }
 
 PID_BRIDGE=""
+PID_AWAKE=""
+if [ "$KEEP_AWAKE" = "1" ]; then
+    adb_ shell setprop pvr.factorytest.never.sleep 1 >/dev/null 2>&1 || true
+    adb_ shell svc power stayon true >/dev/null 2>&1 || true
+    adb_ shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    ( while true; do adb_ shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 3; done ) &
+    PID_AWAKE=$!
+fi
 cleanup() {
     [ -n "$PID_BRIDGE" ] && kill "$PID_BRIDGE" 2>/dev/null || true
+    if [ -n "$PID_AWAKE" ]; then
+        kill "$PID_AWAKE" 2>/dev/null || true
+        adb_ shell setprop pvr.factorytest.never.sleep 0 >/dev/null 2>&1 || true
+        adb_ shell svc power stayon false >/dev/null 2>&1 || true
+    fi
     pkill -f "xr-bridge --video-only --config $OUT/" 2>/dev/null || true
     adb_ shell am force-stop "$PKG" >/dev/null 2>&1 || true
 }
@@ -140,11 +167,11 @@ run_one() {
         echo "  endpoint: \"tcp:127.0.0.1:63910\""
         echo "bridge:"
         echo "  name: \"video-latency-$transport\""
-        echo "  pose_port: 63901"
-        echo "  video_port: 12345"
-        echo "  discovery_port: 63900"
-        echo "  pose_udp_port: 63902"
-        echo "  telemetry_port: 63903"
+        echo "  pose_port: $POSE_PORT"
+        echo "  video_port: $VIDEO_PORT"
+        echo "  discovery_port: $((POSE_PORT - 1))"
+        echo "  pose_udp_port: $((POSE_PORT + 1))"
+        echo "  telemetry_port: $((POSE_PORT + 2))"
         echo "  video:"
         echo "    feeds:"
         echo "      - name: latency"
@@ -153,7 +180,7 @@ run_one() {
         for part in "${FFMPEG_CMD[@]}"; do
             printf '          - "%s"\n' "$part"
         done
-        echo "        tcp_port: 12345"
+        echo "        tcp_port: $VIDEO_PORT"
         [ -n "$udp_line" ] && echo "$udp_line"
         echo "        transport: $transport"
         echo "        width: $W"
@@ -165,20 +192,22 @@ run_one() {
     echo "=== transport=$transport ==="
     adb_ shell am force-stop "$PKG" >/dev/null 2>&1 || true
     # Direct Wi-Fi only: stale reverse mappings would mask the transport.
-    adb_ reverse --remove tcp:12345 >/dev/null 2>&1 || true
+    adb_ reverse --remove "tcp:$VIDEO_PORT" >/dev/null 2>&1 || true
     RUST_LOG=info "$XB" --video-only --config "$cfg" > "$blog" 2>&1 &
     PID_BRIDGE=$!
     sleep 2
     kill -0 "$PID_BRIDGE" 2>/dev/null || { echo "xr-bridge died"; tail -20 "$blog"; return 1; }
 
+    adb_ shell cat /proc/net/snmp > "$OUT/snmp_${transport}_before.txt" 2>/dev/null || true
     adb_ logcat -c
     adb_ shell am start -n "$PKG/$ACT" \
         --es operator.mode teleop \
         --es operator.teleop.host "$HOST_IP" \
-        --es operator.teleop.port 63901 \
+        --es operator.teleop.port "$POSE_PORT" \
         --es operator.teleop.protocol operator \
         --es operator.teleop.show_video_panel true >/dev/null
-    adb_ logcat -v epoch > "$dlog" 2>&1 &
+    # Not via adb_(): $! must be the adb process itself so kill stops it.
+    "$ADB" -s "$SERIAL" logcat -v epoch > "$dlog" 2>&1 &
     local pid_logcat=$!
 
     # Wait for first decoded frame, then warm up, then measure.
@@ -191,19 +220,32 @@ run_one() {
         echo "no decoded video within 30s"
     fi
     sleep "$WARMUP"
+    # logcat -v epoch stamps use the headset clock, so take the window start
+    # from the headset too.
     local start_epoch
-    start_epoch=$(date +%s)
+    start_epoch=$(adb_ shell date +%s | tr -d '\r')
     sleep "$DURATION"
     kill "$pid_logcat" 2>/dev/null || true
     wait "$pid_logcat" 2>/dev/null || true
+    adb_ shell cat /proc/net/snmp > "$OUT/snmp_${transport}_after.txt" 2>/dev/null || true
     kill "$PID_BRIDGE" 2>/dev/null || true
     wait "$PID_BRIDGE" 2>/dev/null || true
     PID_BRIDGE=""
     adb_ shell am force-stop "$PKG" >/dev/null 2>&1 || true
 
-    python3 - "$transport" "$dlog" "$blog" "$start_epoch" <<'PY'
+    python3 - "$transport" "$dlog" "$blog" "$start_epoch" "$OUT" <<'PY'
 import re, sys
 transport, dlog, blog, start = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+out_dir = sys.argv[5]
+def udp_counters(path):
+    try:
+        lines = [l.split() for l in open(path) if l.startswith("Udp:")]
+        return dict(zip(lines[0][1:], map(int, lines[1][1:])))
+    except Exception:
+        return {}
+before = udp_counters(f"{out_dir}/snmp_{transport}_before.txt")
+after = udp_counters(f"{out_dir}/snmp_{transport}_after.txt")
+udp_delta = {k: after[k] - before.get(k, 0) for k in ("InDatagrams", "InErrors", "RcvbufErrors") if k in after}
 stat = r"avg=([\d.]+) p50=([\d.]+) p95=([\d.]+) max=([\d.]+) n=(\d+)"
 win = re.compile(r"^\s*(\d+\.\d+).*latency window: rx_to_frame (?:" + stat + r"|n=0) bridge_to_frame (?:"
                  + stat + r"|n=0) transport_drops=(-?\d+)")
@@ -227,6 +269,7 @@ lags = sum(1 for l in open(blog, errors="replace")
            if "lagged" in l or "fell behind" in l or "write blocked" in l)
 if not rows:
     print(f"RESULT transport={transport} windows=0 (no latency samples) bridge_backpressure_events={lags}")
+    print(f"  headset_udp_counters_delta={udp_delta}")
     sys.exit(0)
 def summary(key):
     w = [r[key] for r in rows if r[key]]
@@ -248,6 +291,7 @@ print(f"  bridge_to_frame_ms {summary('br')}")
 print(f"  rx_to_frame_ms     {summary('rx')}")
 print(f"  rx_fps={rx:.1f} frame_fps={up:.1f} transport_drops_during_window={drop_delta} "
       f"bridge_backpressure_events={lags}")
+print(f"  headset_udp_counters_delta={udp_delta}")
 PY
 }
 
