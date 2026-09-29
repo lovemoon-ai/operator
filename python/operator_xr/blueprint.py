@@ -182,17 +182,31 @@ def _menu_contracts(component):
         action = properties.get("secondary_action" if secondary else "action", "")
         if not action:
             continue
-        yield properties.get("secondary_item_key" if secondary else "item_key", ""), dict(
-            action=action, title=properties["title"],
-            off=properties["secondary_text"] if secondary else properties["locked_text"],
-            on=properties["secondary_text"] if secondary else properties["unlocked_text"],
-            unavailable=properties["secondary_text"] if secondary else properties["unavailable_text"],
+        common = dict(
             value_binding="" if secondary else bindings.get("value", ""),
             available_binding=bindings.get("secondary_available" if secondary else "available", ""),
             available_default=not secondary, visible_binding=bindings.get("visible", ""),
             visible_default=properties["visible"], detail_binding=bindings.get("detail", ""),
             user_overridable=component.user_overridable,
         )
+        key = properties.get("secondary_item_key" if secondary else "item_key", "")
+        if _event_value_type(primitive, event) == "string":
+            # Free-text rows open an editor; they never merge with toggles.
+            yield key, dict(action=action, title=properties["title"], kind="text",
+                placeholder=properties["placeholder"], max_length=properties["max_length"],
+                submit_text=properties["submit_text"], **common)
+            continue
+        yield key, dict(
+            action=action, title=properties["title"], kind="toggle",
+            off=properties["secondary_text"] if secondary else properties["locked_text"],
+            on=properties["secondary_text"] if secondary else properties["unlocked_text"],
+            unavailable=properties["secondary_text"] if secondary else properties["unavailable_text"],
+            **common,
+        )
+
+
+def _event_value_type(primitive: Mapping[str, Any], event: str) -> str:
+    return str(primitive["events"][event]["value_type"])
 
 
 def _required_wire_integer(name: str, value: Any, *, positive: bool) -> int:
@@ -572,6 +586,34 @@ class BlueprintComponent:
             item_key=item_key, locked_text=locked_text, unlocked_text=unlocked_text,
             unavailable_text=unavailable_text)
         return cls(id=id, type="menu_item", properties=component_properties,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
+    def text_input(
+        cls, id: str, *, title: str, action: str, value_binding: str,
+        available_binding: str | None = None, visible_binding: str | None = None,
+        item_key: str = "", placeholder: str = "", max_length: int = 200,
+        submit_text: str = "Send", user_overridable: bool | None = None,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Contribute a free-text prompt row to the system-owned menu.
+
+        Selecting the row opens an in-headset editor with a virtual keyboard.
+        Submitting emits ``action`` with the entered text as a string value.
+        The headset drops empty submissions and caps input at ``max_length``
+        characters; the host should still trim and validate the text, then
+        echo the accepted text through ``value_binding`` (the row shows it, or
+        ``placeholder`` while it is empty).
+        """
+        bindings = {"value": value_binding}
+        if available_binding:
+            bindings["available"] = available_binding
+        if visible_binding:
+            bindings["visible"] = visible_binding
+        component_properties = dict(properties or {})
+        component_properties.update(title=title, action=action, item_key=item_key,
+            placeholder=placeholder, max_length=max_length, submit_text=submit_text)
+        return cls(id=id, type="text_input", properties=component_properties,
                    bindings=bindings, user_overridable=user_overridable)
 
     @classmethod

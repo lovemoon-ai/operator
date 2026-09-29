@@ -142,10 +142,18 @@ func _on_menu_item(item: Dictionary) -> void:
 	if not _enabled:
 		return
 	var token: Dictionary = item.get("token", {})
+	var target: BlueprintRuntime = null
 	if item.get("owner") == "system":
-		runtime.dispatch_menu(token, bool(item.get("value", false)))
+		target = runtime
 	elif item.get("owner") == "robot" and _connected and robot_runtime != null:
-		robot_runtime.dispatch_menu(token, bool(item.get("value", false)))
+		target = robot_runtime
+	if target == null:
+		return
+	if item.get("kind") == "text":
+		# A text_input editor submission; the view only emits non-empty text.
+		target.submit_menu_text(token, str(item.get("submitted_text", "")))
+	else:
+		target.dispatch_menu(token, bool(item.get("value", false)))
 
 
 ## True while the user has hidden the Blueprint's video panel (override false).

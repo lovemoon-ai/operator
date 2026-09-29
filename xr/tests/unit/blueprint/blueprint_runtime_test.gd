@@ -413,6 +413,11 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			{"id": "lighting", "type": "model_lighting", "bindings": {"key_energy": "lighting.key"}},
 			{"id": "item", "type": "menu_item", "properties": {"title": "Item", "action": "toggle"}, "bindings": {"value": "hand.unlocked"}},
 			{
+				"id": "prompt", "type": "text_input",
+				"properties": {"title": "Prompt", "action": "prompt.submit", "placeholder": "Type", "max_length": 8},
+				"bindings": {"value": "prompt.text", "available": "hand.available"},
+			},
+			{
 				"id": "route", "type": "path", "properties": {"points": [0, 0, 0, 1, 0, 0], "width": 0.04},
 				"bindings": {"points": "nav.path", "color": "nav.path_color"},
 			},
@@ -452,13 +457,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 17, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 18, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
 	t.eq(runtime.component_node("fpv"), null, "XR-owned views reuse existing scene nodes")
 	var visibility_options := runtime.user_visibility_options()
-	t.eq(visibility_options.size(), 15, "all overridable components reach user settings")
+	t.eq(visibility_options.size(), 16, "all overridable components reach user settings")
 	t.eq(visibility_options[0].get("id"), "message", "visibility options preserve blueprint order")
 	t.eq(visibility_options[1].get("id"), "hand_control", "non-overridable UI is omitted")
 	t.eq(visibility_options[2].get("id"), "touch", "tactile visibility is user-overridable")
@@ -703,6 +708,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_state(_state(blueprint_id, 2, 7, {"nav.path": long_path})),
 		"path points beyond the generated max_length are rejected",
 	)
+	_check_text_input(runtime, blueprint_id, events, menu_row["token"], t)
 
 	var duplicate_builtin := blueprint.duplicate(true)
 	duplicate_builtin["blueprint_id"] = "%s.invalid" % blueprint_id
@@ -720,7 +726,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 17, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 18, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -735,6 +741,48 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
 	origin.free()
+
+
+func _check_text_input(
+	runtime: Node, blueprint_id: String, events: Array, toggle_token: Dictionary,
+	t: OperatorTestAssertions,
+) -> void:
+	var prompt_row: Dictionary = {}
+	for row: Dictionary in runtime.menu_entries():
+		if (row["token"] as Dictionary)["component_id"] == "prompt":
+			prompt_row = row
+	t.eq(prompt_row.get("kind"), "text", "text_input composes a free-text menu row")
+	t.eq(prompt_row.get("value"), "", "an unbound text row starts empty")
+	t.eq(prompt_row.get("text"), "Type", "an empty text row shows its placeholder")
+	t.eq(int(prompt_row.get("max_length", 0)), 8, "the row carries the declared max_length")
+	t.eq(prompt_row.get("submit_text"), "Send", "submit_text default comes from the generated spec")
+	var token: Dictionary = prompt_row.get("token", {})
+	var before := events.size()
+	t.is_false(runtime.dispatch_menu(token, false), "a toggle click cannot fire a text row")
+	t.is_false(runtime.submit_menu_text(token, "   "), "whitespace-only text never leaves the headset")
+	t.is_false(runtime.submit_menu_text(token, "123456789"), "text beyond max_length is dropped")
+	t.is_false(runtime.submit_menu_text(toggle_token, "wave"), "text cannot fire a toggle row")
+	t.eq(events.size(), before, "rejected submissions emit nothing")
+	t.is_true(runtime.submit_menu_text(token, "wave hi"), "a valid submission is dispatched")
+	t.eq(events.size(), before + 1, "a submission emits one event")
+	var event := events.back() as Dictionary
+	t.eq(event.get("component_id"), "prompt", "text event identifies its component")
+	t.eq(event.get("action"), "prompt.submit", "text event uses the declared action")
+	t.eq(event.get("value"), "wave hi", "text event carries the submitted string")
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 8, {"prompt.text": "wave hi"})),
+		"the host echoes the accepted text",
+	)
+	for row: Dictionary in runtime.menu_entries():
+		if (row["token"] as Dictionary)["component_id"] == "prompt":
+			t.eq(row.get("text"), "wave hi", "the row shows the host-echoed text")
+	t.is_false(
+		runtime.apply_state(_state(blueprint_id, 2, 9, {"prompt.text": true})),
+		"a text row value binding only accepts strings",
+	)
+	runtime.set_suspended(true)
+	t.is_false(runtime.submit_menu_text(token, "wave"), "suspension invalidates a pending text submission")
+	runtime.set_suspended(false)
 
 
 func _state(

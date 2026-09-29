@@ -33,7 +33,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <!-- Generated from specs/blueprint/v1.json and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 <nav>
 <h1>Blueprint</h1>
-<div class="ver">spec v1 · 17 components</div>
+<div class="ver">spec v1 · 18 components</div>
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
@@ -51,6 +51,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <a href="#fingertip_tactile">fingertip_tactile</a>
 <h4>System menu contributions</h4>
 <a href="#menu_item">menu_item</a>
+<a href="#text_input">text_input</a>
 <a href="#controller_menu">controller_menu</a>
 <a href="#palm_menu">palm_menu</a>
 <h4>Mode-owned views</h4>
@@ -62,7 +63,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 </nav>
 <main>
 <section id="overview"><h1>Operator Blueprint Components</h1>
-<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09</code> · 17 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
+<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb</code> · 18 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
 <p>A host publishes a <code>Blueprint</code> (a list of components), latest-wins <code>BlueprintState</code> snapshots whose keys feed component bindings, and receives ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders. Every component accepts the <code>visible</code> and <code>settings_label</code> properties and a <code>visible</code> binding.</p>
 <h3>Wire</h3>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Blueprint schema</td><td>operator.blueprint.v1</td></tr><tr><td>State schema</td><td>operator.blueprint_state.v1</td></tr><tr><td>Event schema</td><td>operator.blueprint_event.v1</td></tr><tr><td>Commands</td><td>Blueprint, BlueprintState, BlueprintEvent</td></tr><tr><td>Max components</td><td>256</td></tr><tr><td>Max state values</td><td>1024</td></tr></tbody></table>
@@ -296,6 +297,30 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
   &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
   &quot;properties&quot;: {&quot;title&quot;: &quot;example_title&quot;, &quot;action&quot;: &quot;example_action&quot;},
   &quot;bindings&quot;: {&quot;value&quot;: &quot;menu_item.value&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
+<section class="component" id="text_input" data-name="text_input" data-search="text_input contribute a free-text prompt row to the system-owned menu.">
+<h2><a href="#text_input">text_input</a> <a class="md" href="components/text_input.md">.md</a></h2>
+<p>Contribute a free-text prompt row to the system-owned menu.</p><p>Selecting the row opens an in-headset editor with a virtual keyboard. Submitting emits <code>action</code> with the entered text as a string value. The headset drops empty submissions and caps input at <code>max_length</code> characters; the host should still trim and validate the text, then echo the accepted text through <code>value_binding</code> (the row shows it, or <code>placeholder</code> while it is empty).</p>
+<div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<h3>Python builder</h3>
+<pre><code>BlueprintComponent.text_input(id, *, title, action, value_binding, available_binding=None, visible_binding=None, item_key=&#x27;&#x27;, placeholder=&#x27;&#x27;, max_length=200, submit_text=&#x27;Send&#x27;, user_overridable=None, properties=None)</code></pre>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>action</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>item_key</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>placeholder</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>max_length</code></td><td><code>integer</code></td><td>default 200</td><td>1 … 4000</td></tr><tr><td><code>submit_text</code></td><td><code>string</code></td><td>default &quot;Send&quot;</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>available</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr></tbody></table>
+<h3>Events</h3>
+<table><thead><tr><th>Event</th><th>Action property</th><th>Value type</th></tr></thead><tbody><tr><td><code>action</code></td><td><code>action</code></td><td><code>string</code></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;text_input&quot;,
+  &quot;type&quot;: &quot;text_input&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;title&quot;: &quot;example_title&quot;, &quot;action&quot;: &quot;example_action&quot;},
+  &quot;bindings&quot;: {&quot;value&quot;: &quot;text_input.value&quot;},
   &quot;user_overridable&quot;: true
 }</code></pre>
 </details>

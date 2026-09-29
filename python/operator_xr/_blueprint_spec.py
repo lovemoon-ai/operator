@@ -1,6 +1,6 @@
 """Generated from specs/blueprint/v1.json. Do not edit."""
 
-SPEC_SHA256 = "0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09"
+SPEC_SHA256 = "0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb"
 SPEC_VERSION = 1
 SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
  'version': 1,
@@ -291,6 +291,28 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                            'available': {'type': 'boolean', 'required': False}},
                               'events': {'action': {'action_property': 'action',
                                                     'value_type': 'boolean'}}},
+                'text_input': {'host': 'system_menu',
+                               'implementation': 'text_input',
+                               'singleton': False,
+                               'default_anchor': 'world',
+                               'anchors': ['world'],
+                               'user_visibility_override': True,
+                               'properties': {'visible': {'type': 'boolean', 'default': True},
+                                              'settings_label': {'type': 'string', 'default': ''},
+                                              'title': {'type': 'string', 'required': True},
+                                              'action': {'type': 'string', 'required': True},
+                                              'item_key': {'type': 'string', 'default': ''},
+                                              'placeholder': {'type': 'string', 'default': ''},
+                                              'max_length': {'type': 'integer',
+                                                             'default': 200,
+                                                             'minimum': 1,
+                                                             'maximum': 4000},
+                                              'submit_text': {'type': 'string', 'default': 'Send'}},
+                               'bindings': {'visible': {'type': 'boolean', 'required': False},
+                                            'value': {'type': 'string', 'required': True},
+                                            'available': {'type': 'boolean', 'required': False}},
+                               'events': {'action': {'action_property': 'action',
+                                                     'value_type': 'string'}}},
                 'controller_menu': {'host': 'system_menu',
                                     'implementation': 'controller_menu',
                                     'singleton': True,
@@ -517,7 +539,7 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                            'display': {'type': 'string', 'required': False}},
                               'events': {}}}}
 WIRE = SPEC["wire"]
-SPEC_CAPABILITY = WIRE["capability"] + "@sha256:0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09"
+SPEC_CAPABILITY = WIRE["capability"] + "@sha256:0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb"
 LIMITS = SPEC["limits"]
 WIRE_INTEGER_CONFORMANCE = SPEC["wire_integer_conformance"]
 ANCHOR_SPECS = SPEC["anchors"]

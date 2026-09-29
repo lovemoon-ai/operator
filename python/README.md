@@ -175,7 +175,7 @@ xr_bridge.stop()
 ```
 
 Available components include `robot_model`, `ground_grid`, `model_lighting`,
-`input_binding`, `menu_item`, `label`, `status_lamp`, legacy `palm_menu` and
+`input_binding`, `menu_item`, `text_input`, `label`, `status_lamp`, legacy `palm_menu` and
 `controller_menu`, `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`, and
 `operation_trajectory`; anchors are world, head, either controller, or either palm.
 `fingertip_tactile` binds five-element normal, tangential, direction, proximity,
@@ -202,6 +202,20 @@ declaring Blueprint/component identity and return only to the robot. Legacy
 panels. Optional `item_key` merges identical declarations within one Blueprint;
 conflicting shared keys are rejected. Disconnect removes the robot's items but
 does not remove the system menu. Menu placement is controlled by the headset.
+
+`text_input` adds a free-text row to the same menu. Selecting it opens an
+in-headset editor with a virtual keyboard; Submit emits the row's `action`
+with the typed string as `event.value` (empty text is never sent, length is
+capped by `max_length`). Trim and validate it on the host, then echo the
+accepted text through `value_binding`:
+
+```python
+BlueprintComponent.text_input("prompt", title="Prompt", action="prompt.submit",
+                              value_binding="prompt.text", placeholder="Type a prompt")
+event = blueprint.poll_event(timeout=0.25)
+if event is not None and event.action == "prompt.submit":
+    blueprint.update({"prompt.text": str(event.value).strip()})
+```
 
 Runnable examples:
 

@@ -458,17 +458,29 @@ impl BlueprintComponent {
             let secondary = event == "secondary_action";
             let action = property(if secondary { "secondary_action" } else { "action" });
             if action.as_str().unwrap_or_default().is_empty() { continue; }
-            rows.push((property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into(), serde_json::json!({
+            let key: String = property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into();
+            let mut contract = serde_json::json!({
                 "action": action, "title": property("title"),
-                "off": property(if secondary { "secondary_text" } else { "locked_text" }),
-                "on": property(if secondary { "secondary_text" } else { "unlocked_text" }),
-                "unavailable": property(if secondary { "secondary_text" } else { "unavailable_text" }),
                 "value_binding": if secondary { String::new() } else { binding("value") },
                 "available_binding": binding(if secondary { "secondary_available" } else { "available" }),
                 "available_default": !secondary,
                 "visible_binding": binding("visible"), "visible_default": property("visible"),
                 "detail_binding": binding("detail"), "user_overridable": self.user_overridable,
-            })));
+            });
+            let fields = contract.as_object_mut().expect("menu contract is an object");
+            if primitive["events"][event]["value_type"] == "string" {
+                // Free-text rows open an editor; they never merge with toggles.
+                fields.insert("kind".into(), "text".into());
+                for name in ["placeholder", "max_length", "submit_text"] {
+                    fields.insert(name.into(), property(name));
+                }
+            } else {
+                fields.insert("kind".into(), "toggle".into());
+                fields.insert("off".into(), property(if secondary { "secondary_text" } else { "locked_text" }));
+                fields.insert("on".into(), property(if secondary { "secondary_text" } else { "unlocked_text" }));
+                fields.insert("unavailable".into(), property(if secondary { "secondary_text" } else { "unavailable_text" }));
+            }
+            rows.push((key, contract));
         }
         rows
     }

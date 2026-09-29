@@ -25,9 +25,12 @@ const ROWS: Array = [
 ]
 
 var _line_edits: Array[LineEdit] = []
+var _keys: Array[Button] = []
 
 
-func _init() -> void:
+## prose adds a space bar and sentence punctuation for free-text prompts
+## (Blueprint text_input); address/port fields keep the compact layout.
+func _init(prose: bool = false) -> void:
 	visible = false
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", KEY_SEPARATION)
@@ -36,6 +39,14 @@ func _init() -> void:
 		var hbox := _make_row()
 		for ch: String in row:
 			hbox.add_child(_make_key(ch, _send_char.bind(ch)))
+
+	if prose:
+		var sentence := _make_row()
+		for ch: String in [",", "?", "!", "'"]:
+			sentence.add_child(_make_key(ch, _send_char.bind(ch)))
+		var space := _make_key("space", _send_char.bind(" "))
+		space.size_flags_stretch_ratio = 4.0
+		sentence.add_child(space)
 
 	var bottom := _make_row()
 	var backspace := _make_key("⌫", _send_keycode.bind(KEY_BACKSPACE))
@@ -98,7 +109,14 @@ func _make_key(label: String, action: Callable) -> Button:
 	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	key.add_theme_font_size_override("font_size", KEY_FONT_SIZE)
 	key.pressed.connect(action)
+	_keys.append(key)
 	return key
+
+
+## Every key Button, in layout order. Hosts that hit-test their own panel
+## (the system menu) activate keys directly instead of routing mouse events.
+func keys() -> Array[Button]:
+	return _keys
 
 
 ## The attached field that currently has focus, or null. Read-only fields are
@@ -144,7 +162,7 @@ func _send_char(ch: String) -> void:
 		return
 	var event := InputEventKey.new()
 	event.pressed = true
-	event.keycode = OS.find_keycode_from_string(ch)
+	event.keycode = KEY_SPACE if ch == " " else OS.find_keycode_from_string(ch)
 	event.physical_keycode = event.keycode
 	event.unicode = ch.unicode_at(0)
 	# Deferred: pressed fires mid-GUI-event processing; pushing synchronously

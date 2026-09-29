@@ -130,6 +130,28 @@ state, source or visibility cancels active presses, and disconnect removes only
 remote contributions. Normal Button cancellation sends an outside mouse motion
 before release, clearing Godot's `pressing_inside` state instead of firing a click.
 
+`text_input` is the free-text counterpart of `menu_item` (same host kind,
+anchor, `item_key` and visibility rules). Its row shows the host-echoed string
+`value` binding, or `placeholder` while that is empty. Selecting it switches the
+same panel into an editor state: a `LineEdit` capped at `max_length`, the shared
+`VirtualKeyboardBar` (prose layout: space bar and sentence punctuation), and
+Cancel / `submit_text` buttons; the panel widens so keys stay finger-sized.
+Keys, the field and both buttons are ordinary action rects, so the ray and
+index-touch presenters hit-test, arm and release them exactly like rows; a key
+activation presses its Button, which injects the character into the focused
+field. Submit hands the raw text to `BlueprintRuntime.submit_menu_text`, which
+applies the row-token checks of `dispatch_menu`, drops whitespace-only or
+over-long text, and emits one `BlueprintEvent` whose `value` is the string.
+Empty text never leaves the headset; the host still trims, validates, and
+echoes what it accepted. Host state keeps flowing while the wearer types
+without disturbing the draft; the editor closes (discarding the draft) on
+Cancel, Submit, when its row becomes unavailable/hidden, on disconnect/
+replacement/suspension (token), or when the menu is closed by a source/mode
+change. Menu contracts carry a `kind` (`toggle`/`text`) in Python, Rust and XR,
+so a shared `item_key` can never merge a text row with a toggle row.
+`python/examples/blueprint.py` declares one; `cicd/10_blueprint_text_input.sh`
+runs the round trip against a live host on a headset.
+
 `input_binding` declares a bounded `dual_trigger_hold` gesture and an action.
 XR requires both physical controllers,
 press/release hysteresis, continuous samples, and a fresh release baseline after
@@ -268,7 +290,7 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `palm_menu`, `controller_menu`, `input_binding`,
+The canonical spec currently defines `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
 `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents

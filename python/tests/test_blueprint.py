@@ -61,6 +61,49 @@ class BlueprintTests(unittest.TestCase):
             value_binding="other", item_key="other.control")
         Blueprint(blueprint_id="menu", components=(item, different))
 
+    def test_text_input_contract(self) -> None:
+        prompt = BlueprintComponent.text_input(
+            "prompt", title="Prompt", action="prompt.submit", value_binding="prompt.text",
+            available_binding="prompt.ready", item_key="prompt", placeholder="Type a prompt",
+            max_length=120,
+        )
+        self.assertEqual(prompt.anchor, "world")
+        self.assertEqual(SPEC["primitives"]["text_input"]["host"], "system_menu")
+        self.assertEqual(prompt.properties["submit_text"], "Send")
+        blueprint = Blueprint(blueprint_id="prompts", components=(prompt,))
+        blueprint.validate_state_values({"prompt.text": "", "prompt.ready": True})
+        with self.assertRaises(ValueError):
+            blueprint.validate_state_values({"prompt.text": True})
+        blueprint.validate_event(BlueprintEvent(blueprint_id="prompts",
+            blueprint_revision=blueprint.revision, sequence=1, timestamp_ns=1,
+            component_id="prompt", action="prompt.submit", value="walk forward"))
+        with self.assertRaises(ValueError):
+            blueprint.validate_event(BlueprintEvent(blueprint_id="prompts",
+                blueprint_revision=blueprint.revision, sequence=1, timestamp_ns=1,
+                component_id="prompt", action="prompt.submit", value=True))
+        for max_length in (0, 4001):
+            with self.subTest(max_length=max_length), self.assertRaises(ValueError):
+                BlueprintComponent.text_input("bad", title="Prompt", action="prompt.submit",
+                    value_binding="prompt.text", max_length=max_length)
+        # A shared item_key never merges a free-text row with a toggle row.
+        toggle = BlueprintComponent.menu_item("toggle", title="Prompt", action="prompt.submit",
+            value_binding="prompt.enabled", available_binding="prompt.ready", item_key="prompt")
+        with self.assertRaisesRegex(ValueError, "conflicting shared menu"):
+            Blueprint(blueprint_id="prompts", components=(prompt, toggle))
+        twin = BlueprintComponent.text_input(
+            "twin", title="Prompt", action="prompt.submit", value_binding="prompt.text",
+            available_binding="prompt.ready", item_key="prompt", placeholder="Type a prompt",
+            max_length=120,
+        )
+        Blueprint(blueprint_id="prompts", components=(prompt, twin))
+        other = BlueprintComponent.text_input(
+            "other", title="Prompt", action="prompt.submit", value_binding="prompt.text",
+            available_binding="prompt.ready", item_key="prompt", placeholder="Other",
+            max_length=120,
+        )
+        with self.assertRaisesRegex(ValueError, "conflicting shared menu"):
+            Blueprint(blueprint_id="prompts", components=(prompt, other))
+
     def test_ground_grid_and_model_lighting_contract(self) -> None:
         grid = BlueprintComponent.ground_grid(placement_target="g1", visible_binding="visible",
             properties={"size": 8, "spacing": 0.5, "major_every": 5, "color": "#8094aa66"})

@@ -1,8 +1,8 @@
 # Operator Blueprint Components
 
-> Reference for the 17 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+> Reference for the 18 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
 
-Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09.
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb.
 
 ## Scene components
 
@@ -19,6 +19,7 @@ Every component declaration has `id`, `type`, `anchor`, `transform` (position/ro
 ## System menu contributions
 
 - [menu_item](components/menu_item.md): Contribute one item to the system-owned hand/controller menu.
+- [text_input](components/text_input.md): Contribute a free-text prompt row to the system-owned menu.
 - [controller_menu](components/controller_menu.md): Compatibility declaration; contributes rows to the system menu.
 - [palm_menu](components/palm_menu.md): Compatibility declaration; contributes one row to the system menu.
 
