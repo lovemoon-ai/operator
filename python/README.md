@@ -409,6 +409,31 @@ Raw controller poses and robot EE targets are deliberately different types:
 `frame.controllers.right.pose` is measured XR state;
 `EndEffectorTarget.ee_pose` is retargeted robot-space state.
 
+## Several robots from one headset
+
+`operator_xr.fleet.run_fleet` drives several robots from one `XrSession`.
+Each `FleetMember` pairs a `Robot` with its own `Retargeter` (and optional
+`IKSolver`). A fixed focus with retargeters on different hands gives
+simultaneous left-arm / right-arm control; `CycleFocus` moves single-robot
+focus with a controller button:
+
+```python
+from operator_xr.fleet import CycleFocus, FleetMember, run_fleet
+
+run_fleet(
+    [
+        FleetMember("cell_a", robot_a, PoseDeltaRetargeter(hand="right")),
+        FleetMember("cell_b", robot_b, PoseDeltaRetargeter(hand="right")),
+    ],
+    focus=CycleFocus(["cell_a", "cell_b"], hand="left", button="by_button"),
+)
+```
+
+Unfocused robots never receive commands and are stopped when focus leaves
+them. Every robot starts latched, and so does a robot that gains focus: it
+moves only after its deadman is released and re-engaged. The frame watchdog
+and any error stop every robot. See `claw/architecture/multi-robot.md`.
+
 ## Robot-specific retargeting and the retargeting service
 
 Robot-specific retargeting (Unitree G1/H2, Galbot G1, SO-101) is computed by
