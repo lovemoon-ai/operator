@@ -1,0 +1,1107 @@
+# Operator Blueprint Components
+
+Blueprint spec version 1 (`blueprint_v1`), sha256 `0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09`.
+
+A host publishes a `Blueprint` (a list of components), latest-wins `BlueprintState` snapshots whose keys feed component bindings, and receives ordered `BlueprintEvent`s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders.
+
+## Wire
+
+| Field | Value |
+|---|---|
+| Blueprint schema | operator.blueprint.v1 |
+| State schema | operator.blueprint_state.v1 |
+| Event schema | operator.blueprint_event.v1 |
+| Commands | Blueprint, BlueprintState, BlueprintEvent |
+| Max components | 256 |
+| Max state values | 1024 |
+
+## Anchors
+
+| Anchor | Tracking |
+|---|---|
+| world | origin — XR origin (world-locked) |
+| head | head — follows the headset camera |
+| left_controller | controller — follows a tracked controller |
+| right_controller | controller — follows a tracked controller |
+| left_palm | hand — follows a tracked hand palm |
+| right_palm | hand — follows a tracked hand palm |
+
+## Transform
+
+Every component has a `transform` relative to its anchor (metres, XR Y-up).
+
+| Field | Type | Default |
+|---|---|---|
+| position | vector3 | [0.0, 0.0, 0.0] |
+| rotation | quaternion | [0.0, 0.0, 0.0, 1.0] |
+| scale | positive_vector3 | [1.0, 1.0, 1.0] |
+
+## Value types
+
+| Type | Valid examples | Invalid examples |
+|---|---|---|
+| boolean | `true` `false` | `0` `1` `"true"` `null` |
+| string | `""` `"ready"` | `0` `true` `null` `[]` |
+| integer | `0` `-1` `1.0` | `1.5` `true` `"1"` `null` |
+| number | `0` `-1` `1.5` | `true` `"1"` `null` `[]` |
+| color | `"#fff"` `"#ffffff"` `"#ffffffff"` `[1, 0.5, 0]` `[1.0, 0.5, 0.0, 1.0]` | `"red"` `"#12"` `"#gggggg"` `true` `[1, 0]` `[1, 0, "blue"]` `null` |
+| color_map | `{}` `{"active": "#00ff00", "error": [1, 0, 0, 1]}` | `[]` `{"active": true}` `null` |
+| number_array | `[]` `[0, 1.5, -2]` | `0` `[1, true]` `["1"]` `null` |
+| integer_array | `[]` `[0, 1.0, -2]` | `0` `[1.5]` `[true]` `null` |
+| string_array | `[]` `["left_knee_joint", "right_knee_joint"]` | `"joint"` `[0]` `[true]` `null` |
+
+
+# `ground_grid`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Transparent XZ floor grid; dimensions/spacing/line width are metres.
+
+`placement_target` shares a robot component's local recenter offset,
+not its animated base pose. Set the grid's transform to the desired
+ground origin; it stays stationary as the robot walks or jumps.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.ground_grid(id='ground', *, placement_target='', visible_binding=None, transform=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| size | number | default 8 | 1 … 40 |
+| spacing | number | default 0.5 | 0.1 … 5 |
+| major_every | integer | default 5 | 2 … 10 |
+| line_width | number | default 0.01 | 0.001 … 0.05 |
+| color | color | default "#8094aa66" |  |
+| major_color | color | default "#b7cee099" |  |
+| placement_target | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "ground_grid",
+  "type": "ground_grid",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `model_lighting`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+One shadow-free key/fill rig per Blueprint, lighting robot_model only.
+
+Configure key/fill energy and colors in properties. The transform's
+rotation rotates both light directions; position has no effect.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.model_lighting(id='lighting', *, visible_binding=None, key_energy_binding=None, fill_energy_binding=None, transform=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| key_energy | number | default 1.6 | 0 … 4 |
+| fill_energy | number | default 0.6 | 0 … 2 |
+| key_color | color | default "#fff4e8" |  |
+| fill_color | color | default "#d7e7ff" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| key_energy | number | optional | 0 … 4 |
+| fill_energy | number | optional | 0 … 2 |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "model_lighting",
+  "type": "model_lighting",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `robot_model`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Display a robot-hosted GLB; angles are radians in `joint_names` order.
+
+Assets are fetched from the connected robot at `asset_port` using
+`/blueprint-assets/<asset_sha256>.glb`. No APK robot bundle is used.
+
+`base_pose` is [x, y, z, qx, qy, qz, qw] in the component's local
+XR frame (metres, Y up). Publish all three bindings together; change
+`sample` only for a new robot sample, not for unrelated UI updates.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.robot_model(id, *, asset_sha256, asset_size, asset_port, joint_names, joint_positions_binding, base_pose_binding, sample_binding, visible_binding=None, transform=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| asset_sha256 | string | required |  |
+| asset_size | integer | required | 20 … 67108864 |
+| asset_port | integer | required | 1 … 65535 |
+| joint_names | string_array | required |  |
+| smoothing_ms | number | default 40 | 0 … 1000 |
+| stale_after_ms | number | default 500 | 50 … 10000 |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| joint_positions | number_array | required |  |
+| base_pose | number_array | required | length = 7 |
+| sample | integer | required | ≥ 0, semantics: refresh_token |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "robot_model",
+  "type": "robot_model",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"asset_sha256": "example_asset_sha256", "asset_size": 20, "asset_port": 1, "joint_names": []},
+  "bindings": {"joint_positions": "robot_model.joint_positions", "base_pose": "robot_model.base_pose", "sample": "robot_model.sample"},
+  "user_overridable": true
+}
+```
+
+
+# `label`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Billboard text attached to the world, head, a controller or a palm.
+
+`text` is the static fallback; a bound `text` or `color` state
+value replaces it at runtime. `pixel_size` is metres per font pixel.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world, head, left_controller, right_controller, left_palm, right_palm |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.label(id, *, text='', anchor='world', transform=None, text_binding=None, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| text | string | default "" |  |
+| font_size | integer | default 32 | 8 … 96 |
+| pixel_size | number | default 0.0015 | 0.0002 … 0.01 |
+| outline_size | integer | default 6 | 0 … 24 |
+| no_depth_test | boolean | default true |  |
+| color | color | default "#ffffff" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| text | string | optional |  |
+| color | color | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "label",
+  "type": "label",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `status_lamp`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Coloured status dot with an optional caption, e.g. on a controller.
+
+The bound `state` string selects a colour: `active`, `warning`,
+`error` and `inactive` have built-in colours, `colors` maps any
+state to a custom colour, and states in `pulse_states` blink at
+`pulse_hz`. `radius` is in metres.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world, head, left_controller, right_controller, left_palm, right_palm |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.status_lamp(id, *, text='', anchor='world', transform=None, state_binding, text_binding=None, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| text | string | default "" |  |
+| font_size | integer | default 24 | 8 … 72 |
+| pixel_size | number | default 0.001 | 0.0002 … 0.01 |
+| radius | number | default 0.012 | 0.003 … 0.05 |
+| colors | color_map | default {} |  |
+| pulse_states | string_array | default [] |  |
+| pulse_hz | number | default 2 | 0.5 … 8 |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| state | string | required |  |
+| text | string | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "status_lamp",
+  "type": "status_lamp",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {"state": "status_lamp.state"},
+  "user_overridable": true
+}
+```
+
+
+# `path`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Polyline such as a planned route drawn on the ground.
+
+`points` and the bound `points` state value are flat
+`[x0, y0, z0, x1, y1, z1, ...]` lists of at most 2048 points in the
+component's local XR frame (metres, Y up). `width` is in metres.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.path(id, *, points=(), points_binding=None, color_binding=None, visible_binding=None, transform=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| points | number_array | default [] | length ≤ 6144 |
+| color | color | default "#33ccff" |  |
+| width | number | default 0.05 | 0.005 … 0.5 |
+| closed | boolean | default false |  |
+| no_depth_test | boolean | default false |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| points | number_array | optional | length ≤ 6144 |
+| color | color | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "path",
+  "type": "path",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `marker`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`.
+
+`size` is the marker extent in metres. The bound `position` is an
+`[x, y, z]` offset in the component's local frame. An `arrow`
+starts at that point and points along the component's local -Z.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world, head, left_controller, right_controller, left_palm, right_palm |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.marker(id, *, shape='sphere', text='', anchor='world', transform=None, position_binding=None, color_binding=None, text_binding=None, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| shape | string | default "sphere" | one of sphere, ring, arrow, pin |
+| color | color | default "#ffc233" |  |
+| size | number | default 0.15 | 0.01 … 2 |
+| text | string | default "" |  |
+| pulse | boolean | default false |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| position | number_array | optional | length = 3 |
+| color | color | optional |  |
+| text | string | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "marker",
+  "type": "marker",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `menu_item`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Contribute one item to the system-owned hand/controller menu.
+
+Optional item_key explicitly merges identical declarations in this
+Blueprint. The first declaration owns the emitted event identity.
+
+| Attribute | Value |
+|---|---|
+| Host | system_menu |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.menu_item(id, *, title, action, value_binding, available_binding=None, visible_binding=None, item_key='', locked_text='Enable', unlocked_text='Disable', unavailable_text='Unavailable', user_overridable=None, properties=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| title | string | required |  |
+| action | string | required |  |
+| item_key | string | default "" |  |
+| locked_text | string | default "Enable" |  |
+| unlocked_text | string | default "Disable" |  |
+| unavailable_text | string | default "Unavailable" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| value | boolean | required |  |
+| available | boolean | optional |  |
+
+## Events
+
+A `BlueprintEvent` carries the value of the named property as its action.
+
+| Event | Action property | Value type |
+|---|---|---|
+| action | action | boolean |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "menu_item",
+  "type": "menu_item",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"title": "example_title", "action": "example_action"},
+  "bindings": {"value": "menu_item.value"},
+  "user_overridable": true
+}
+```
+
+
+# `controller_menu`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Compatibility declaration; contributes rows to the system menu.
+
+| Attribute | Value |
+|---|---|
+| Host | system_menu |
+| Singleton | yes |
+| Default anchor | left_controller |
+| Allowed anchors | left_controller |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.controller_menu(id, *, title, action, value_binding, available_binding=None, visible_binding=None, locked_text='Unlock', unlocked_text='Lock', unavailable_text='Unavailable', secondary_action='', secondary_text='', secondary_available_binding=None, detail_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| title | string | required |  |
+| action | string | required |  |
+| locked_text | string | default "Unlock" |  |
+| unlocked_text | string | default "Lock" |  |
+| unavailable_text | string | default "Unavailable" |  |
+| secondary_action | string | default "" |  |
+| secondary_text | string | default "" |  |
+| item_key | string | default "" |  |
+| secondary_item_key | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| value | boolean | required |  |
+| available | boolean | optional |  |
+| secondary_available | boolean | optional |  |
+| detail | string | optional |  |
+
+## Events
+
+A `BlueprintEvent` carries the value of the named property as its action.
+
+| Event | Action property | Value type |
+|---|---|---|
+| action | action | boolean |
+| secondary_action | secondary_action | boolean |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "controller_menu",
+  "type": "controller_menu",
+  "anchor": "left_controller",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"title": "example_title", "action": "example_action"},
+  "bindings": {"value": "controller_menu.value"},
+  "user_overridable": true
+}
+```
+
+
+# `input_binding`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Both physical triggers held continuously -> action with a request ID.
+
+Echo the string event.value in acknowledged_request_binding and publish
+success atomically. Only a matching successful acknowledgement causes
+confirmation haptics. The headset owns timing and input arbitration.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | no |
+
+## Python builder
+
+```python
+BlueprintComponent.input_binding(id, *, action, available_binding, required_binding, acknowledged_request_binding, success_binding, message_binding=None, target_component='', hold_seconds=1.0, ack_timeout_seconds=3.0)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| gesture | string | default "dual_trigger_hold" |  |
+| action | string | required |  |
+| hold_seconds | number | default 1 | 0.5 … 5 |
+| ack_timeout_seconds | number | default 3 | 0.5 … 10 |
+| target_component | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| available | boolean | required |  |
+| required | boolean | required |  |
+| acknowledged_request | string | required |  |
+| success | boolean | required |  |
+| message | string | optional |  |
+
+## Events
+
+A `BlueprintEvent` carries the value of the named property as its action.
+
+| Event | Action property | Value type |
+|---|---|---|
+| action | action | string |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "input_binding",
+  "type": "input_binding",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"action": "example_action"},
+  "bindings": {"available": "input_binding.available", "required": "input_binding.required", "acknowledged_request": "input_binding.acknowledged_request", "success": "input_binding.success"},
+  "user_overridable": false
+}
+```
+
+
+# `palm_menu`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Compatibility declaration; contributes one row to the system menu.
+
+Equivalent to `menu_item`: the legacy palm anchor no longer positions
+a panel. Selecting the row emits `action` with the toggled value.
+
+| Attribute | Value |
+|---|---|
+| Host | system_menu |
+| Singleton | no |
+| Default anchor | left_palm |
+| Allowed anchors | left_palm, right_palm |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.palm_menu(id, *, title, action, value_binding, anchor='left_palm', available_binding=None, visible_binding=None, locked_text='Unlock', unlocked_text='Lock', unavailable_text='Unavailable', properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| title | string | required |  |
+| action | string | required |  |
+| item_key | string | default "" |  |
+| locked_text | string | default "Unlock" |  |
+| unlocked_text | string | default "Lock" |  |
+| unavailable_text | string | default "Unavailable" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| value | boolean | required |  |
+| available | boolean | optional |  |
+
+## Events
+
+A `BlueprintEvent` carries the value of the named property as its action.
+
+| Event | Action property | Value type |
+|---|---|---|
+| action | action | boolean |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "palm_menu",
+  "type": "palm_menu",
+  "anchor": "left_palm",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"title": "example_title", "action": "example_action"},
+  "bindings": {"value": "palm_menu.value"},
+  "user_overridable": true
+}
+```
+
+
+# `fingertip_tactile`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Per-fingertip tactile feedback drawn on the operator's tracked hands.
+
+Each hand's bindings map `normal`, `tangential`, `direction`,
+`proximity` (5 numbers) and `status` (5 integers) to state keys;
+at least one complete hand is required. The optional `sample`
+binding is a freshness token: tactile age refreshes only when it changes.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.fingertip_tactile(id, *, left_bindings=None, right_bindings=None, sample_binding=None, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| left_normal | number_array | optional | length = 5; group left_hand |
+| left_tangential | number_array | optional | length = 5; group left_hand |
+| left_direction | number_array | optional | length = 5; group left_hand |
+| left_proximity | number_array | optional | length = 5; group left_hand |
+| left_status | integer_array | optional | length = 5; group left_hand |
+| right_normal | number_array | optional | length = 5; group right_hand |
+| right_tangential | number_array | optional | length = 5; group right_hand |
+| right_direction | number_array | optional | length = 5; group right_hand |
+| right_proximity | number_array | optional | length = 5; group right_hand |
+| right_status | integer_array | optional | length = 5; group right_hand |
+| sample | integer | optional | ≥ 0, semantics: refresh_token |
+
+- Binding group `left_hand`: left_normal, left_tangential, left_direction, left_proximity, left_status — bind all or none.
+- Binding group `right_hand`: right_normal, right_tangential, right_direction, right_proximity, right_status — bind all or none.
+- At least one complete binding group is required.
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "fingertip_tactile",
+  "type": "fingertip_tactile",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {"left_normal": "fingertip_tactile.left_normal", "left_tangential": "fingertip_tactile.left_tangential", "left_direction": "fingertip_tactile.left_direction", "left_proximity": "fingertip_tactile.left_proximity", "left_status": "fingertip_tactile.left_status"},
+  "user_overridable": true
+}
+```
+
+
+# `video_panel`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Show the mode-owned first-person video view (singleton).
+
+Blueprint controls visibility, `follow_camera` and `distance`
+(metres); video transport is unaffected. Optional status and
+performance bindings decorate the panel with host-supplied text.
+
+| Attribute | Value |
+|---|---|
+| Host | external_view |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.video_panel(id='video_panel', *, follow_camera=True, visible_binding=None, follow_camera_binding=None, system_performance_text_binding=None, status_state_binding=None, status_text_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| follow_camera | boolean | default true |  |
+| distance | number | default 3.0 | 0.1 … 20.0 |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| follow_camera | boolean | optional |  |
+| system_performance_text | string | optional |  |
+| status_state | string | optional |  |
+| status_text | string | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "video_panel",
+  "type": "video_panel",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `controller_help`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Show the mode-owned controller help panel (singleton).
+
+| Attribute | Value |
+|---|---|
+| Host | external_view |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.controller_help(id='controller_help', *, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "controller_help",
+  "type": "controller_help",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `control_frame`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Show the mode-owned per-hand control-frame gizmos (singleton).
+
+| Attribute | Value |
+|---|---|
+| Host | external_view |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.control_frame(id='control_frame', *, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "control_frame",
+  "type": "control_frame",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `operation_trajectory`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Show the mode-owned end-effector trajectory trail (singleton).
+
+| Attribute | Value |
+|---|---|
+| Host | external_view |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.operation_trajectory(id='operation_trajectory', *, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "operation_trajectory",
+  "type": "operation_trajectory",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```
+
+
+# `dense_map`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Headset view of the host's dense map point cloud.
+
+Map content arrives on the host's media_down result stream, never in
+Blueprint state. `display` is `world` (1:1 at the host-supplied
+map transform) or `minimap` (scaled by `scale`, `distance`
+metres ahead of and `height_below_head` metres below the viewer).
+
+| Attribute | Value |
+|---|---|
+| Host | external_view |
+| Singleton | yes |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Python builder
+
+```python
+BlueprintComponent.dense_map(id='dense_map', *, display='world', display_binding=None, visible_binding=None, properties=None, user_overridable=None)
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| display | string | default "world" | one of world, minimap |
+| scale | number | default 0.2 | 0.01 … 1 |
+| distance | number | default 1.0 | 0.2 … 5 |
+| height_below_head | number | default 0.3 | -1 … 2 |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| display | string | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "dense_map",
+  "type": "dense_map",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {},
+  "bindings": {},
+  "user_overridable": true
+}
+```

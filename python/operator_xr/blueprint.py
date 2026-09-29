@@ -424,6 +424,11 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Billboard text attached to the world, head, a controller or a palm.
+
+        ``text`` is the static fallback; a bound ``text`` or ``color`` state
+        value replaces it at runtime. ``pixel_size`` is metres per font pixel.
+        """
         component_properties = dict(properties or {})
         component_properties.setdefault("text", text)
         bindings: dict[str, str] = {}
@@ -455,6 +460,13 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Coloured status dot with an optional caption, e.g. on a controller.
+
+        The bound ``state`` string selects a colour: ``active``, ``warning``,
+        ``error`` and ``inactive`` have built-in colours, ``colors`` maps any
+        state to a custom colour, and states in ``pulse_states`` blink at
+        ``pulse_hz``. ``radius`` is in metres.
+        """
         component_properties = dict(properties or {})
         component_properties.setdefault("text", text)
         bindings = {"state": state_binding}
@@ -579,6 +591,11 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Compatibility declaration; contributes one row to the system menu.
+
+        Equivalent to ``menu_item``: the legacy palm anchor no longer positions
+        a panel. Selecting the row emits ``action`` with the toggled value.
+        """
         component_properties = dict(properties or {})
         component_properties.setdefault("title", title)
         component_properties.setdefault("action", action)
@@ -669,6 +686,13 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Per-fingertip tactile feedback drawn on the operator's tracked hands.
+
+        Each hand's bindings map ``normal``, ``tangential``, ``direction``,
+        ``proximity`` (5 numbers) and ``status`` (5 integers) to state keys;
+        at least one complete hand is required. The optional ``sample``
+        binding is a freshness token: tactile age refreshes only when it changes.
+        """
         bindings: dict[str, str] = {}
         for side, side_bindings in (
             ("left", left_bindings),
@@ -719,6 +743,12 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Show the mode-owned first-person video view (singleton).
+
+        Blueprint controls visibility, ``follow_camera`` and ``distance``
+        (metres); video transport is unaffected. Optional status and
+        performance bindings decorate the panel with host-supplied text.
+        """
         component_properties = dict(properties or {})
         component_properties.setdefault("follow_camera", follow_camera)
         bindings: dict[str, str] = {}
@@ -749,6 +779,7 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Show the mode-owned controller help panel (singleton)."""
         return cls._builtin_view(
             id,
             "controller_help",
@@ -766,6 +797,7 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Show the mode-owned per-hand control-frame gizmos (singleton)."""
         return cls._builtin_view(
             id,
             "control_frame",
@@ -783,6 +815,7 @@ class BlueprintComponent:
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
     ) -> "BlueprintComponent":
+        """Show the mode-owned end-effector trajectory trail (singleton)."""
         return cls._builtin_view(
             id,
             "operation_trajectory",

@@ -35,6 +35,13 @@ The generator writes checked-in bindings for all three consumers:
 - `rust/crates/teleop-protocol/src/blueprint_spec.rs`
 - `xr/scripts/contracts/blueprint/blueprint_spec.gd`
 
+The component reference site under `docs/blueprint/` (`index.html`, per-component
+Markdown, `llms.txt`, `llms-full.txt`, `spec.json`) is generated from the same
+spec plus the `BlueprintComponent` builder signatures and docstrings in
+`python/operator_xr/blueprint.py`; every primitive needs a documented builder.
+Regenerate it with `python3 scripts/generate_blueprint_docs.py`; its `--check`
+mode also runs in `cicd/validate_xr_features.py` and `python/tests/test_blueprint_docs.py`.
+
 `python3 scripts/generate_blueprint_spec.py --check` fails when a generated
 binding is stale. `cicd/validate_xr_features.py` runs that check as part of the
 normal static validation path. The generator rejects unknown field keywords,
