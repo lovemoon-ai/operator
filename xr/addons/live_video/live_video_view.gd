@@ -81,6 +81,13 @@ var _clock_samples: int = 0
 # this is available for both Operator timed frames and XRobotToolkit frames.
 const _LATENCY_EWMA_ALPHA: float = 0.2
 var _smoothed_local_latency_ms: float = -1.0
+# Raw samples for the once-per-second `[LiveVideo] latency window` log line:
+# headset receive -> frame ready, and (once clock sync has samples) host send
+# stamp -> frame ready. The host stamps `send_ns` right before the socket
+# write, so the second figure includes transport queueing and retransmission.
+var _window_local_ms: Array[float] = []
+var _window_bridge_ms: Array[float] = []
+const MAX_LATENCY_WINDOW_SAMPLES := 512
 
 
 ## Called by main.gd whenever a new TCP/UDP video handler takes over.
@@ -840,6 +847,13 @@ func _record_local_latency(packet: Dictionary, completed_ns: int) -> void:
 	_smoothed_local_latency_ms = sample_ms if _smoothed_local_latency_ms < 0.0 else _ewma(
 		_smoothed_local_latency_ms, sample_ms
 	)
+	if _window_local_ms.size() < MAX_LATENCY_WINDOW_SAMPLES:
+		_window_local_ms.append(sample_ms)
+	var send_ns := int(packet.get("send_ns", 0))
+	if _clock_samples > 0 and send_ns > 0 and _window_bridge_ms.size() < MAX_LATENCY_WINDOW_SAMPLES:
+		var bridge_ms := float(completed_ns - (send_ns - _clock_offset_ns)) / 1_000_000.0
+		if bridge_ms >= 0.0 and bridge_ms < 10_000.0:
+			_window_bridge_ms.append(bridge_ms)
 
 
 func _total_drop_count() -> int:
@@ -931,6 +945,37 @@ func _update_stage_rates(now_ns: int) -> void:
 		_fmt_compact_ms(interval_p95),
 		_fmt_compact_ms(_smoothed_local_latency_ms),
 	])
+	_log_latency_window()
+
+
+func _log_latency_window() -> void:
+	if _window_local_ms.is_empty():
+		return
+	var transport_drops := -1
+	if _packet_source != null and _packet_source.has_method("get_drop_count"):
+		transport_drops = int(_packet_source.call("get_drop_count"))
+	print("[LiveVideo] latency window: rx_to_frame %s bridge_to_frame %s transport_drops=%d" % [
+		_latency_window_stats(_window_local_ms),
+		_latency_window_stats(_window_bridge_ms),
+		transport_drops,
+	])
+	_window_local_ms.clear()
+	_window_bridge_ms.clear()
+
+
+static func _latency_window_stats(samples: Array[float]) -> String:
+	if samples.is_empty():
+		return "n=0"
+	var total := 0.0
+	for sample in samples:
+		total += sample
+	return "avg=%.1f p50=%.1f p95=%.1f max=%.1f n=%d" % [
+		total / float(samples.size()),
+		_frame_interval_percentile(samples, 0.50),
+		_frame_interval_percentile(samples, 0.95),
+		_frame_interval_percentile(samples, 1.0),
+		samples.size(),
+	]
 
 
 static func _ewma(prev: float, sample: float) -> float:
@@ -1693,6 +1738,8 @@ func clear_video_stream() -> void:
 	_decoder_restart_pending = false
 	_reset_frame_pipeline_metrics()
 	_smoothed_local_latency_ms = -1.0
+	_window_local_ms.clear()
+	_window_bridge_ms.clear()
 	_stale_dropped_count = 0
 	_decoder_busy_count = 0
 	_last_decoder_busy_log_ns = 0
