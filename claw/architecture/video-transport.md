@@ -25,8 +25,10 @@ transport and is not covered here.
   without loss repair, UDP pays for that with a freeze of up to one GOP per
   loss, and that cost grows quickly with bitrate. Keep TCP as the default.
   Offer `transport: "auto"` as an opt-in for clean Wi-Fi at moderate
-  bitrate. The next latency work should go to the TCP tail and to
-  headset-side receive and decode (see Next Steps). Do not adopt RTP/SRTP,
+  bitrate. This branch also bounds the TCP stale backlog on the
+  headset and in the relay. In the before/after measurement, the worst
+  transport-caused frame age fell from 0.5–2 s to about 150 ms, with the
+  median unchanged (see TCP Stale-Backlog Bound). Do not adopt RTP/SRTP,
   WebRTC, or QUIC now; reasons are under Alternatives.
 
 ## Latency Budget of the Current Path
@@ -146,23 +148,66 @@ Hello keepalive predates this change and it never sends `Bye`, so it expires
 15 s after it stops. A new headset with an old bridge works too; the bridge
 ignores `Bye`.
 
+## TCP Stale-Backlog Bound
+
+TCP delivers everything that queued up during a stall, so the operator used
+to watch seconds-old motion afterwards. The relay's stale gate saw only the
+time a packet waited inside the relay, not bytes already in the kernel send
+queue or in the headset's receive buffer. This branch bounds that backlog at
+both ends.
+
+- Headset: `addons/live_video/stale_frame_gate.gd`. The gate measures each
+  access unit's age on arrival (host `send_ns` minus the ctrl-session
+  clock offset). It drops anything older than 150 ms, then keeps dropping
+  inter frames until a fresh keyframe, so the decoder never sees a broken
+  reference chain. Parameter sets always pass.
+- Scope: `HostSession` enables the gate only for descriptor video from the
+  ctrl host, whose clock `RobotClockSync` tracks. It disables the gate for
+  pinned "Connect video" endpoints and when XRoboToolkit takes the decoder.
+- Safety: the gate ignores implausible ages (> 10 s). If every unit looks
+  stale for 3 s, it assumes the offset is wrong and disables itself until
+  the next reset, so a bad sync cannot blank the picture.
+- Relay: `SO_SNDBUF` drops from 256 KiB to 64 KiB (about 128 KiB
+  effective, still above the bandwidth-delay product of 20 Mbps × 50 ms),
+  and `TCP_MAX_PACKET_AGE` drops from 500 ms to 200 ms.
+
+Before/after on the same PICO, TCP, measured in the same device-lock
+session. Setup: 60 s per run, two rounds per bitrate, same unworn headset
+as above; its periodic XR IDLE stalls act as natural stall injection. A
+*transport* window is one whose headset-local `rx` max stays ≤ 200 ms, so
+any excess comes from data arriving late. A *device* window is a
+headset-local stall, which this change cannot address.
+
+| Metric (per 60 s run) | Before | After |
+| --- | --- | --- |
+| bridge p50 / p95 (median window) | 22.7–24.7 / 38.2–41.7 ms | 23.0–24.6 / 37.4–40.3 ms |
+| p90 of per-window max | 1295–1488 ms | 147–152 ms |
+| Worst transport-caused frame age | 525–2015 ms | 149–163 ms |
+| Transport windows > 500 ms | 1–3 | 0 |
+| Device windows > 500 ms (not addressed) | 3–7 | 2–4 |
+| Frames shown, 4 Mbps | 1361–1373 | 1298–1328 (−4%) |
+| Frames shown, 12 Mbps | 1253–1377 | 1111–1203 (−12%) |
+| Stale units dropped | 0 | 168–384 |
+
+Reading:
+
+- The typical latency is unchanged.
+- The stale-backlog tail disappears. After a stall, the frame on screen
+  is at most about 150 ms old at arrival, where before it could be 0.5–2 s
+  old.
+- The cost is visible in the frame counts: frames that used to be shown
+  late are now skipped, and the picture holds up to one GOP while it
+  waits for a fresh keyframe. A shorter GOP shortens that hold.
+
 ## Next Steps (not implemented)
 
-1. TCP tail. After a stall, TCP delivers everything queued, so the operator
-   sees seconds-old frames. The relay's 500 ms stale gate only looks at
-   relay-side age, not at bytes already in the 512 KiB kernel send queue.
-   Cheap mitigations:
-   - shrink `TCP_SEND_BUFFER_BYTES` to about 64 KiB;
-   - on the headset, drop access units whose clock-synced `send_ns` is
-     older than about 150 ms and resume at the next IDR.
-
-   This keeps TCP's delivery guarantees and removes the stale backlog.
-2. If UDP should become the default later, move the receiver into the
+1. If UDP should become the default later, move the receiver into the
    Kotlin decoder plugin (a `DatagramSocket` with a multi-MiB
    `SO_RCVBUF`, reassembly off the render thread). Pair it with sources
    that can honour a keyframe request, or with periodic intra refresh, so
-   that a loss costs one frame instead of one GOP.
-3. Headset-side receive → frame (p50 ≈ 13 ms, p95 ≈ 27 ms) is now larger
+   that a loss costs one frame instead of one GOP. The same keyframe
+   request would shorten the stale-gate hold on TCP.
+2. Headset-side receive → frame (p50 ≈ 13 ms, p95 ≈ 27 ms) is now larger
    than the network share. Render-tick polling and the PICO YUV upload
    path are the obvious candidates.
 
