@@ -149,7 +149,9 @@ exactly when the stream set has to be known:
 4. Server sends capture_request (101) listing
    selected_streams.
 5. XR maps those to its capture flags and shows them read-only in settings.
-6. Operator starts capture; only the requested streams are pushed.
+6. Operator starts capture; with Output `ingest` only the requested streams
+   are captured and pushed. With Output `both` the local recording keeps the
+   panel's streams and RGB quality, so the request and its limits do not apply.
 7. On session_start the server re-plans against the headset's real
    capabilities (the *_expected flags) and re-sends capture_request if the
    set narrowed.
@@ -163,6 +165,15 @@ shares `record_controller_pose` because the provider derives one from the other.
 Runtime input-mode auto-detection (hands vs controllers) may still *narrow* the
 set — there is no controller data while the user is bare-handed — but never
 widens it beyond the request.
+
+The request never rewrites the user's capture settings: `IngestSession` keeps
+it and applies it to a copy of the options only when an Output = ingest capture
+starts (`IngestSession.session_options`), re-planned against the live input
+source. With Output = both, one RGB encoder feeds the local recording and the
+push, and the local SpatialMP4 keeps the panel's streams, audio, body/tracker
+data, fps and bitrate. The push therefore gets the panel's quality and may carry
+streams the server did not select. Switching back to Output = local records with
+the panel settings unchanged.
 
 Hand tracking and controller tracking are mutually exclusive at the provider
 level, and which one is live is a physical fact software cannot change. So when

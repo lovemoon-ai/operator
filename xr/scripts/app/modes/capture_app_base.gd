@@ -827,7 +827,7 @@ func start_capture() -> void:
 		_ingest.configure(capture_options)
 	# Storage / permission / writer failures log on their own; the session
 	# callbacks below run synchronously when the start succeeds.
-	_pipeline.start(_pipeline.effective_options(capture_options))
+	_pipeline.start(_pipeline.effective_options(_session_capture_options()))
 
 
 ## Writer session opened; sources start right after this returns.
@@ -1275,7 +1275,9 @@ func _on_connect_live_server_requested(options: Dictionary) -> void:
 func _on_capture_request_received(request: Dictionary) -> void:
 	if _ingest == null:
 		return
-	_merge_capture_options(_ingest.planner.apply_ingest_request(request, _last_capture_interaction_mode))
+	# The request is applied per capture (_session_capture_options), never
+	# merged into capture_options: those stay the user's recording settings.
+	_ingest.apply_request(request, _last_capture_interaction_mode)
 	if settings_panel != null and settings_panel.has_method("set_server_requested_streams"):
 		settings_panel.set_server_requested_streams(
 			_ingest.planner.requested_streams(), _ingest.planner.algorithm()
@@ -1455,8 +1457,7 @@ func _apply_capture_interaction_mode(mode: String) -> void:
 	elif mode == "controllers":
 		capture_options["record_controller_pose"] = true
 		capture_options["record_hand_data"] = false
-	# An ingest request wins over auto-detection.
-	_narrow_to_ingest_request()
+	_update_input_source_mismatch_notice()
 	if settings_panel != null and settings_panel.has_method("set_interaction_mode"):
 		settings_panel.call("set_interaction_mode", mode)
 	if record_control != null and record_control.visible and not _recording:
@@ -1554,17 +1555,17 @@ func _show_quest_os_upgrade_warning() -> void:
 func _merge_capture_options(options: Dictionary) -> void:
 	for key in options.keys():
 		capture_options[key] = options[key]
-	# An ingest request owns the stream selection, but panel Save, scene setup
-	# and the RGB-provider probe all merge panel options in here. Re-assert the
-	# request at the single point they converge on.
-	_narrow_to_ingest_request()
 
 
-func _narrow_to_ingest_request() -> void:
-	if _ingest == null or not _ingest.planner.has_request():
-		return
-	_ingest.planner.narrow(capture_options)
-	_update_input_source_mismatch_notice()
+## The options one capture starts with. capture_options are the user's
+## recording settings; an ingest server's capture_request is applied to a
+## copy, and only for an ingest-only capture, so its limits never reach a local
+## recording (IngestSession.session_options).
+func _session_capture_options() -> Dictionary:
+	if _ingest == null or not _pipeline.streams_to_ingest():
+		return capture_options.duplicate(true)
+	return _ingest.session_options(
+		capture_options, not _pipeline.records_locally(), _last_capture_interaction_mode)
 
 
 func _upload_config_available() -> bool:

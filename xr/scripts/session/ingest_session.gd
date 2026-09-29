@@ -21,6 +21,9 @@ var push_port := DEFAULT_PUSH_PORT
 var result_port := DEFAULT_RESULT_PORT
 var auth_token := ""
 var planner := StreamPlanner.new()
+## The server's latest capture_request ({} until one arrives). Kept apart from
+## the user's capture options so it never leaks into later local recordings.
+var _request: Dictionary = {}
 
 var _push_sink: LivePushSink
 var _results: DenseMapView
@@ -53,6 +56,28 @@ func configure(options: Dictionary) -> void:
 static func _port(value: Variant, fallback: int) -> int:
 	var port := int(value)
 	return clampi(port, 1, 65535) if port > 0 else fallback
+
+
+## Records the server's capture_request and plans it (requested streams,
+## algorithm and input-source notice read from `planner`).
+func apply_request(request: Dictionary, interaction_mode: String) -> void:
+	_request = request.duplicate(true)
+	planner.apply_ingest_request(_request, interaction_mode)
+
+
+## The options one capture starts with: `recording_options` (the user's
+## settings, never modified) with the server's capture_request applied when
+## the capture is `ingest_only`. A capture that also records locally keeps the
+## user's settings: the local recording is not reduced to the live
+## algorithm's streams or RGB budget. The request is re-planned against the
+## live input source (`interaction_mode`), which may have switched between
+## hands and controllers since it arrived.
+func session_options(recording_options: Dictionary, ingest_only: bool, interaction_mode: String) -> Dictionary:
+	var options := recording_options.duplicate(true)
+	if not ingest_only or _request.is_empty():
+		return options
+	options.merge(planner.apply_ingest_request(_request, interaction_mode), true)
+	return options
 
 
 func results_view() -> DenseMapView:
