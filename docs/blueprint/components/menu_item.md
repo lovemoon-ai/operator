@@ -15,6 +15,29 @@ Blueprint. The first declaration owns the emitted event identity.
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![menu_item: Adds a toggle row to the headset's own menu; clicking it sends an event to the host.](../illustrations/menu_item.svg)
+
+*Adds a toggle row to the headset's own menu; clicking it sends an event to the host.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.menu_item(
+    "gripper_toggle",
+    title="Gripper",
+    action="gripper.toggle",
+    value_binding="gripper.enabled",
+    available_binding="gripper.ready",
+    locked_text="Enable",
+    unlocked_text="Disable",
+)
+
+state = {"gripper.enabled": False, "gripper.ready": True}
+# Clicking emits BlueprintEvent(action="gripper.toggle", value=True).
+```
+
 ## Python builder
 
 ```python

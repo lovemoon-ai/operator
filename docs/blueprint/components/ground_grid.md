@@ -16,6 +16,25 @@ ground origin; it stays stationary as the robot walks or jumps.
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![ground_grid: A metre-scaled floor grid that stays put while the robot walks.](../illustrations/ground_grid.svg)
+
+*A metre-scaled floor grid that stays put while the robot walks.*
+
+```python
+from operator_xr import BlueprintComponent, BlueprintTransform
+
+component = BlueprintComponent.ground_grid(
+    "floor",
+    placement_target="robot",  # moves with the robot's recenter
+    transform=BlueprintTransform(position=(0.0, 0.0, 0.0)),
+    properties={"size": 6.0, "spacing": 0.5, "major_every": 4},
+)
+
+state = {}
+```
+
 ## Python builder
 
 ```python

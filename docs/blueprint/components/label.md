@@ -15,6 +15,26 @@ value replaces it at runtime. `pixel_size` is metres per font pixel.
 | Allowed anchors | world, head, left_controller, right_controller, left_palm, right_palm |
 | Headset visibility override | yes |
 
+## Example
+
+![label: Outlined text that can float in the world or follow your head, a controller or a palm.](../illustrations/label.svg)
+
+*Outlined text that can float in the world or follow your head, a controller or a palm.*
+
+```python
+from operator_xr import BlueprintComponent, BlueprintTransform
+
+component = BlueprintComponent.label(
+    "battery",
+    anchor="world",
+    transform=BlueprintTransform(position=(0.0, 1.6, -2.0)),
+    text_binding="robot.battery_text",
+    properties={"font_size": 40, "color": "#ffffff"},
+)
+
+state = {"robot.battery_text": "Battery 87%"}
+```
+
 ## Python builder
 
 ```python

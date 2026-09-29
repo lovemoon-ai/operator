@@ -12,6 +12,23 @@ Show the mode-owned controller help panel (singleton).
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![controller_help: Shows or hides the XR mode's built-in controller help panel.](../illustrations/controller_help.svg)
+
+*Shows or hides the XR mode's built-in controller help panel.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.controller_help(
+    visible_binding="ui.show_help",
+    properties={"settings_label": "Controller help"},
+)
+
+state = {"ui.show_help": True}
+```
+
 ## Python builder
 
 ```python

@@ -38,7 +38,10 @@ The generator writes checked-in bindings for all three consumers:
 The component reference site under `docs/blueprint/` (`index.html`, per-component
 Markdown, `llms.txt`, `llms-full.txt`, `spec.json`) is generated from the same
 spec plus the `BlueprintComponent` builder signatures and docstrings in
-`python/operator_xr/blueprint.py`; every primitive needs a documented builder.
+`python/operator_xr/blueprint.py`; every primitive needs a documented builder,
+a runnable example in `scripts/blueprint_docs/examples/<type>.py` (validated by
+the test against the SDK), and a cartoon SVG in
+`scripts/blueprint_docs/illustrations.py` (written to `docs/blueprint/illustrations/`).
 Regenerate it with `python3 scripts/generate_blueprint_docs.py`; its `--check`
 mode also runs in `cicd/validate_xr_features.py` and `python/tests/test_blueprint_docs.py`.
 

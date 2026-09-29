@@ -16,6 +16,26 @@ starts at that point and points along the component's local -Z.
 | Allowed anchors | world, head, left_controller, right_controller, left_palm, right_palm |
 | Headset visibility override | yes |
 
+## Example
+
+![marker: A pin, sphere, ring or arrow marks a goal; its position can move with state.](../illustrations/marker.svg)
+
+*A pin, sphere, ring or arrow marks a goal; its position can move with state.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.marker(
+    "goal",
+    shape="pin",  # sphere | ring | arrow | pin
+    text="Goal A",
+    position_binding="nav.goal",
+    properties={"size": 0.3, "pulse": True},
+)
+
+state = {"nav.goal": [3.0, 0.0, -4.5]}
+```
+
 ## Python builder
 
 ```python

@@ -16,7 +16,7 @@ nav input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:
 nav h4{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 nav a{display:block;padding:2px 6px;border-radius:4px;color:var(--fg);text-decoration:none;font-family:ui-monospace,monospace;font-size:13px}
 nav a:hover{background:var(--line)}
-main{margin-left:260px;padding:24px 40px 80px;max-width:1080px}
+main{margin-left:260px;padding:24px 40px 80px;max-width:1280px}
 a{color:var(--accent)}h2{margin:0 0 8px;font-size:22px}h2 a{color:inherit;text-decoration:none;font-family:ui-monospace,monospace}
 h2 a.md{font-size:12px;color:var(--muted);font-family:inherit;margin-left:6px}h3{font-size:15px;margin:18px 0 6px}
 section{padding:24px 0;border-bottom:1px solid var(--line)}.lead{color:var(--muted)}
@@ -25,6 +25,20 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:6px;paddin
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;border-bottom:1px solid var(--line);padding:5px 8px;vertical-align:top}
 th{color:var(--muted);font-weight:600}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1px 10px;font-size:13px}.chip b{color:var(--muted);font-weight:500}
+.example{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;margin:14px 0 6px;align-items:start}
+.example-code{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.example-code .bar{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font:12px ui-monospace,monospace;color:var(--muted)}
+.example-code pre{margin:0;border:0;border-radius:0;white-space:pre;font-size:13px;line-height:1.5}
+.copy{font:12px system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:2px 10px;cursor:pointer}
+.example-figure{margin:0}.example-figure img{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 2px 10px rgba(20,30,60,.12)}
+figcaption{color:var(--muted);font-size:13px;margin-top:6px;text-align:center}
+.s{color:#0a7d3e}.c{color:#8a93a6;font-style:italic}.k{color:#a626a4}.n{color:#b45309}.f{color:#2861d8}.t{color:#0e7490}
+@media (prefers-color-scheme:dark){.s{color:#86efac}.k{color:#e0a3f5}.n{color:#fcd34d}.f{color:#93b4ff}.t{color:#67e8f9}}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none;color:var(--fg);background:var(--card)}
+.card:hover{border-color:var(--accent)}.card img{width:100%;height:auto;border-radius:8px}
+.card-name{font:600 14px ui-monospace,monospace;margin:8px 2px 2px}.card-sum{font-size:12.5px;color:var(--muted);margin:0 2px 2px}
+@media (max-width:1100px){.example{grid-template-columns:1fr}}
 details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{display:none}
 @media (max-width:800px){nav{position:static;width:auto;border-right:0}main{margin-left:0;padding:16px}}
 </style>
@@ -37,6 +51,8 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
+<a href="#quickstart">quick start</a>
+<a href="#gallery">gallery</a>
 <a href="#anchors">anchors</a>
 <a href="#value-types">value types</a>
 <h4>Scene components</h4>
@@ -64,6 +80,29 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <section id="overview"><h1>Operator Blueprint Components</h1>
 <p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09</code> · 17 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
 <p>A host publishes a <code>Blueprint</code> (a list of components), latest-wins <code>BlueprintState</code> snapshots whose keys feed component bindings, and receives ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders. Every component accepts the <code>visible</code> and <code>settings_label</code> properties and a <code>visible</code> binding.</p>
+<h3 id="quickstart">Quick start</h3>
+<pre class="quick"><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">Blueprint</span>, <span class="t">BlueprintComponent</span>, <span class="t">XrSession</span>
+
+blueprint = <span class="t">Blueprint</span>(
+    blueprint_id=<span class="s">&quot;demo&quot;</span>,
+    components=(
+        <span class="t">BlueprintComponent</span>.<span class="f">status_lamp</span>(<span class="s">&quot;status&quot;</span>, anchor=<span class="s">&quot;right_controller&quot;</span>, state_binding=<span class="s">&quot;robot.status&quot;</span>),
+        <span class="t">BlueprintComponent</span>.<span class="f">menu_item</span>(<span class="s">&quot;gripper&quot;</span>, title=<span class="s">&quot;Gripper&quot;</span>, action=<span class="s">&quot;gripper.toggle&quot;</span>,
+                                     value_binding=<span class="s">&quot;gripper.enabled&quot;</span>),
+    ),
+)
+
+<span class="k">with</span> <span class="t">XrSession</span>() <span class="k">as</span> session:
+    session.<span class="f">blueprint</span>.<span class="f">set_blueprint</span>(blueprint)               <span class="c"># structure: send rarely</span>
+    session.<span class="f">blueprint</span>.<span class="f">update</span>({<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>,      <span class="c"># state: latest wins</span>
+                              <span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">False</span>})
+    <span class="k">for</span> event <span class="k">in</span> session.<span class="f">blueprint</span>.<span class="f">events</span>(timeout=<span class="n">0.25</span>):     <span class="c"># interactions</span>
+        <span class="k">if</span> event.<span class="f">action</span> == <span class="s">&quot;gripper.toggle&quot;</span>:
+            session.<span class="f">blueprint</span>.<span class="f">update</span>({<span class="s">&quot;gripper.enabled&quot;</span>: bool(event.<span class="f">value</span>)})
+</code></pre>
+</section>
+<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Shows the robot&#x27;s camera feed on a panel that follows your gaze.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
+<section id="basics"><h2>Basics</h2>
 <h3>Wire</h3>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Blueprint schema</td><td>operator.blueprint.v1</td></tr><tr><td>State schema</td><td>operator.blueprint_state.v1</td></tr><tr><td>Event schema</td><td>operator.blueprint_event.v1</td></tr><tr><td>Commands</td><td>Blueprint, BlueprintState, BlueprintEvent</td></tr><tr><td>Max components</td><td>256</td></tr><tr><td>Max state values</td><td>1024</td></tr></tbody></table>
 <h3 id="anchors">Anchors</h3>
@@ -78,6 +117,17 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#ground_grid">ground_grid</a> <a class="md" href="components/ground_grid.md">.md</a></h2>
 <p>Transparent XZ floor grid; dimensions/spacing/line width are metres.</p><p><code>placement_target</code> shares a robot component&#x27;s local recenter offset, not its animated base pose. Set the grid&#x27;s transform to the desired ground origin; it stays stationary as the robot walks or jumps.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>ground_grid.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>, <span class="t">BlueprintTransform</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">ground_grid</span>(
+    <span class="s">&quot;floor&quot;</span>,
+    placement_target=<span class="s">&quot;robot&quot;</span>,  <span class="c"># moves with the robot&#x27;s recenter</span>
+    transform=<span class="t">BlueprintTransform</span>(position=(<span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>)),
+    properties={<span class="s">&quot;size&quot;</span>: <span class="n">6.0</span>, <span class="s">&quot;spacing&quot;</span>: <span class="n">0.5</span>, <span class="s">&quot;major_every&quot;</span>: <span class="n">4</span>},
+)
+
+state = {}
+</code></pre></div><figure class="example-figure"><img src="illustrations/ground_grid.svg" alt="ground_grid: A metre-scaled floor grid that stays put while the robot walks." width="480" height="300" loading="lazy"><figcaption>A metre-scaled floor grid that stays put while the robot walks.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.ground_grid(id=&#x27;ground&#x27;, *, placement_target=&#x27;&#x27;, visible_binding=None, transform=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -100,6 +150,19 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#model_lighting">model_lighting</a> <a class="md" href="components/model_lighting.md">.md</a></h2>
 <p>One shadow-free key/fill rig per Blueprint, lighting robot_model only.</p><p>Configure key/fill energy and colors in properties. The transform&#x27;s rotation rotates both light directions; position has no effect.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>model_lighting.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">model_lighting</span>(
+    <span class="s">&quot;lighting&quot;</span>,
+    key_energy_binding=<span class="s">&quot;light.key&quot;</span>,
+    properties={
+        <span class="s">&quot;key_energy&quot;</span>: <span class="n">1.6</span>, <span class="s">&quot;key_color&quot;</span>: <span class="s">&quot;#fff4e8&quot;</span>,  <span class="c"># warm key light</span>
+        <span class="s">&quot;fill_energy&quot;</span>: <span class="n">0.6</span>, <span class="s">&quot;fill_color&quot;</span>: <span class="s">&quot;#d7e7ff&quot;</span>,  <span class="c"># cool fill light</span>
+    },
+)
+
+state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/model_lighting.svg" alt="model_lighting: A warm key light and a cool fill light, used only for robot models." width="480" height="300" loading="lazy"><figcaption>A warm key light and a cool fill light, used only for robot models.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.model_lighting(id=&#x27;lighting&#x27;, *, visible_binding=None, key_energy_binding=None, fill_energy_binding=None, transform=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -122,6 +185,27 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#robot_model">robot_model</a> <a class="md" href="components/robot_model.md">.md</a></h2>
 <p>Display a robot-hosted GLB; angles are radians in <code>joint_names</code> order.</p><p>Assets are fetched from the connected robot at <code>asset_port</code> using <code>/blueprint-assets/&lt;asset_sha256&gt;.glb</code>. No APK robot bundle is used.</p><p><code>base_pose</code> is [x, y, z, qx, qy, qz, qw] in the component&#x27;s local XR frame (metres, Y up). Publish all three bindings together; change <code>sample</code> only for a new robot sample, not for unrelated UI updates.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>robot_model.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+<span class="c"># Usually: asset = mujoco_asset.from_mujoco(model, root_body=..., joint_names=...)</span>
+<span class="c">#          component = asset.component(&quot;robot&quot;, asset_port=8765, ...)</span>
+component = <span class="t">BlueprintComponent</span>.<span class="f">robot_model</span>(
+    <span class="s">&quot;robot&quot;</span>,
+    asset_sha256=<span class="s">&quot;9f2c4e7a1b3d5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8&quot;</span>,
+    asset_size=<span class="n">1_482_112</span>,
+    asset_port=<span class="n">8765</span>,  <span class="c"># served by RobotAssetServer on the robot host</span>
+    joint_names=[<span class="s">&quot;hip&quot;</span>, <span class="s">&quot;knee&quot;</span>, <span class="s">&quot;ankle&quot;</span>],
+    joint_positions_binding=<span class="s">&quot;robot.q&quot;</span>,
+    base_pose_binding=<span class="s">&quot;robot.base&quot;</span>,
+    sample_binding=<span class="s">&quot;robot.sample&quot;</span>,
+)
+
+state = {
+    <span class="s">&quot;robot.q&quot;</span>: [<span class="n">0.35</span>, -<span class="n">0.70</span>, <span class="n">0.35</span>],  <span class="c"># radians, joint_names order</span>
+    <span class="s">&quot;robot.base&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.8</span>, -<span class="n">2.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">1.0</span>],  <span class="c"># x y z qx qy qz qw</span>
+    <span class="s">&quot;robot.sample&quot;</span>: <span class="n">1024</span>,  <span class="c"># bump once per new robot sample</span>
+}
+</code></pre></div><figure class="example-figure"><img src="illustrations/robot_model.svg" alt="robot_model: The headset downloads the robot mesh once, then animates it from joint state." width="480" height="300" loading="lazy"><figcaption>The headset downloads the robot mesh once, then animates it from joint state.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.robot_model(id, *, asset_sha256, asset_size, asset_port, joint_names, joint_positions_binding, base_pose_binding, sample_binding, visible_binding=None, transform=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -144,6 +228,18 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#label">label</a> <a class="md" href="components/label.md">.md</a></h2>
 <p>Billboard text attached to the world, head, a controller or a palm.</p><p><code>text</code> is the static fallback; a bound <code>text</code> or <code>color</code> state value replaces it at runtime. <code>pixel_size</code> is metres per font pixel.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world, head, left_controller, right_controller, left_palm, right_palm</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>label.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>, <span class="t">BlueprintTransform</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">label</span>(
+    <span class="s">&quot;battery&quot;</span>,
+    anchor=<span class="s">&quot;world&quot;</span>,
+    transform=<span class="t">BlueprintTransform</span>(position=(<span class="n">0.0</span>, <span class="n">1.6</span>, -<span class="n">2.0</span>)),
+    text_binding=<span class="s">&quot;robot.battery_text&quot;</span>,
+    properties={<span class="s">&quot;font_size&quot;</span>: <span class="n">40</span>, <span class="s">&quot;color&quot;</span>: <span class="s">&quot;#ffffff&quot;</span>},
+)
+
+state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">&quot;Battery 87%&quot;</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/label.svg" alt="label: Outlined text that can float in the world or follow your head, a controller or a palm." width="480" height="300" loading="lazy"><figcaption>Outlined text that can float in the world or follow your head, a controller or a palm.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.label(id, *, text=&#x27;&#x27;, anchor=&#x27;world&#x27;, transform=None, text_binding=None, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -166,6 +262,22 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#status_lamp">status_lamp</a> <a class="md" href="components/status_lamp.md">.md</a></h2>
 <p>Coloured status dot with an optional caption, e.g. on a controller.</p><p>The bound <code>state</code> string selects a colour: <code>active</code>, <code>warning</code>, <code>error</code> and <code>inactive</code> have built-in colours, <code>colors</code> maps any state to a custom colour, and states in <code>pulse_states</code> blink at <code>pulse_hz</code>. <code>radius</code> is in metres.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world, head, left_controller, right_controller, left_palm, right_palm</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>status_lamp.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">status_lamp</span>(
+    <span class="s">&quot;robot_status&quot;</span>,
+    text=<span class="s">&quot;Robot&quot;</span>,
+    anchor=<span class="s">&quot;right_controller&quot;</span>,
+    state_binding=<span class="s">&quot;robot.status&quot;</span>,
+    text_binding=<span class="s">&quot;robot.status_text&quot;</span>,
+    properties={
+        <span class="s">&quot;colors&quot;</span>: {<span class="s">&quot;connecting&quot;</span>: <span class="s">&quot;#3b82f6&quot;</span>},  <span class="c"># custom state colour</span>
+        <span class="s">&quot;pulse_states&quot;</span>: [<span class="s">&quot;connecting&quot;</span>, <span class="s">&quot;warning&quot;</span>],
+    },
+)
+
+state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>, <span class="s">&quot;robot.status_text&quot;</span>: <span class="s">&quot;Ready&quot;</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/status_lamp.svg" alt="status_lamp: A coloured dot on the controller shows the robot&#x27;s state; some states pulse." width="480" height="300" loading="lazy"><figcaption>A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.status_lamp(id, *, text=&#x27;&#x27;, anchor=&#x27;world&#x27;, transform=None, state_binding, text_binding=None, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -188,6 +300,17 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#path">path</a> <a class="md" href="components/path.md">.md</a></h2>
 <p>Polyline such as a planned route drawn on the ground.</p><p><code>points</code> and the bound <code>points</code> state value are flat <code>[x0, y0, z0, x1, y1, z1, ...]</code> lists of at most 2048 points in the component&#x27;s local XR frame (metres, Y up). <code>width</code> is in metres.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>path.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">path</span>(
+    <span class="s">&quot;route&quot;</span>,
+    points_binding=<span class="s">&quot;nav.route&quot;</span>,
+    properties={<span class="s">&quot;width&quot;</span>: <span class="n">0.08</span>, <span class="s">&quot;color&quot;</span>: <span class="s">&quot;#33ccff&quot;</span>},
+)
+
+<span class="c"># Flat [x0, y0, z0, x1, y1, z1, ...] in metres, Y up.</span>
+state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.02</span>, <span class="n">0.0</span>,  <span class="n">0.8</span>, <span class="n">0.02</span>, -<span class="n">1.5</span>,  <span class="n">2.4</span>, <span class="n">0.02</span>, -<span class="n">2.6</span>,  <span class="n">3.0</span>, <span class="n">0.02</span>, -<span class="n">4.5</span>]}
+</code></pre></div><figure class="example-figure"><img src="illustrations/path.svg" alt="path: A route drawn as a tube on the floor, updated from a list of points." width="480" height="300" loading="lazy"><figcaption>A route drawn as a tube on the floor, updated from a list of points.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.path(id, *, points=(), points_binding=None, color_binding=None, visible_binding=None, transform=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -210,6 +333,18 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#marker">marker</a> <a class="md" href="components/marker.md">.md</a></h2>
 <p>Goal or waypoint marker: <code>sphere</code>, <code>ring</code>, <code>arrow</code> or <code>pin</code>.</p><p><code>size</code> is the marker extent in metres. The bound <code>position</code> is an <code>[x, y, z]</code> offset in the component&#x27;s local frame. An <code>arrow</code> starts at that point and points along the component&#x27;s local -Z.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world, head, left_controller, right_controller, left_palm, right_palm</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>marker.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">marker</span>(
+    <span class="s">&quot;goal&quot;</span>,
+    shape=<span class="s">&quot;pin&quot;</span>,  <span class="c"># sphere | ring | arrow | pin</span>
+    text=<span class="s">&quot;Goal A&quot;</span>,
+    position_binding=<span class="s">&quot;nav.goal&quot;</span>,
+    properties={<span class="s">&quot;size&quot;</span>: <span class="n">0.3</span>, <span class="s">&quot;pulse&quot;</span>: <span class="k">True</span>},
+)
+
+state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span>, <span class="n">0.0</span>, -<span class="n">4.5</span>]}
+</code></pre></div><figure class="example-figure"><img src="illustrations/marker.svg" alt="marker: A pin, sphere, ring or arrow marks a goal; its position can move with state." width="480" height="300" loading="lazy"><figcaption>A pin, sphere, ring or arrow marks a goal; its position can move with state.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.marker(id, *, shape=&#x27;sphere&#x27;, text=&#x27;&#x27;, anchor=&#x27;world&#x27;, transform=None, position_binding=None, color_binding=None, text_binding=None, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -232,6 +367,23 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#input_binding">input_binding</a> <a class="md" href="components/input_binding.md">.md</a></h2>
 <p>Both physical triggers held continuously -&gt; action with a request ID.</p><p>Echo the string event.value in acknowledged_request_binding and publish success atomically. Only a matching successful acknowledgement causes confirmation haptics. The headset owns timing and input arbitration.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> no</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>input_binding.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">input_binding</span>(
+    <span class="s">&quot;reset_hold&quot;</span>,
+    action=<span class="s">&quot;robot.reset&quot;</span>,
+    available_binding=<span class="s">&quot;reset.available&quot;</span>,
+    required_binding=<span class="s">&quot;reset.required&quot;</span>,
+    acknowledged_request_binding=<span class="s">&quot;reset.ack&quot;</span>,
+    success_binding=<span class="s">&quot;reset.ok&quot;</span>,
+    target_component=<span class="s">&quot;robot&quot;</span>,
+    hold_seconds=<span class="n">1.0</span>,
+)
+
+<span class="c"># After handling the event, echo its request ID with the result:</span>
+state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">True</span>, <span class="s">&quot;reset.required&quot;</span>: <span class="k">False</span>,
+         <span class="s">&quot;reset.ack&quot;</span>: <span class="s">&quot;req-7f3a&quot;</span>, <span class="s">&quot;reset.ok&quot;</span>: <span class="k">True</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/input_binding.svg" alt="input_binding: Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it." width="480" height="300" loading="lazy"><figcaption>Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.input_binding(id, *, action, available_binding, required_binding, acknowledged_request_binding, success_binding, message_binding=None, target_component=&#x27;&#x27;, hold_seconds=1.0, ack_timeout_seconds=3.0)</code></pre>
 <h3>Properties</h3>
@@ -256,6 +408,24 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#fingertip_tactile">fingertip_tactile</a> <a class="md" href="components/fingertip_tactile.md">.md</a></h2>
 <p>Per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands.</p><p>Each hand&#x27;s bindings map <code>normal</code>, <code>tangential</code>, <code>direction</code>, <code>proximity</code> (5 numbers) and <code>status</code> (5 integers) to state keys; at least one complete hand is required. The optional <code>sample</code> binding is a freshness token: tactile age refreshes only when it changes.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>fingertip_tactile.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+channels = (<span class="s">&quot;normal&quot;</span>, <span class="s">&quot;tangential&quot;</span>, <span class="s">&quot;direction&quot;</span>, <span class="s">&quot;proximity&quot;</span>, <span class="s">&quot;status&quot;</span>)
+component = <span class="t">BlueprintComponent</span>.<span class="f">fingertip_tactile</span>(
+    <span class="s">&quot;touch&quot;</span>,
+    left_bindings={name: <span class="s">f&quot;tactile.left.{name}&quot;</span> <span class="k">for</span> name <span class="k">in</span> channels},
+    sample_binding=<span class="s">&quot;tactile.seq&quot;</span>,
+)
+
+state = {  <span class="c"># thumb, index, middle, ring, little</span>
+    <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">0.9</span>, <span class="n">0.6</span>, <span class="n">0.3</span>, <span class="n">0.1</span>, <span class="n">0.0</span>],
+    <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">0.4</span>, <span class="n">0.2</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
+    <span class="s">&quot;tactile.left.direction&quot;</span>: [<span class="n">0.0</span>, <span class="n">90.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
+    <span class="s">&quot;tactile.left.proximity&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.2</span>, <span class="n">0.5</span>, <span class="n">0.8</span>],
+    <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>],
+    <span class="s">&quot;tactile.seq&quot;</span>: <span class="n">5812</span>,
+}
+</code></pre></div><figure class="example-figure"><img src="illustrations/fingertip_tactile.svg" alt="fingertip_tactile: Robot touch sensors light up on your own tracked fingertips." width="480" height="300" loading="lazy"><figcaption>Robot touch sensors light up on your own tracked fingertips.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.fingertip_tactile(id, *, left_bindings=None, right_bindings=None, sample_binding=None, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -280,6 +450,21 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#menu_item">menu_item</a> <a class="md" href="components/menu_item.md">.md</a></h2>
 <p>Contribute one item to the system-owned hand/controller menu.</p><p>Optional item_key explicitly merges identical declarations in this Blueprint. The first declaration owns the emitted event identity.</p>
 <div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>menu_item.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">menu_item</span>(
+    <span class="s">&quot;gripper_toggle&quot;</span>,
+    title=<span class="s">&quot;Gripper&quot;</span>,
+    action=<span class="s">&quot;gripper.toggle&quot;</span>,
+    value_binding=<span class="s">&quot;gripper.enabled&quot;</span>,
+    available_binding=<span class="s">&quot;gripper.ready&quot;</span>,
+    locked_text=<span class="s">&quot;Enable&quot;</span>,
+    unlocked_text=<span class="s">&quot;Disable&quot;</span>,
+)
+
+state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">False</span>, <span class="s">&quot;gripper.ready&quot;</span>: <span class="k">True</span>}
+<span class="c"># Clicking emits BlueprintEvent(action=&quot;gripper.toggle&quot;, value=True).</span>
+</code></pre></div><figure class="example-figure"><img src="illustrations/menu_item.svg" alt="menu_item: Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host." width="480" height="300" loading="lazy"><figcaption>Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.menu_item(id, *, title, action, value_binding, available_binding=None, visible_binding=None, item_key=&#x27;&#x27;, locked_text=&#x27;Enable&#x27;, unlocked_text=&#x27;Disable&#x27;, unavailable_text=&#x27;Unavailable&#x27;, user_overridable=None, properties=None)</code></pre>
 <h3>Properties</h3>
@@ -304,6 +489,20 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#controller_menu">controller_menu</a> <a class="md" href="components/controller_menu.md">.md</a></h2>
 <p>Compatibility declaration; contributes rows to the system menu.</p>
 <div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> left_controller</span><span class="chip"><b>Allowed anchors</b> left_controller</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>controller_menu.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">controller_menu</span>(
+    <span class="s">&quot;arm_menu&quot;</span>,
+    title=<span class="s">&quot;Arm power&quot;</span>,
+    action=<span class="s">&quot;arm.power&quot;</span>,
+    value_binding=<span class="s">&quot;arm.powered&quot;</span>,
+    detail_binding=<span class="s">&quot;arm.detail&quot;</span>,
+    secondary_action=<span class="s">&quot;arm.reset&quot;</span>,
+    secondary_text=<span class="s">&quot;Reset&quot;</span>,
+)
+
+state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</span>, <span class="s">&quot;arm.detail&quot;</span>: <span class="s">&quot;Joint 3 warm (61 °C)&quot;</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/controller_menu.svg" alt="controller_menu: Legacy form: adds a main row and an optional secondary row to the system menu." width="480" height="300" loading="lazy"><figcaption>Legacy form: adds a main row and an optional secondary row to the system menu.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.controller_menu(id, *, title, action, value_binding, available_binding=None, visible_binding=None, locked_text=&#x27;Unlock&#x27;, unlocked_text=&#x27;Lock&#x27;, unavailable_text=&#x27;Unavailable&#x27;, secondary_action=&#x27;&#x27;, secondary_text=&#x27;&#x27;, secondary_available_binding=None, detail_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -328,6 +527,19 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#palm_menu">palm_menu</a> <a class="md" href="components/palm_menu.md">.md</a></h2>
 <p>Compatibility declaration; contributes one row to the system menu.</p><p>Equivalent to <code>menu_item</code>: the legacy palm anchor no longer positions a panel. Selecting the row emits <code>action</code> with the toggled value.</p>
 <div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> left_palm</span><span class="chip"><b>Allowed anchors</b> left_palm, right_palm</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>palm_menu.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">palm_menu</span>(
+    <span class="s">&quot;teleop_lock&quot;</span>,
+    title=<span class="s">&quot;Teleop&quot;</span>,
+    action=<span class="s">&quot;teleop.lock&quot;</span>,
+    value_binding=<span class="s">&quot;teleop.unlocked&quot;</span>,
+    anchor=<span class="s">&quot;left_palm&quot;</span>,
+)
+
+state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">False</span>}
+<span class="c"># Touching &quot;Unlock&quot; emits BlueprintEvent(action=&quot;teleop.lock&quot;, value=True).</span>
+</code></pre></div><figure class="example-figure"><img src="illustrations/palm_menu.svg" alt="palm_menu: Legacy form: open your palm and tap the row with the other hand&#x27;s index finger." width="480" height="300" loading="lazy"><figcaption>Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.palm_menu(id, *, title, action, value_binding, anchor=&#x27;left_palm&#x27;, available_binding=None, visible_binding=None, locked_text=&#x27;Unlock&#x27;, unlocked_text=&#x27;Lock&#x27;, unavailable_text=&#x27;Unavailable&#x27;, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -353,6 +565,18 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#video_panel">video_panel</a> <a class="md" href="components/video_panel.md">.md</a></h2>
 <p>Show the mode-owned first-person video view (singleton).</p><p>Blueprint controls visibility, <code>follow_camera</code> and <code>distance</code> (metres); video transport is unaffected. Optional status and performance bindings decorate the panel with host-supplied text.</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>video_panel.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">video_panel</span>(
+    follow_camera=<span class="k">True</span>,
+    status_state_binding=<span class="s">&quot;rec.state&quot;</span>,
+    status_text_binding=<span class="s">&quot;rec.text&quot;</span>,
+    system_performance_text_binding=<span class="s">&quot;perf.text&quot;</span>,
+    properties={<span class="s">&quot;distance&quot;</span>: <span class="n">2.5</span>},
+)
+
+state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;error&quot;</span>, <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>, <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;72 fps · 18 ms&quot;</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/video_panel.svg" alt="video_panel: Shows the robot&#x27;s camera feed on a panel that follows your gaze." width="480" height="300" loading="lazy"><figcaption>Shows the robot&#x27;s camera feed on a panel that follows your gaze.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.video_panel(id=&#x27;video_panel&#x27;, *, follow_camera=True, visible_binding=None, follow_camera_binding=None, system_performance_text_binding=None, status_state_binding=None, status_text_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -375,6 +599,15 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#controller_help">controller_help</a> <a class="md" href="components/controller_help.md">.md</a></h2>
 <p>Show the mode-owned controller help panel (singleton).</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>controller_help.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">controller_help</span>(
+    visible_binding=<span class="s">&quot;ui.show_help&quot;</span>,
+    properties={<span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;Controller help&quot;</span>},
+)
+
+state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/controller_help.svg" alt="controller_help: Shows or hides the XR mode&#x27;s built-in controller help panel." width="480" height="300" loading="lazy"><figcaption>Shows or hides the XR mode&#x27;s built-in controller help panel.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.controller_help(id=&#x27;controller_help&#x27;, *, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -397,6 +630,14 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#control_frame">control_frame</a> <a class="md" href="components/control_frame.md">.md</a></h2>
 <p>Show the mode-owned per-hand control-frame gizmos (singleton).</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>control_frame.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">control_frame</span>(
+    properties={<span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;Control frame&quot;</span>},
+)
+
+state = {}
+</code></pre></div><figure class="example-figure"><img src="illustrations/control_frame.svg" alt="control_frame: Draws the control axes on each hand so you can see how your motion is mapped." width="480" height="300" loading="lazy"><figcaption>Draws the control axes on each hand so you can see how your motion is mapped.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.control_frame(id=&#x27;control_frame&#x27;, *, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -419,6 +660,15 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#operation_trajectory">operation_trajectory</a> <a class="md" href="components/operation_trajectory.md">.md</a></h2>
 <p>Show the mode-owned end-effector trajectory trail (singleton).</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>operation_trajectory.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">operation_trajectory</span>(
+    visible_binding=<span class="s">&quot;ui.show_trail&quot;</span>,
+    properties={<span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;Operation trajectory&quot;</span>},
+)
+
+state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/operation_trajectory.svg" alt="operation_trajectory: Leaves a fading trail behind the tracked end-effector." width="480" height="300" loading="lazy"><figcaption>Leaves a fading trail behind the tracked end-effector.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.operation_trajectory(id=&#x27;operation_trajectory&#x27;, *, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -441,6 +691,17 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h2><a href="#dense_map">dense_map</a> <a class="md" href="components/dense_map.md">.md</a></h2>
 <p>Headset view of the host&#x27;s dense map point cloud.</p><p>Map content arrives on the host&#x27;s media_down result stream, never in Blueprint state. <code>display</code> is <code>world</code> (1:1 at the host-supplied map transform) or <code>minimap</code> (scaled by <code>scale</code>, <code>distance</code> metres ahead of and <code>height_below_head</code> metres below the viewer).</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="bar"><span>dense_map.py</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+<span class="c"># Points arrive on the host&#x27;s media_down stream, not in Blueprint state.</span>
+component = <span class="t">BlueprintComponent</span>.<span class="f">dense_map</span>(
+    display=<span class="s">&quot;minimap&quot;</span>,  <span class="c"># &quot;world&quot; = 1:1 around you, &quot;minimap&quot; = tabletop preview</span>
+    display_binding=<span class="s">&quot;map.display&quot;</span>,
+    properties={<span class="s">&quot;scale&quot;</span>: <span class="n">0.2</span>, <span class="s">&quot;distance&quot;</span>: <span class="n">1.0</span>, <span class="s">&quot;height_below_head&quot;</span>: <span class="n">0.3</span>},
+)
+
+state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;minimap&quot;</span>}
+</code></pre></div><figure class="example-figure"><img src="illustrations/dense_map.svg" alt="dense_map: The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap." width="480" height="300" loading="lazy"><figcaption>The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</figcaption></figure></div>
 <h3>Python builder</h3>
 <pre><code>BlueprintComponent.dense_map(id=&#x27;dense_map&#x27;, *, display=&#x27;world&#x27;, display_binding=None, visible_binding=None, properties=None, user_overridable=None)</code></pre>
 <h3>Properties</h3>
@@ -469,6 +730,10 @@ document.getElementById('q').addEventListener('input',function(e){
     var link=document.querySelector('nav a[href="#'+el.id+'"]');if(link)link.classList.toggle('hidden',!hit);
   });
 });
+document.querySelectorAll('.copy').forEach(function(b){b.addEventListener('click',function(){
+  var code=b.closest('.example-code').querySelector('code').innerText;
+  if(navigator.clipboard){navigator.clipboard.writeText(code).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);});}
+});});
 </script>
 </body>
 </html>

@@ -15,6 +15,27 @@ a panel. Selecting the row emits `action` with the toggled value.
 | Allowed anchors | left_palm, right_palm |
 | Headset visibility override | yes |
 
+## Example
+
+![palm_menu: Legacy form: open your palm and tap the row with the other hand's index finger.](../illustrations/palm_menu.svg)
+
+*Legacy form: open your palm and tap the row with the other hand's index finger.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.palm_menu(
+    "teleop_lock",
+    title="Teleop",
+    action="teleop.lock",
+    value_binding="teleop.unlocked",
+    anchor="left_palm",
+)
+
+state = {"teleop.unlocked": False}
+# Touching "Unlock" emits BlueprintEvent(action="teleop.lock", value=True).
+```
+
 ## Python builder
 
 ```python

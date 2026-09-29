@@ -16,6 +16,26 @@ performance bindings decorate the panel with host-supplied text.
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![video_panel: Shows the robot's camera feed on a panel that follows your gaze.](../illustrations/video_panel.svg)
+
+*Shows the robot's camera feed on a panel that follows your gaze.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.video_panel(
+    follow_camera=True,
+    status_state_binding="rec.state",
+    status_text_binding="rec.text",
+    system_performance_text_binding="perf.text",
+    properties={"distance": 2.5},
+)
+
+state = {"rec.state": "error", "rec.text": "REC 00:42", "perf.text": "72 fps · 18 ms"}
+```
+
 ## Python builder
 
 ```python

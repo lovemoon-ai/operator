@@ -12,6 +12,22 @@ Show the mode-owned per-hand control-frame gizmos (singleton).
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![control_frame: Draws the control axes on each hand so you can see how your motion is mapped.](../illustrations/control_frame.svg)
+
+*Draws the control axes on each hand so you can see how your motion is mapped.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.control_frame(
+    properties={"settings_label": "Control frame"},
+)
+
+state = {}
+```
+
 ## Python builder
 
 ```python

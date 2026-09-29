@@ -12,6 +12,23 @@ Show the mode-owned end-effector trajectory trail (singleton).
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
+## Example
+
+![operation_trajectory: Leaves a fading trail behind the tracked end-effector.](../illustrations/operation_trajectory.svg)
+
+*Leaves a fading trail behind the tracked end-effector.*
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.operation_trajectory(
+    visible_binding="ui.show_trail",
+    properties={"settings_label": "Operation trajectory"},
+)
+
+state = {"ui.show_trail": True}
+```
+
 ## Python builder
 
 ```python
