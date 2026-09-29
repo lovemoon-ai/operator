@@ -21,6 +21,10 @@ const ADVERTISE_RETRY_SECONDS := 1.0
 const DEFAULT_SAVE_ROOT := "/sdcard/DCIM/SpatialMP4"
 const OUTPUT_INGEST := "ingest"
 const OUTPUT_BOTH := "both"
+## Device tests answer the permission prompt through this launch argument
+## (intent extra `operator_test_host_capture_decision` = allow | deny). Only
+## test-harness APKs honor it; a shipped APK always asks the user.
+const TEST_DECISION_ARG := "--operator-test-host-capture-decision"
 
 var _session: HostSession
 var _pipeline: CapturePipeline
@@ -426,7 +430,12 @@ func _refresh_ui() -> void:
 	var asking := false
 	for decision_v in decisions.values():
 		asking = asking or str(decision_v) == PermissionTable.DECISION_ASK
-	if asking:
+	var test_decision := _test_prompt_decision() if asking else ""
+	if not test_decision.is_empty():
+		print("[HostCapture] test harness answers the capture prompt: %s" % test_decision)
+		_prompt.dismiss()
+		call_deferred("_on_prompt_decided", test_decision == "allow")
+	elif asking:
 		_prompt.show_request(_host, _request_lines())
 	else:
 		_prompt.dismiss()
@@ -437,6 +446,27 @@ func _refresh_ui() -> void:
 		_indicator.show_indicator(text)
 	else:
 		_indicator.dismiss()
+
+
+## "allow" / "deny" from the test launch argument, "" otherwise (always "" in
+## APKs exported without the test harness feature).
+func _test_prompt_decision() -> String:
+	if not FeatureSet.from_export_tags().enabled(OperatorFeature.TEST_HARNESS):
+		return ""
+	var args: Array = []
+	args.append_array(OS.get_cmdline_user_args())
+	args.append_array(OS.get_cmdline_args())
+	for i in range(args.size()):
+		var arg := String(args[i]).strip_edges()
+		var value := ""
+		if arg == TEST_DECISION_ARG and i + 1 < args.size():
+			value = String(args[i + 1])
+		elif arg.begins_with(TEST_DECISION_ARG + "="):
+			value = arg.substr(TEST_DECISION_ARG.length() + 1)
+		value = value.strip_edges().to_lower()
+		if value == "allow" or value == "deny":
+			return value
+	return ""
 
 
 ## One human-readable line per declared stream and local task.
