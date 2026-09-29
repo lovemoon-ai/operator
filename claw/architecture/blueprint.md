@@ -42,6 +42,12 @@ spec plus the `BlueprintComponent` builder signatures and docstrings in
 a runnable example in `scripts/blueprint_docs/examples/<type>.py` (validated by
 the test against the SDK), and a cartoon SVG in
 `scripts/blueprint_docs/illustrations.py` (written to `docs/blueprint/illustrations/`).
+The site shows Python, Rust and C++ tabs. Rust and C++ have no per-type
+builders: their examples are the Python example's wire JSON passed to
+`BlueprintPublisher::set_blueprint_json`, generated into
+`rust/crates/operator/tests/blueprint_docs_examples.rs` and
+`cpp/liboperator/tests/blueprint_docs_examples_test.cpp`, which `cargo test`
+and the liboperator CMake tests compile and run.
 Regenerate it with `python3 scripts/generate_blueprint_docs.py`; its `--check`
 mode also runs in `cicd/validate_xr_features.py` and `python/tests/test_blueprint_docs.py`.
 

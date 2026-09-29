@@ -18,6 +18,8 @@ Compatibility declaration; contributes rows to the system menu.
 
 *Legacy form: adds a main row and an optional secondary row to the system menu.*
 
+### Python
+
 ```python
 from operator_xr import BlueprintComponent
 
@@ -34,10 +36,165 @@ component = BlueprintComponent.controller_menu(
 state = {"arm.powered": True, "arm.detail": "Joint 3 warm (61 °C)"}
 ```
 
-## Python builder
+### Rust
+
+```rust
+use operator::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "arm_menu",
+        "type": "controller_menu",
+        "properties": {
+            "title": "Arm power",
+            "action": "arm.power",
+            "secondary_action": "arm.reset",
+            "secondary_text": "Reset"
+        },
+        "bindings": {"value": "arm.powered", "detail": "arm.detail"}
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(&json!({
+        "arm.powered": true,
+        "arm.detail": "Joint 3 warm (61 °C)"
+    }).to_string(), now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "arm_menu",
+        "type": "controller_menu",
+        "properties": {
+            "title": "Arm power",
+            "action": "arm.power",
+            "secondary_action": "arm.reset",
+            "secondary_text": "Reset"
+        },
+        "bindings": {"value": "arm.powered", "detail": "arm.detail"}
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"json({
+      "arm.powered": true,
+      "arm.detail": "Joint 3 warm (61 °C)"
+  })json", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
 
 ```python
-BlueprintComponent.controller_menu(id, *, title, action, value_binding, available_binding=None, visible_binding=None, locked_text='Unlock', unlocked_text='Lock', unavailable_text='Unavailable', secondary_action='', secondary_text='', secondary_available_binding=None, detail_binding=None, properties=None, user_overridable=None)
+BlueprintComponent.controller_menu(
+    id,
+    *,
+    title,
+    action,
+    value_binding,
+    available_binding=None,
+    visible_binding=None,
+    locked_text='Unlock',
+    unlocked_text='Lock',
+    unavailable_text='Unavailable',
+    secondary_action='',
+    secondary_text='',
+    secondary_available_binding=None,
+    detail_binding=None,
+    properties=None,
+    user_overridable=None,
+)
+```
+
+### Rust
+
+```rust
+// operator::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "controller_menu"
+    pub anchor: String,                     // default "left_controller": left_controller
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// controller_menu properties: visible, settings_label, title, action, locked_text, unlocked_text, unavailable_text, secondary_action, secondary_text, item_key, secondary_item_key
+// controller_menu bindings:   visible, value, available, secondary_available, detail
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "controller_menu" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "controller_menu",
+  "anchor": "left_controller",  // left_controller
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,                    // boolean
+    "settings_label": "",               // string
+    "title": "<string>",                // required string
+    "action": "<string>",               // required string
+    "locked_text": "Unlock",            // string
+    "unlocked_text": "Lock",            // string
+    "unavailable_text": "Unavailable",  // string
+    "secondary_action": "",             // string
+    "secondary_text": "",               // string
+    "item_key": "",                     // string
+    "secondary_item_key": ""            // string
+  },
+  "bindings": {
+    "visible": "<state key>",              // optional, boolean
+    "value": "<state key>",                // required, boolean
+    "available": "<state key>",            // optional, boolean
+    "secondary_available": "<state key>",  // optional, boolean
+    "detail": "<state key>"                // optional, string
+  },
+  "user_overridable": true
+}
 ```
 
 ## Properties

@@ -104,6 +104,26 @@ class BlueprintDocsTest(unittest.TestCase):
                 blueprint = Blueprint(blueprint_id=f"docs.{name}", components=(component,))
                 blueprint.validate_state_values(namespace["state"])
 
+    def test_every_component_has_three_languages(self) -> None:
+        rust = (ROOT / "rust/crates/operator/tests/blueprint_docs_examples.rs").read_text(encoding="utf-8")
+        cpp = (ROOT / "cpp/liboperator/tests/blueprint_docs_examples_test.cpp").read_text(encoding="utf-8")
+        index = (SITE / "index.html").read_text(encoding="utf-8")
+        for component in self.data["components"]:
+            name = component["name"]
+            with self.subTest(component=name):
+                for field in ("code", "interface"):
+                    self.assertEqual(set(component[field]), {"python", "rust", "cpp"})
+                self.assertIn(f'"type": "{name}"', component["code"]["rust"])
+                self.assertIn(f'"type": "{name}"', component["code"]["cpp"])
+                self.assertIn(component["code"]["rust"].rstrip("\n"), rust)
+                self.assertIn(f"mod {name} {{", rust)
+                self.assertIn(f"namespace {name} {{", cpp)
+        # Python is the default tab everywhere.
+        self.assertNotIn('class="tab active" data-lang="rust"', index)
+        self.assertNotIn('class="tab active" data-lang="cpp"', index)
+        self.assertEqual(index.count('class="tab active" data-lang="python"'),
+                         index.count('class="code-tabs"'))
+
     def test_quickstart_compiles(self) -> None:
         path = DOCS_SRC / "quickstart.py"
         compile(path.read_text(encoding="utf-8"), str(path), "exec")

@@ -23,6 +23,8 @@ binding is a freshness token: tactile age refreshes only when it changes.
 
 *Robot touch sensors light up on your own tracked fingertips.*
 
+### Python
+
 ```python
 from operator_xr import BlueprintComponent
 
@@ -43,10 +45,165 @@ state = {  # thumb, index, middle, ring, little
 }
 ```
 
-## Python builder
+### Rust
+
+```rust
+use operator::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "touch",
+        "type": "fingertip_tactile",
+        "bindings": {
+            "left_normal": "tactile.left.normal",
+            "left_tangential": "tactile.left.tangential",
+            "left_direction": "tactile.left.direction",
+            "left_proximity": "tactile.left.proximity",
+            "left_status": "tactile.left.status",
+            "sample": "tactile.seq"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(&json!({
+        "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
+        "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+        "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
+        "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
+        "tactile.left.status": [1, 1, 1, 1, 1],
+        "tactile.seq": 5812
+    }).to_string(), now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "touch",
+        "type": "fingertip_tactile",
+        "bindings": {
+            "left_normal": "tactile.left.normal",
+            "left_tangential": "tactile.left.tangential",
+            "left_direction": "tactile.left.direction",
+            "left_proximity": "tactile.left.proximity",
+            "left_status": "tactile.left.status",
+            "sample": "tactile.seq"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
+      "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+      "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
+      "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
+      "tactile.left.status": [1, 1, 1, 1, 1],
+      "tactile.seq": 5812
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
 
 ```python
-BlueprintComponent.fingertip_tactile(id, *, left_bindings=None, right_bindings=None, sample_binding=None, visible_binding=None, properties=None, user_overridable=None)
+BlueprintComponent.fingertip_tactile(
+    id,
+    *,
+    left_bindings=None,
+    right_bindings=None,
+    sample_binding=None,
+    visible_binding=None,
+    properties=None,
+    user_overridable=None,
+)
+```
+
+### Rust
+
+```rust
+// operator::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "fingertip_tactile"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// fingertip_tactile properties: visible, settings_label
+// fingertip_tactile bindings:   visible, left_normal, left_tangential, left_direction, left_proximity, left_status, right_normal, right_tangential, right_direction, right_proximity, right_status, sample
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "fingertip_tactile" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "fingertip_tactile",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,       // boolean
+    "settings_label": ""   // string
+  },
+  "bindings": {
+    "visible": "<state key>",           // optional, boolean
+    "left_normal": "<state key>",       // optional, number_array
+    "left_tangential": "<state key>",   // optional, number_array
+    "left_direction": "<state key>",    // optional, number_array
+    "left_proximity": "<state key>",    // optional, number_array
+    "left_status": "<state key>",       // optional, integer_array
+    "right_normal": "<state key>",      // optional, number_array
+    "right_tangential": "<state key>",  // optional, number_array
+    "right_direction": "<state key>",   // optional, number_array
+    "right_proximity": "<state key>",   // optional, number_array
+    "right_status": "<state key>",      // optional, integer_array
+    "sample": "<state key>"             // optional, integer
+  },
+  "user_overridable": true
+}
 ```
 
 ## Properties

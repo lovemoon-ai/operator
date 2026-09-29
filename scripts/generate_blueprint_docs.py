@@ -7,8 +7,11 @@ Every fact on the site comes from the repository sources:
   supplies components, anchors, properties, bindings, groups, and events;
 - ``python/operator_xr/blueprint.py`` supplies the Python builder signature and
   docstring of each component (read with ``ast``; nothing is imported);
-- ``scripts/blueprint_docs/examples/<type>.py`` supplies a runnable example per
-  component and ``scripts/blueprint_docs/illustrations.py`` its cartoon SVG.
+- ``scripts/blueprint_docs/examples/<type>.py`` supplies a runnable Python
+  example per component and ``scripts/blueprint_docs/illustrations.py`` its
+  cartoon SVG; ``scripts/blueprint_docs/languages.py`` derives the Rust and C++
+  examples/interfaces and writes them into ``rust/crates/operator/tests/`` and
+  ``cpp/liboperator/tests/`` so every snippet shown is compiled and run.
 
 Output goes to ``docs/blueprint/``: ``index.html`` (open it directly),
 ``components/<type>.md``, ``illustrations/<type>.svg``, ``llms.txt``,
@@ -36,13 +39,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from generate_blueprint_spec import load_spec  # noqa: E402
-from blueprint_docs import illustrations  # noqa: E402
+from blueprint_docs import illustrations, languages  # noqa: E402
 
 OUT_DIR = ROOT / "docs/blueprint"
 BLUEPRINT_PY = ROOT / "python/operator_xr/blueprint.py"
 DOCS_SRC = ROOT / "scripts/blueprint_docs"
 EXAMPLES_DIR = DOCS_SRC / "examples"
-QUICKSTART = DOCS_SRC / "quickstart.py"
+QUICKSTARTS = {lang: DOCS_SRC / f"quickstart.{ext}" for lang, ext in
+               (("python", "py"), ("rust", "rs"), ("cpp", "cpp"))}
+LANG_LABELS = dict(languages.LANGUAGES)
 GENERATED_GLOBS = (("components", "*.md"), ("illustrations", "*.svg"))
 SPEC_REL = "specs/blueprint/v1.json"
 TITLE = "Operator Blueprint Components"
@@ -111,6 +116,13 @@ def _allowed_values(constants: dict[str, ast.expr], spec: dict) -> dict[tuple[st
     return allowed
 
 
+def _format_signature(name: str, params: list[str]) -> str:
+    one_line = f"{name}({', '.join(params)})"
+    if len(one_line) <= 88:
+        return one_line
+    return f"{name}(\n" + "".join(f"    {param},\n" for param in params) + ")"
+
+
 def load_builders(spec: dict) -> tuple[dict[str, dict], dict[tuple[str, str], list[str]]]:
     tree = ast.parse(BLUEPRINT_PY.read_text(encoding="utf-8"))
     constants: dict[str, ast.expr] = {}
@@ -144,7 +156,7 @@ def load_builders(spec: dict) -> tuple[dict[str, dict], dict[tuple[str, str], li
                           f"{arg.arg}={_resolve_default(default, constants, spec)}")
         doc = ast.get_docstring(node) or ""
         builders[node.name] = {
-            "signature": f"BlueprintComponent.{node.name}({', '.join(params)})",
+            "signature": _format_signature(f"BlueprintComponent.{node.name}", params),
             "doc": inspect.cleandoc(doc) if doc else "",
         }
     return builders, _allowed_values(constants, spec)
@@ -176,6 +188,12 @@ def collect(spec: dict | None = None) -> dict:
     for name, primitive in spec["primitives"].items():
         doc = builders[name]["doc"]
         picture, caption = pictures[name]
+        python_code = (EXAMPLES_DIR / f"{name}.py").read_text(encoding="utf-8").strip() + "\n"
+        try:
+            run = languages.run_python_example(EXAMPLES_DIR / f"{name}.py")
+        except Exception as error:  # surface example bugs as a normal generator failure
+            raise ValueError(f"example {name}.py failed: {error}") from error
+        wire = languages.minimal_wire(run["component"], spec, python_code)
         components.append({
             "name": name,
             "summary": _markdown_code(doc.split("\n\n", 1)[0].replace("\n", " ").strip()),
@@ -184,12 +202,22 @@ def collect(spec: dict | None = None) -> dict:
             "primitive": primitive,
             "allowed": {prop: values for (t, prop), values in allowed.items() if t == name},
             "example": example_component(name, primitive, spec),
-            "code": (EXAMPLES_DIR / f"{name}.py").read_text(encoding="utf-8").strip() + "\n",
+            "code": {
+                "python": python_code,
+                "rust": languages.rust_example(wire, run["state"]),
+                "cpp": languages.cpp_example(wire, run["state"]),
+            },
+            "interface": {
+                "python": builders[name]["signature"] + "\n",
+                "rust": languages.rust_interface(name, primitive, list(spec["anchors"])),
+                "cpp": languages.cpp_interface(name, primitive),
+            },
             "svg": picture,
             "caption": caption,
         })
     return {"spec": spec, "digest": spec_digest(spec), "components": components,
-            "quickstart": QUICKSTART.read_text(encoding="utf-8").strip() + "\n"}
+            "quickstart": {lang: path.read_text(encoding="utf-8").strip() + "\n"
+                           for lang, path in QUICKSTARTS.items()}}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -333,6 +361,16 @@ def _md_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
     return "\n".join(lines)
 
 
+MD_FENCE = {"python": "python", "rust": "rust", "cpp": "cpp"}
+
+
+def _md_code_tabs(codes: dict[str, str]) -> list[str]:
+    lines = []
+    for lang, label in languages.LANGUAGES:
+        lines += [f"### {label}", "", f"```{MD_FENCE[lang]}", codes[lang].rstrip("\n"), "```", ""]
+    return lines
+
+
 def component_markdown(component: dict, digest: str, image_prefix: str = "../") -> str:
     name = component["name"]
     parts = [
@@ -351,16 +389,10 @@ def component_markdown(component: dict, digest: str, image_prefix: str = "../") 
         "",
         f"*{component['caption']}*",
         "",
-        "```python",
-        component["code"].rstrip("\n"),
-        "```",
+        *_md_code_tabs(component["code"]),
+        "## Interface",
         "",
-        "## Python builder",
-        "",
-        "```python",
-        component["signature"],
-        "```",
-        "",
+        *_md_code_tabs(component["interface"]),
         "## Properties",
         "",
     ]
@@ -407,10 +439,7 @@ def overview_markdown(data: dict) -> str:
         "",
         "## Quick start",
         "",
-        "```python",
-        data["quickstart"].rstrip("\n"),
-        "```",
-        "",
+        *_md_code_tabs(data["quickstart"]),
         "## Wire",
         "",
         _md_table(("Field", "Value"), [
@@ -553,13 +582,36 @@ def highlight_python(source: str) -> str:
     return "".join(out)
 
 
+FILE_EXT = {"python": "py", "rust": "rs", "cpp": "cpp"}
+
+
+def highlight(source: str, lang: str) -> str:
+    return highlight_python(source) if lang == "python" else languages.highlight_c_like(source, lang)
+
+
+def code_tabs_html(codes: dict[str, str], filename: str | None = None) -> str:
+    """Language tabs; Python is active without JavaScript, the script syncs all groups."""
+    buttons = "".join(
+        f'<button type="button" role="tab" class="tab{" active" if lang == "python" else ""}" '
+        f'data-lang="{lang}" aria-selected="{"true" if lang == "python" else "false"}">{html.escape(label)}</button>'
+        for lang, label in languages.LANGUAGES
+    )
+    panels = "".join(
+        f'<div class="tab-panel{" active" if lang == "python" else ""}" data-lang="{lang}" role="tabpanel">'
+        + (f'<div class="fname">{html.escape(filename)}.{FILE_EXT[lang]}</div>' if filename else "")
+        + f'<pre><code class="lang-{lang}">{highlight(codes[lang], lang)}</code></pre></div>'
+        for lang, _ in languages.LANGUAGES
+    )
+    return (f'<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist">{buttons}</div>'
+            '<button type="button" class="copy" aria-label="Copy code">Copy</button></div>'
+            f"{panels}</div>")
+
+
 def example_html(component: dict, image_prefix: str = "") -> str:
     name = component["name"]
     return (
         '<div class="example">'
-        f'<div class="example-code"><div class="bar"><span>{name}.py</span>'
-        '<button type="button" class="copy" aria-label="Copy code">Copy</button></div>'
-        f'<pre><code>{highlight_python(component["code"])}</code></pre></div>'
+        f'<div class="example-code">{code_tabs_html(component["code"], name)}</div>'
         f'<figure class="example-figure"><img src="{image_prefix}illustrations/{name}.svg" '
         f'alt="{html.escape(name + ": " + component["caption"])}" width="480" height="300" loading="lazy">'
         f'<figcaption>{html.escape(component["caption"])}</figcaption></figure>'
@@ -590,8 +642,8 @@ def component_html(component: dict) -> str:
         doc,
         f'<div class="chips">{meta}</div>',
         example_html(component),
-        "<h3>Python builder</h3>",
-        f'<pre><code>{html.escape(component["signature"])}</code></pre>',
+        "<h3>Interface</h3>",
+        code_tabs_html(component["interface"]),
         "<h3>Properties</h3>",
     ]
     rows = property_rows(component)
@@ -637,9 +689,13 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;b
 th{color:var(--muted);font-weight:600}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1px 10px;font-size:13px}.chip b{color:var(--muted);font-weight:500}
 .example{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;margin:14px 0 6px;align-items:start}
-.example-code{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.example-code .bar{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font:12px ui-monospace,monospace;color:var(--muted)}
-.example-code pre{margin:0;border:0;border-radius:0;white-space:pre;font-size:13px;line-height:1.5}
+.code-tabs{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);margin:6px 0}
+.code-tabs .bar{display:flex;justify-content:space-between;align-items:center;padding:0 8px 0 4px;border-bottom:1px solid var(--line)}
+.tabs{display:flex}.tab{font:600 13px system-ui,sans-serif;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px;cursor:pointer}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}.tab:hover{color:var(--fg)}
+.tab-panel{display:none}.tab-panel.active{display:block}
+.fname{font:12px ui-monospace,monospace;color:var(--muted);padding:6px 12px 0}
+.code-tabs pre{margin:0;border:0;border-radius:0;white-space:pre;font-size:13px;line-height:1.5;background:none}
 .copy{font:12px system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:2px 10px;cursor:pointer}
 .example-figure{margin:0}.example-figure img{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 2px 10px rgba(20,30,60,.12)}
 figcaption{color:var(--muted);font-size:13px;margin-top:6px;text-align:center}
@@ -663,8 +719,20 @@ document.getElementById('q').addEventListener('input',function(e){
     var link=document.querySelector('nav a[href="#'+el.id+'"]');if(link)link.classList.toggle('hidden',!hit);
   });
 });
+function setLang(lang){
+  document.querySelectorAll('.code-tabs').forEach(function(group){
+    group.querySelectorAll('.tab').forEach(function(t){var on=t.getAttribute('data-lang')===lang;t.classList.toggle('active',on);t.setAttribute('aria-selected',on?'true':'false');});
+    group.querySelectorAll('.tab-panel').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-lang')===lang);});
+  });
+  try{localStorage.setItem('blueprint-docs-lang',lang);}catch(e){}
+}
+document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){
+  var top=t.getBoundingClientRect().top;setLang(t.getAttribute('data-lang'));
+  window.scrollBy(0,t.getBoundingClientRect().top-top);
+});});
+try{var saved=localStorage.getItem('blueprint-docs-lang');if(saved&&saved!=='python')setLang(saved);}catch(e){}
 document.querySelectorAll('.copy').forEach(function(b){b.addEventListener('click',function(){
-  var code=b.closest('.example-code').querySelector('code').innerText;
+  var code=b.closest('.code-tabs').querySelector('.tab-panel.active code').innerText;
   if(navigator.clipboard){navigator.clipboard.writeText(code).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);});}
 });});
 """
@@ -696,7 +764,7 @@ def index_html(data: dict) -> str:
         "never send code, scenes, or shaders. Every component accepts the <code>visible</code> and "
         "<code>settings_label</code> properties and a <code>visible</code> binding.</p>",
         '<h3 id="quickstart">Quick start</h3>',
-        f'<pre class="quick"><code>{highlight_python(data["quickstart"])}</code></pre>',
+        code_tabs_html(data["quickstart"], "quickstart"),
         "</section>",
         gallery_html(data),
         '<section id="basics"><h2>Basics</h2>',
@@ -774,6 +842,10 @@ def rendered_files(data: dict | None = None) -> dict[Path, str]:
             component, data["digest"]
         )
         files[OUT_DIR / "illustrations" / f"{component['name']}.svg"] = component["svg"]
+    files[languages.RUST_TEST] = languages.rust_test(
+        {c["name"]: c["code"]["rust"] for c in data["components"]}, data["quickstart"]["rust"])
+    files[languages.CPP_TEST] = languages.cpp_test(
+        {c["name"]: c["code"]["cpp"] for c in data["components"]}, data["quickstart"]["cpp"])
     return files
 
 
