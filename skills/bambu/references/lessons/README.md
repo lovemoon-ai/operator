@@ -24,6 +24,7 @@
 | [`2026-09-04-machine-service-paths.md`](2026-09-04-machine-service-paths.md) | 用 G-code 坐标检查越界 | 未区分机器维护轨迹与模型打印轨迹 |
 | [`2026-09-08-cloud-submit-false-positive.md`](2026-09-08-cloud-submit-false-positive.md) | Cloud/PIN 打印、云接口返回成功、异地网络打印 | 未观察到 `PREPARE/RUNNING`；把上传成功误报为打印开始；状态未知时重复提交 |
 | [`2026-09-09-multi-shell-assembly-fused.md`](2026-09-09-multi-shell-assembly-fused.md) | 单 STL 含多个闭合 shell、装配体、壳体加背板、print-in-place | 未确认物理零件数；可拆件仍按一个对象打印；间隙小于线宽 |
+| [`2026-09-29-print-in-place-hinge-split.md`](2026-09-29-print-in-place-hinge-split.md) | 多实体互相套合：铰链、一体销轴、breakaway 筋、链节 | 互锁件被拆成独立对象；互锁件分属不同对象；G-code 间隙审核未处理 G2/G3 圆弧 |
 | [`2026-09-10-critical-neck-layer-fracture.md`](2026-09-10-critical-neck-layer-fracture.md) | 窄颈、安装耳、悬臂座、承力凸台、沿层面断裂 | 未审核载荷与层线方向；承力连接仍用低墙数/低填充；侧立稳定性未验证 |
 | [`2026-09-11-h2s-ftps-session-reuse.md`](2026-09-11-h2s-ftps-session-reuse.md) | H2S 旧式 FTPS 目录读取出现 `522` | 数据连接未复用控制连接 TLS 会话；把可读误判为可写 |
 | [`2026-09-11-h2-project-file-protocol.md`](2026-09-11-h2-project-file-protocol.md) | H2 系列 LAN 打印、FTPS `STOR` 返回 `553` | 未使用官方 BRTC/eMMC 本地打印接口；失败后未经新授权自动重发 |
