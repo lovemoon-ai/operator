@@ -139,8 +139,10 @@ void PicoOpenXRExtension::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("poll_camera_image_frames"), &PicoOpenXRExtension::poll_camera_image_frames);
 	ClassDB::bind_method(D_METHOD("bind_camera_frame_sink", "sink"), &PicoOpenXRExtension::bind_camera_frame_sink);
 	ClassDB::bind_method(D_METHOD("pump_camera_frames_to_sink"), &PicoOpenXRExtension::pump_camera_frames_to_sink);
-	ClassDB::bind_method(D_METHOD("start_native_recording_pipeline", "codec", "bitrate", "xr_time_to_godot_ns", "rgb_tracking_sample_metadata", "rgb_tracking_sample_head", "rgb_tracking_sample_hands", "tracking_coordinate_space"),
-			&PicoOpenXRExtension::start_native_recording_pipeline, DEFVAL("hevc"), DEFVAL(8000000), DEFVAL(0), DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL("openxr_play_space"));
+	ClassDB::bind_method(D_METHOD("start_native_recording_pipeline", "codec", "bitrate", "xr_time_to_godot_ns", "rgb_tracking_sample_metadata", "rgb_tracking_sample_head", "rgb_tracking_sample_hands", "tracking_coordinate_space", "max_fps", "target_fps", "target_bitrate"),
+			&PicoOpenXRExtension::start_native_recording_pipeline, DEFVAL("hevc"), DEFVAL(8000000), DEFVAL(0), DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL("openxr_play_space"), DEFVAL(0), DEFVAL(0), DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("set_native_recording_rate", "fps", "bitrate"), &PicoOpenXRExtension::set_native_recording_rate);
+	ClassDB::bind_method(D_METHOD("get_native_recording_max_fps"), &PicoOpenXRExtension::get_native_recording_max_fps);
 	ClassDB::bind_method(D_METHOD("is_native_recording_pipeline_running"), &PicoOpenXRExtension::is_native_recording_pipeline_running);
 	ClassDB::bind_method(D_METHOD("get_native_recording_pipeline_error"), &PicoOpenXRExtension::get_native_recording_pipeline_error);
 	ClassDB::bind_method(D_METHOD("pop_native_recording_metrics"), &PicoOpenXRExtension::pop_native_recording_metrics);
@@ -753,7 +755,7 @@ PackedInt32Array PicoOpenXRExtension::pump_camera_frames_to_sink() {
 bool PicoOpenXRExtension::start_native_recording_pipeline(String codec, int bitrate,
 			int64_t xr_time_to_godot_ns, bool rgb_tracking_sample_metadata,
 			bool rgb_tracking_sample_head, bool rgb_tracking_sample_hands,
-			String tracking_coordinate_space) {
+			String tracking_coordinate_space, int max_fps, int target_fps, int target_bitrate) {
 	if (!camera_image_capture_active || !resolve_functions() || !has_camera_image_functions()) {
 		return false;
 	}
@@ -777,7 +779,12 @@ bool PicoOpenXRExtension::start_native_recording_pipeline(String codec, int bitr
 	config.eye_width = camera_image_width;
 	config.eye_height = camera_image_height;
 	config.fps = camera_image_fps;
+	// The camera negotiates its own rate (e.g. 30 fps for a declared 4 Hz);
+	// the pipeline delivers at most the declared rate out of it.
+	config.max_fps = std::max(max_fps, 0);
 	config.bitrate = std::max(bitrate, 1'000'000);
+	config.target_fps = std::max(target_fps, 0);
+	config.target_bitrate = std::max(target_bitrate, 0);
 	const CharString codec_utf8 = codec.to_lower().utf8();
 	config.codec = std::string(codec_utf8.get_data());
 	config.xr_time_to_godot_ns = xr_time_to_godot_ns;
@@ -800,6 +807,14 @@ bool PicoOpenXRExtension::start_native_recording_pipeline(String codec, int bitr
 	return native_recording_pipeline.start(config);
 }
 
+bool PicoOpenXRExtension::set_native_recording_rate(int fps, int bitrate) {
+	return native_recording_pipeline.set_rate(fps, bitrate);
+}
+
+int PicoOpenXRExtension::get_native_recording_max_fps() const {
+	return native_recording_pipeline.max_delivered_fps();
+}
+
 bool PicoOpenXRExtension::is_native_recording_pipeline_running() const {
 	return native_recording_pipeline.is_running();
 }
@@ -817,6 +832,9 @@ Dictionary PicoOpenXRExtension::pop_native_recording_metrics() {
 	out["native_rgb_staging_copies"] = metrics.staging_copies;
 	out["native_encoded_frames"] = metrics.encoded_frames;
 	out["native_encoded_packets"] = metrics.encoded_packets;
+	out["native_rate_gated"] = metrics.rate_gated;
+	out["native_live_packets"] = metrics.live_packets;
+	out["native_live_rejected"] = metrics.live_rejected;
 	return out;
 }
 

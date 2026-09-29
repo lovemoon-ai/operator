@@ -528,6 +528,14 @@ class FanoutSpatialDataSink(sinks: List<SpatialDataSink>) : SpatialDataSink {
     override val contractVersion: Int
         get() = sinks.minOf { it.contractVersion }
 
+    /**
+     * The sinks the running session started, primary first; empty outside a
+     * session. A provider whose encoder already feeds one of them through
+     * another path (PICO's native RGB pipeline writes the SpatialMP4 muxer
+     * natively) uses this to reach only the others.
+     */
+    fun activeSinks(): List<SpatialDataSink> = active
+
     override fun startSession(config: SessionConfig): Boolean {
         val started = mutableListOf<SpatialDataSink>()
         sinks.forEachIndexed { index, sink ->
