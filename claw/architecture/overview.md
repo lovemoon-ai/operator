@@ -353,6 +353,7 @@ is all that is needed to bring it back.
 - Rust side details: `rust-agent.md`
 - Build and device procedures: `build-and-deploy.md`
 - Wire contracts: `wire-protocol.md`
+- Video transport (TCP vs UDP) evaluation: `video-transport.md`
 - Live Feed server integration: `live-feed-cloud.md`
 - Worked host-declared composition examples: the `lightnav` and `live-feed-demo`
   projects (outside this repository)
