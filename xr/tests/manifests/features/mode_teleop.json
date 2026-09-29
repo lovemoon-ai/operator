@@ -64,6 +64,13 @@
       "script": "res://tests/unit/teleop/revo2_hand_feedback_test.gd"
     },
     {
+      "id": "teleop.menu_layer_order",
+      "level": "unit",
+      "suite": "teleop.visualization",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/menu_layer_order_test.gd"
+    },
+    {
       "id": "blueprint.runtime",
       "level": "unit",
       "suite": "blueprint",
