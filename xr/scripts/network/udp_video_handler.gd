@@ -1,29 +1,27 @@
 class_name UdpVideoHandler
 extends Node
-## [opt 9] UDP receiver for the video stream.
+## UDP receiver for the Operator timed-video stream.
 ##
 ## Mirrors the API surface of TcpHandler (`video_frame_received` signal,
-## `connect_to_video_stream`/`disconnect_from_robot`) so the teleop controller can
-## swap between transports with minimal plumbing. The wire format is
-## the same TimedVideoFrame layout as the TCP path, so the GDScript
-## decoder (XRoboProtocol.decode_timed_video_frame) and RobotView code
-## work unchanged.
+## `connect_to_video_stream`/`disconnect_from_robot`) so HostSession can swap
+## transports. The payload is the same TimedVideoFrame layout as the TCP path,
+## fragmented with the `NLFR` header (see claw/architecture/wire-protocol.md).
 ##
-## Caveats:
-## - UDP doesn't traverse `adb reverse`; only useful over actual Wi-Fi.
-## - No retransmit, no FEC. A single dropped *fragment* = the whole
-##   reassembled NAL is dropped. The XR decoder will recover at the
-##   next IDR (we set GOP to 0.5 s in [opt 4]). See
-##   `claw/issues/005-video-transport-decode.md` for why we accept
-##   that loss model — short version: tail-latency over reliability
-##   is the right tradeoff for sub-100 ms teleop.
-## - Server-side fan-out is unicast triggered by us sending a "Hello"
-##   datagram once. We re-send every 5 s in case the server restarts.
-## - [issue 005 / item 3] Large NALs (typically IDRs) arrive in
-##   multiple fragments tagged with frame_id + fragment_index. We
-##   reassemble in `_reassembler` keyed by frame_id+nal_index, drop
-##   stale partials when a newer frame_id arrives, and emit only when
-##   ALL fragments of a NAL have shown up.
+## Loss model (see claw/architecture/video-transport.md):
+## - No retransmit, no FEC. A lost fragment loses its NAL; a lost NAL loses its
+##   access unit. Access units are emitted only when complete.
+## - After any loss (incomplete access unit, reassembly eviction, or a
+##   `frame_id` gap) the handler stops emitting inter frames until the next
+##   random-access unit. Decoding P-frames whose references are gone smears
+##   the picture until the next IDR anyway; holding the last good frame is
+##   the honest failure. Recovery time is therefore bounded by the source GOP.
+## - Parameter-set-only access units always pass, so the decoder keeps its
+##   configuration while it waits.
+## - UDP never traverses `adb reverse`; HostSession only selects it for a
+##   non-loopback host and falls back to TCP for `transport: auto` feeds when
+##   no datagram arrives.
+## - Registration is a "Hello" datagram, repeated every HELLO_REPEAT_SEC as a
+##   keepalive; "Bye" on disconnect lets the host stop sending immediately.
 
 const XRoboProtocol = preload("res://scripts/network/protocol.gd")
 const VideoLatencyTracker = preload("res://scripts/network/video_latency.gd")
@@ -34,40 +32,47 @@ signal connection_failed(reason: String)
 signal video_frame_received(packet: Dictionary)
 
 const HELLO_REPEAT_SEC: float = 5.0
+## Godot's PacketPeerUDP copies datagrams from the kernel into its own ring
+## buffer, and silently drops any datagram that does not fit. The default is
+## 64 KiB — smaller than one 720p IDR — so a keyframe burst that arrives
+## between two render ticks would lose its tail every time.
+const RECV_BUFFER_BYTES: int = 4 * 1024 * 1024
+## Bound the per-tick drain so a burst cannot stall the render thread. At
+## 1.2 KB/fragment this is ~600 KB per tick, far above the stream rate.
+const MAX_DATAGRAMS_PER_TICK: int = 512
 
 var _udp: PacketPeerUDP = PacketPeerUDP.new()
 var _connected: bool = false
 var _host: String = ""
 var _port: int = 0
+var _codec: String = "h264"
 var _hello_timer: Timer
 var _last_packet_received_ns: int = 0
 var _total_received_bytes: int = 0
 var _total_sent_bytes: int = 0
 
-## Reassembly buffer. Key = "frame_id:nal_index", value = Dictionary:
-##   {
-##     "fragment_count": int,
-##     "received_count": int,
-##     "fragments": Array  # nullable PackedByteArrays indexed by fragment_index
-##     "timed_header": PackedByteArray  # 80B, captured from any fragment
-##     "nal_total_len": int
-##     "started_ns": int,
-##     "metadata": Dictionary  # nal_index, frame_id, timing fields, ...
-##   }
-##
-## When `received_count == fragment_count` we concatenate `fragments`,
-## emit `video_frame_received`, and drop the entry.
-##
-## We cap the number of in-flight reassembly entries at REASSEMBLY_MAX
-## and time them out at REASSEMBLY_TTL_NS to bound memory if a fragment
-## is lost forever.
+## Fragment reassembly. Key = "frame_id:nal_index", value = Dictionary with
+## fragment_count, received_count, fragments (nullable PackedByteArrays by
+## index), nal_total_len, started_ns and the NAL's timing metadata.
 var _reassembler: Dictionary = {}
 const REASSEMBLY_MAX: int = 16
-## Drop partial reassemblies older than this many ns. 200ms is plenty
-## of slack for any reasonable Wi-Fi reordering at 30+ fps; missing a
-## fragment for longer than that is essentially "the IDR is gone, wait
-## for the next one".
+## Drop partial reassemblies older than this. Missing a fragment for longer
+## than this on a LAN means it is gone.
 const REASSEMBLY_TTL_NS: int = 200_000_000
+
+## Access-unit assembly: NALs of the frame currently being collected.
+var _au_frame_id: int = -1
+var _au_nal_count: int = 0
+var _au_parts: Array[PackedByteArray] = []
+## frame_id of the last complete access unit, for gap detection.
+var _last_au_frame_id: int = -1
+## True until a random-access unit arrives (at start and after every loss).
+var _awaiting_random_access: bool = true
+
+var _reassembly_drop_count: int = 0
+var _gated_access_unit_count: int = 0
+var _loss_event_count: int = 0
+var _last_loss_log_ns: int = 0
 
 
 func _ready() -> void:
@@ -82,38 +87,33 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not _connected:
 		return
-	# Drain all available datagrams. Each one is either:
-	#   (a) a fragmented packet starting with the "NLFR" magic, or
-	#   (b) a legacy single-datagram TimedVideoFrame (no fragment header).
-	# We try (a) first — its parser checks the 4-byte magic and returns
-	# an empty dict if it doesn't match, so the cost of the failed
-	# match for legacy datagrams is just a memcmp.
-	var safety := 0
-	while _udp.get_available_packet_count() > 0 and safety < 256:
-		safety += 1
-		var bytes := _udp.get_packet()
-		if bytes.is_empty():
-			continue
-		_total_received_bytes += bytes.size()
-
-		var frag := XRoboProtocol.decode_udp_fragment(bytes)
-		if not frag.is_empty():
-			if frag.has("error"):
-				continue
-			_handle_fragment(frag)
-			continue
-
-		# Legacy non-fragmented path (single datagram = whole NAL).
-		# Kept so the headset can talk to older robot builds without
-		# a flag day.
-		var result := XRoboProtocol.decode_timed_video_frame(bytes)
-		if result.is_empty() or result.has("error"):
-			continue
-		result["receive_ns"] = VideoLatencyTracker.now_ns()
-		_last_packet_received_ns = result["receive_ns"]
-		video_frame_received.emit(result)
-
+	var drained := 0
+	while drained < MAX_DATAGRAMS_PER_TICK and _udp.get_available_packet_count() > 0:
+		drained += 1
+		handle_datagram(_udp.get_packet())
 	_evict_stale_reassemblies()
+
+
+## Parse one datagram: a fragmented `NLFR` packet or a legacy single-datagram
+## TimedVideoFrame. Public so tests can drive the loss logic without sockets.
+func handle_datagram(bytes: PackedByteArray) -> void:
+	if bytes.is_empty():
+		return
+	_total_received_bytes += bytes.size()
+	var frag := XRoboProtocol.decode_udp_fragment(bytes)
+	if not frag.is_empty():
+		if not frag.has("error"):
+			_handle_fragment(frag)
+		return
+	# Legacy non-fragmented path (single datagram = whole NAL).
+	var result := XRoboProtocol.decode_timed_video_frame(bytes)
+	if result.is_empty() or result.has("error"):
+		return
+	result.erase("bytes_consumed")
+	var now_ns := VideoLatencyTracker.now_ns()
+	result["receive_ns"] = now_ns
+	_last_packet_received_ns = now_ns
+	_accept_nal(result)
 
 
 func _handle_fragment(frag: Dictionary) -> void:
@@ -121,9 +121,6 @@ func _handle_fragment(frag: Dictionary) -> void:
 	var now_ns := VideoLatencyTracker.now_ns()
 	var entry: Dictionary = _reassembler.get(key, {})
 	if entry.is_empty():
-		# Backpressure cap: if we already have too many partial NALs
-		# in flight, drop the oldest one. Otherwise a lossy link can
-		# accumulate dozens of half-frames and chew memory.
 		if _reassembler.size() >= REASSEMBLY_MAX:
 			_drop_oldest_reassembly()
 		var fragments_arr: Array = []
@@ -132,8 +129,6 @@ func _handle_fragment(frag: Dictionary) -> void:
 			"fragment_count": int(frag["fragment_count"]),
 			"received_count": 0,
 			"fragments": fragments_arr,
-			"received_bytes": 0,
-			"timed_header": frag["timed_header"],
 			"nal_total_len": int(frag["nal_total_len"]),
 			"started_ns": now_ns,
 			"metadata": {
@@ -152,77 +147,188 @@ func _handle_fragment(frag: Dictionary) -> void:
 		}
 		_reassembler[key] = entry
 
-	# Tolerate fragment_count mismatch (shouldn't happen; defensive).
 	if int(entry["fragment_count"]) != int(frag["fragment_count"]):
 		_reassembler.erase(key)
+		_note_loss("fragment count mismatch")
 		return
-
 	var idx: int = frag["fragment_index"]
 	var fragments: Array = entry["fragments"]
 	if idx < 0 or idx >= fragments.size():
 		_reassembler.erase(key)
+		_note_loss("fragment index out of range")
 		return
 	if fragments[idx] != null:
-		# Duplicate — silently ignore. Wi-Fi retransmits at the L2 layer
-		# can occasionally surface as application-layer dups.
-		return
-	var payload: PackedByteArray = frag["fragment_payload"]
-	fragments[idx] = payload
+		return  # duplicate
+	fragments[idx] = frag["fragment_payload"]
 	entry["received_count"] = int(entry["received_count"]) + 1
-	entry["received_bytes"] = int(entry["received_bytes"]) + payload.size()
-
 	if int(entry["received_count"]) >= int(entry["fragment_count"]):
 		_finalize_reassembly(key, entry, now_ns)
 
 
 func _finalize_reassembly(key: String, entry: Dictionary, now_ns: int) -> void:
-	# Reassemble: concatenate fragments in index order.
+	_reassembler.erase(key)
+	# append_array is a native copy; a per-byte GDScript loop here cost several
+	# milliseconds of render-thread time per IDR.
 	var nal := PackedByteArray()
-	nal.resize(int(entry["nal_total_len"]))
-	var offset := 0
 	var fragments: Array = entry["fragments"]
-	for i in fragments.size():
-		var f: PackedByteArray = fragments[i]
-		# Copy fragment bytes into the right slot. resize+set is faster
-		# than append_array because we know the total size up front.
-		for j in f.size():
-			nal[offset + j] = f[j]
-		offset += f.size()
-	if offset != int(entry["nal_total_len"]):
-		# Length mismatch — usually means the sender's nal_total_len
-		# was wrong or a fragment was the wrong size. Drop the frame.
-		_reassembler.erase(key)
+	for fragment: Variant in fragments:
+		nal.append_array(fragment as PackedByteArray)
+	if nal.size() != int(entry["nal_total_len"]):
+		_note_loss("reassembled length mismatch")
+		return
+	var packet: Dictionary = (entry["metadata"] as Dictionary).duplicate()
+	packet["nal_data"] = nal
+	packet["receive_ns"] = now_ns
+	_last_packet_received_ns = now_ns
+	_accept_nal(packet)
+
+
+## Collect NALs into access units; only complete, decodable units leave.
+func _accept_nal(packet: Dictionary) -> void:
+	var frame_id := int(packet.get("frame_id", 0))
+	var nal_index := int(packet.get("nal_index", 0))
+	var nal_count := maxi(1, int(packet.get("nal_count", 1)))
+	var nal: PackedByteArray = packet.get("nal_data", PackedByteArray())
+	if nal_index == 0:
+		if not _au_parts.is_empty():
+			_note_loss("incomplete access unit")
+		_au_parts.clear()
+		_au_frame_id = frame_id
+		_au_nal_count = nal_count
+	elif (
+		frame_id != _au_frame_id
+		or nal_count != _au_nal_count
+		or nal_index != _au_parts.size()
+	):
+		_au_parts.clear()
+		_au_frame_id = -1
+		_note_loss("missing NAL")
+		return
+	_au_parts.append(nal)
+	if _au_parts.size() < _au_nal_count:
+		return
+	var parts := _au_parts
+	_au_parts = []
+	_au_frame_id = -1
+	_complete_access_unit(parts, packet)
+
+
+func _complete_access_unit(parts: Array[PackedByteArray], last_packet: Dictionary) -> void:
+	var frame_id := int(last_packet.get("frame_id", 0))
+	# frame_id 0 is both the source's first unit and the host's SPS/PPS
+	# priming unit; neither is part of a continuity check.
+	if _last_au_frame_id > 0 and frame_id > 0 and frame_id != _last_au_frame_id + 1:
+		_note_loss("frame gap %d -> %d" % [_last_au_frame_id, frame_id])
+	if frame_id > 0:
+		_last_au_frame_id = frame_id
+
+	var kind := classify_access_unit(parts, _codec)
+	if kind == AU_RANDOM_ACCESS:
+		_awaiting_random_access = false
+	elif _awaiting_random_access and kind != AU_PARAMETER_SETS:
+		_gated_access_unit_count += 1
 		return
 
-	var meta: Dictionary = entry["metadata"]
-	var packet := {
-		"frame_id": meta["frame_id"],
-		"nal_index": meta["nal_index"],
-		"nal_count": meta["nal_count"],
-		"pipeline_mode": meta["pipeline_mode"],
-		"capture_start_ns": meta["capture_start_ns"],
-		"capture_end_ns": meta["capture_end_ns"],
-		"encode_start_ns": meta["encode_start_ns"],
-		"encode_end_ns": meta["encode_end_ns"],
-		"read_wait_ns": meta["read_wait_ns"],
-		"parse_ns": meta["parse_ns"],
-		"send_ns": meta["send_ns"],
-		"nal_data": nal,
-		"receive_ns": now_ns,
-	}
-	_reassembler.erase(key)
-	_last_packet_received_ns = now_ns
+	var access_unit: PackedByteArray
+	if parts.size() == 1:
+		access_unit = parts[0]
+	else:
+		access_unit = PackedByteArray()
+		for part in parts:
+			access_unit.append_array(part)
+	var packet := last_packet.duplicate()
+	packet["nal_index"] = 0
+	packet["nal_count"] = 1
+	packet["nal_data"] = access_unit
 	video_frame_received.emit(packet)
 
 
-## Total reassembly drops since handler start: TTL evictions + oldest
-## evictions when REASSEMBLY_MAX is hit. Surfaced via get_drop_count() so
-## RobotView's HUD can show "udp drops: N" alongside the latency lines.
-var _reassembly_drop_count: int = 0
+func _note_loss(reason: String) -> void:
+	if _awaiting_random_access:
+		return
+	_awaiting_random_access = true
+	_loss_event_count += 1
+	var now_ns := VideoLatencyTracker.now_ns()
+	if now_ns - _last_loss_log_ns >= 1_000_000_000:
+		_last_loss_log_ns = now_ns
+		print("[UdpVideoHandler] %s; holding until next keyframe (loss events=%d)" % [
+			reason, _loss_event_count,
+		])
 
 
+const AU_INTER := 0
+const AU_RANDOM_ACCESS := 1
+const AU_PARAMETER_SETS := 2
+## Only the leading non-VCL NALs of a part are scanned for further start codes;
+## parameter sets and SEI are small, so an IDR slice header follows within this.
+const NAL_SCAN_LIMIT := 1024
+
+
+## Classify an access unit by NAL headers, reading only the leading bytes of
+## each part (never the whole slice payload).
+static func classify_access_unit(parts: Array[PackedByteArray], codec: String) -> int:
+	var hevc := codec == "hevc"
+	var saw_vcl := false
+	var saw_param := false
+	for part in parts:
+		var limit := mini(part.size(), NAL_SCAN_LIMIT)
+		var i := 0
+		while i + 3 < limit:
+			if part[i] != 0 or part[i + 1] != 0:
+				i += 1
+				continue
+			var header := -1
+			if part[i + 2] == 1:
+				header = i + 3
+			elif part[i + 2] == 0 and part[i + 3] == 1:
+				header = i + 4
+			if header < 0 or header >= part.size():
+				i += 1
+				continue
+			var nal_type: int = ((part[header] >> 1) & 0x3F) if hevc else (part[header] & 0x1F)
+			if hevc:
+				if nal_type >= 16 and nal_type <= 21:
+					return AU_RANDOM_ACCESS
+				if nal_type <= 31:
+					saw_vcl = true
+					break
+				if nal_type >= 32 and nal_type <= 34:
+					saw_param = true
+			else:
+				if nal_type == 5:
+					return AU_RANDOM_ACCESS
+				if nal_type >= 1 and nal_type <= 4:
+					saw_vcl = true
+					break
+				if nal_type == 7 or nal_type == 8:
+					saw_param = true
+			i = header + 1
+	if saw_param and not saw_vcl:
+		return AU_PARAMETER_SETS
+	return AU_INTER
+
+
+func set_codec(codec: String) -> void:
+	var normalized := codec.to_lower()
+	_codec = "hevc" if normalized == "hevc" or normalized == "h265" else "h264"
+
+
+## Reassembly evictions plus inter frames held back while waiting for a
+## keyframe. LiveVideoView adds this to the HUD drop counter.
 func get_drop_count() -> int:
-	return _reassembly_drop_count
+	return _reassembly_drop_count + _gated_access_unit_count
+
+
+func get_loss_event_count() -> int:
+	return _loss_event_count
+
+
+func is_awaiting_random_access() -> bool:
+	return _awaiting_random_access
+
+
+func get_last_packet_received_ns() -> int:
+	return _last_packet_received_ns
 
 
 func get_total_received_bytes() -> int:
@@ -238,50 +344,59 @@ func _evict_stale_reassemblies() -> void:
 		return
 	var now_ns := VideoLatencyTracker.now_ns()
 	var to_drop: Array = []
-	for key in _reassembler.keys():
+	for key: Variant in _reassembler.keys():
 		var entry: Dictionary = _reassembler[key]
 		if now_ns - int(entry["started_ns"]) > REASSEMBLY_TTL_NS:
 			to_drop.append(key)
-	for key in to_drop:
+	for key: Variant in to_drop:
 		_reassembler.erase(key)
 		_reassembly_drop_count += 1
+	if not to_drop.is_empty():
+		_note_loss("fragment timeout")
 
 
 func _drop_oldest_reassembly() -> void:
 	var oldest_key: String = ""
 	var oldest_ns: int = 0x7FFFFFFFFFFFFFFF
-	for key in _reassembler.keys():
+	for key: Variant in _reassembler.keys():
 		var entry: Dictionary = _reassembler[key]
 		if int(entry["started_ns"]) < oldest_ns:
 			oldest_ns = int(entry["started_ns"])
-			oldest_key = key
+			oldest_key = str(key)
 	if not oldest_key.is_empty():
 		_reassembler.erase(oldest_key)
 		_reassembly_drop_count += 1
+		_note_loss("reassembly overflow")
 
 
-## Bind a local UDP socket and tell the server (host:port) we want frames.
-## host is informational here — the server replies to whatever address
-## our Hello arrived from, so the server learns it dynamically.
+func _reset_stream_state() -> void:
+	_reassembler.clear()
+	_au_parts.clear()
+	_au_frame_id = -1
+	_au_nal_count = 0
+	_last_au_frame_id = -1
+	_awaiting_random_access = true
+
+
+## Bind a local UDP socket and register with the host (host:port).
 func connect_to_video_stream(host: String, port: int) -> void:
 	disconnect_from_robot()
 	_host = host
 	_port = port
-	# Bind to ephemeral local port so the OS picks one we own.
-	var err := _udp.bind(0)
+	_reset_stream_state()
+	var err := _udp.bind(0, "*", RECV_BUFFER_BYTES)
 	if err != OK:
 		connection_failed.emit("UDP bind failed: %d" % err)
 		return
-	# Set destination so set_dest_address + put_packet works for our
-	# Hello datagrams.
 	var dest_err := _udp.set_dest_address(host, port)
 	if dest_err != OK:
 		connection_failed.emit("UDP set_dest failed: %d" % dest_err)
 		_udp.close()
 		return
 	_connected = true
-	_hello_timer.start()
-	_send_hello()  # immediate, don't wait HELLO_REPEAT_SEC for the first one
+	if _hello_timer:
+		_hello_timer.start()
+	_send_hello()
 	print("[UdpVideoHandler] Bound, registering with %s:%d" % [host, port])
 	connected_to_server.emit()
 
@@ -289,13 +404,12 @@ func connect_to_video_stream(host: String, port: int) -> void:
 func disconnect_from_robot() -> void:
 	if not _connected:
 		return
-	_hello_timer.stop()
+	_send_datagram("Bye".to_utf8_buffer())
+	if _hello_timer:
+		_hello_timer.stop()
 	_udp.close()
 	_connected = false
-	# Drop any half-assembled NALs — when we reconnect the robot will
-	# start a new GOP from frame 0 and old fragment_indices would
-	# never complete.
-	_reassembler.clear()
+	_reset_stream_state()
 	disconnected_from_server.emit()
 
 
@@ -312,9 +426,11 @@ func get_port() -> int:
 
 
 func _send_hello() -> void:
+	_send_datagram("Hello".to_utf8_buffer())
+
+
+func _send_datagram(payload: PackedByteArray) -> void:
 	if not _connected:
 		return
-	var hello := "Hello".to_utf8_buffer()
-	var error: int = int(_udp.put_packet(hello))
-	if error == OK:
-		_total_sent_bytes += hello.size()
+	if int(_udp.put_packet(payload)) == OK:
+		_total_sent_bytes += payload.size()
