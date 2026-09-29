@@ -404,8 +404,12 @@ impl NativeSession {
         let Some(media) = self.media()? else {
             return Ok(None);
         };
-        let frame =
-            py.allow_threads(move || media.recv_up(timeout_seconds.map(Duration::from_secs_f64)));
+        // Beyond `Duration::MAX` (~584 billion years) is "wait until a frame
+        // arrives or the session stops"; `from_secs_f64` would panic there,
+        // and a Rust panic surfaces as `PanicException`, which escapes
+        // `except Exception`.
+        let timeout = timeout_seconds.and_then(|value| Duration::try_from_secs_f64(value).ok());
+        let frame = py.allow_threads(move || media.recv_up(timeout));
         Ok(frame.map(|frame| {
             (
                 frame.frame_type,

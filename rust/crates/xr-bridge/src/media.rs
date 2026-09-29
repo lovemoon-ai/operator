@@ -12,7 +12,11 @@
 //!   `session_end`) is then queued opaquely for the host. A full queue sheds
 //!   the oldest droppable frame (RGB packets, depth frames, poses, inputs,
 //!   hands), never `session_start` / `session_end` / `rgb_csd` /
-//!   `depth_metadata`. A newer authenticated connection replaces the previous
+//!   `depth_metadata`. RGB packets are shed by GOP: dropping one also drops
+//!   the rest of its GOP up to the next keyframe (and, if that has not
+//!   arrived yet, incoming non-key packets until it does), so the host sees a
+//!   gap in the video instead of packets that decode into corruption. A
+//!   newer authenticated connection replaces the previous
 //!   one. `pts_ns` passes through untouched (headset `godot_ticks_ns`).
 //! * `media_down`: the headset sends `result_hello` with the token and gets
 //!   `result_welcome`; host frames are then written in order. Results sent
@@ -57,6 +61,9 @@ pub const TYPE_HEAD_POSE: u8 = 6;
 pub const TYPE_SESSION_END: u8 = 10;
 pub const TYPE_RESULT_HELLO: u8 = 100;
 pub const TYPE_RESULT_WELCOME: u8 = 102;
+
+/// OLCP `rgb_packet` flag: the packet is a keyframe (decodable on its own).
+pub const FLAG_KEYFRAME: u16 = 1;
 
 pub const RESULT_HELLO_SCHEMA: &str = "operator.result_hello.v1";
 pub const RESULT_WELCOME_SCHEMA: &str = "operator.result_welcome.v1";
@@ -106,6 +113,20 @@ impl MediaFrame {
             self.frame_type,
             TYPE_SESSION_START | TYPE_RGB_CSD | TYPE_DEPTH_METADATA | TYPE_SESSION_END
         )
+    }
+
+    fn is_rgb_packet(&self) -> bool {
+        self.frame_type == TYPE_RGB_PACKET
+    }
+
+    fn is_rgb_keyframe(&self) -> bool {
+        self.is_rgb_packet() && self.flags & FLAG_KEYFRAME != 0
+    }
+
+    /// A frame after which RGB decoding restarts from fresh configuration,
+    /// so a shed GOP never extends past it.
+    fn restarts_rgb(&self) -> bool {
+        matches!(self.frame_type, TYPE_SESSION_START | TYPE_RGB_CSD)
     }
 
     fn json(&self) -> Option<serde_json::Value> {
@@ -268,6 +289,10 @@ struct State {
     queued_bytes: usize,
     up_frames: u64,
     up_dropped: u64,
+    /// An RGB GOP was shed before its next keyframe was queued: incoming
+    /// non-key RGB packets reference the lost frames and are dropped until a
+    /// keyframe (or a new session / codec configuration) arrives.
+    rgb_awaiting_keyframe: bool,
     closed: bool,
 }
 
@@ -285,9 +310,16 @@ impl State {
     }
 
     /// Queue `frame`; shed the oldest droppable *earlier* frame while over
-    /// budget. Protected frames may overflow (they are low-rate).
+    /// budget. Protected frames may overflow (they are low-rate). A shed RGB
+    /// packet takes the rest of its GOP with it ([`Self::shed_rgb_gop`]).
     fn enqueue(&mut self, frame: MediaFrame) {
         self.up_frames += 1;
+        if frame.restarts_rgb() || frame.is_rgb_keyframe() {
+            self.rgb_awaiting_keyframe = false;
+        } else if self.rgb_awaiting_keyframe && frame.is_rgb_packet() {
+            self.up_dropped += 1;
+            return;
+        }
         self.queued_bytes += frame.payload.len();
         self.queue.push_back(frame);
         while self.queue.len() > UP_QUEUE_FRAMES || self.queued_bytes > UP_QUEUE_BYTES {
@@ -300,11 +332,46 @@ impl State {
             else {
                 break;
             };
-            if let Some(dropped) = self.queue.remove(index) {
+            if self.queue[index].is_rgb_packet() {
+                self.shed_rgb_gop(index);
+            } else if let Some(dropped) = self.queue.remove(index) {
                 self.queued_bytes -= dropped.payload.len();
                 self.up_dropped += 1;
             }
         }
+    }
+
+    /// Drop the RGB packet at `start` and every later RGB packet up to the
+    /// next queued keyframe: each one references the frame before it, so
+    /// the host would decode them into corruption. Other frames stay. When
+    /// no keyframe (or new session / codec configuration) is queued yet,
+    /// packets still to arrive belong to the same GOP and are dropped on
+    /// arrival until the keyframe.
+    fn shed_rgb_gop(&mut self, start: usize) {
+        let mut end = self.queue.len();
+        let mut gop_closed = false;
+        for (index, frame) in self.queue.iter().enumerate().skip(start + 1) {
+            if frame.is_rgb_keyframe() || frame.restarts_rgb() {
+                end = index;
+                gop_closed = true;
+                break;
+            }
+        }
+        let mut index = 0;
+        let mut freed_bytes = 0;
+        let mut dropped = 0;
+        self.queue.retain(|frame| {
+            let shed = (start..end).contains(&index) && frame.is_rgb_packet();
+            index += 1;
+            if shed {
+                freed_bytes += frame.payload.len();
+                dropped += 1;
+            }
+            !shed
+        });
+        self.queued_bytes -= freed_bytes;
+        self.up_dropped += dropped;
+        self.rgb_awaiting_keyframe = !gop_closed;
     }
 }
 
@@ -379,6 +446,7 @@ impl MediaChannels {
         state.up_dropped += state.queue.len() as u64;
         state.queue.clear();
         state.queued_bytes = 0;
+        state.rgb_awaiting_keyframe = false;
         drop(state);
         self.bump();
         Some(MediaAttachment {
@@ -838,7 +906,7 @@ mod tests {
         state.enqueue(frame(TYPE_RGB_CSD, 1));
         state.enqueue(frame(TYPE_DEPTH_METADATA, 1));
         for _ in 0..UP_QUEUE_FRAMES {
-            state.enqueue(frame(TYPE_RGB_PACKET, 1));
+            state.enqueue(frame(TYPE_HEAD_POSE, 1));
         }
         state.enqueue(frame(TYPE_SESSION_END, 1));
         assert_eq!(state.queue.len(), UP_QUEUE_FRAMES);
@@ -867,6 +935,122 @@ mod tests {
         }
         assert_eq!(large.queue.len(), 2);
         assert_eq!(large.queued_bytes, 2 * big);
+    }
+
+    fn rgb(keyframe: bool) -> MediaFrame {
+        let flags = if keyframe { FLAG_KEYFRAME } else { 0 };
+        MediaFrame::new(TYPE_RGB_PACKET, flags, 0, 0, vec![0u8; 1])
+    }
+
+    fn kinds(state: &State) -> Vec<(u8, u16)> {
+        state
+            .queue
+            .iter()
+            .map(|frame| (frame.frame_type, frame.flags))
+            .collect()
+    }
+
+    #[test]
+    fn full_queue_sheds_whole_rgb_gops() {
+        const KEY: (u8, u16) = (TYPE_RGB_PACKET, FLAG_KEYFRAME);
+        const DELTA: (u8, u16) = (TYPE_RGB_PACKET, 0);
+        const POSE: (u8, u16) = (TYPE_HEAD_POSE, 0);
+        let mut state = State::default();
+        state.enqueue(frame(TYPE_SESSION_START, 1));
+        state.enqueue(frame(TYPE_RGB_CSD, 1));
+        // GOP A: keyframe, a pose, three deltas. GOP B fills the budget.
+        state.enqueue(rgb(true));
+        state.enqueue(frame(TYPE_HEAD_POSE, 1));
+        for _ in 0..3 {
+            state.enqueue(rgb(false));
+        }
+        state.enqueue(rgb(true));
+        while state.queue.len() < UP_QUEUE_FRAMES {
+            state.enqueue(rgb(false));
+        }
+        assert_eq!(state.up_dropped, 0);
+
+        // Over budget: the oldest droppable is GOP A's keyframe. All of GOP
+        // A goes (its deltas would decode into corruption); the pose stays
+        // and GOP B still starts with its keyframe.
+        state.enqueue(frame(TYPE_HEAD_POSE, 1));
+        assert_eq!(state.up_dropped, 4);
+        assert_eq!(state.queue.len(), UP_QUEUE_FRAMES - 3);
+        assert_eq!(
+            kinds(&state)[..4],
+            [(TYPE_SESSION_START, 0), (TYPE_RGB_CSD, 0), POSE, KEY]
+        );
+        assert!(!state.rgb_awaiting_keyframe);
+        assert_eq!(state.queued_bytes, state.queue.len());
+
+        // Refill; the next shed is the pose, then GOP B's keyframe, whose
+        // GOP runs to the end of the queue (its next keyframe is not here
+        // yet), so every queued RGB packet goes, the newest included.
+        while state.queue.len() < UP_QUEUE_FRAMES {
+            state.enqueue(rgb(false));
+        }
+        state.enqueue(rgb(false));
+        assert_eq!(kinds(&state)[2], KEY, "the pose was shed first");
+        let dropped = state.up_dropped;
+        state.enqueue(rgb(false));
+        assert!(state.rgb_awaiting_keyframe);
+        assert_eq!(
+            kinds(&state),
+            [(TYPE_SESSION_START, 0), (TYPE_RGB_CSD, 0), POSE]
+        );
+        assert_eq!(state.up_dropped, dropped + UP_QUEUE_FRAMES as u64 - 2);
+        assert_eq!(state.queued_bytes, 3);
+
+        // Later packets of the same GOP are dropped on arrival; other
+        // frames still queue, and the next keyframe resumes RGB.
+        let frames = state.up_frames;
+        state.enqueue(rgb(false));
+        state.enqueue(frame(TYPE_HEAD_POSE, 1));
+        state.enqueue(rgb(true));
+        state.enqueue(rgb(false));
+        assert_eq!(state.up_frames, frames + 4, "arrivals are counted");
+        assert_eq!(kinds(&state)[3..], [POSE, KEY, DELTA]);
+        assert!(!state.rgb_awaiting_keyframe);
+
+        // A new session (or codec configuration) also ends the wait.
+        state.rgb_awaiting_keyframe = true;
+        state.enqueue(frame(TYPE_SESSION_START, 1));
+        state.enqueue(rgb(false));
+        assert_eq!(kinds(&state).last(), Some(&DELTA));
+    }
+
+    #[test]
+    fn shed_gop_stops_at_a_new_session() {
+        let mut state = State::default();
+        state.enqueue(frame(TYPE_SESSION_START, 1));
+        state.enqueue(rgb(true));
+        state.enqueue(rgb(false));
+        state.enqueue(frame(TYPE_SESSION_END, 1));
+        state.enqueue(frame(TYPE_SESSION_START, 1));
+        // The next session opens with delta-flagged packets only here; they
+        // are not part of the shed GOP.
+        state.enqueue(rgb(false));
+        state.shed_rgb_gop(1);
+        assert_eq!(
+            kinds(&state),
+            [
+                (TYPE_SESSION_START, 0),
+                (TYPE_SESSION_END, 0),
+                (TYPE_SESSION_START, 0),
+                (TYPE_RGB_PACKET, 0)
+            ]
+        );
+        assert_eq!(state.up_dropped, 2);
+        assert!(!state.rgb_awaiting_keyframe);
+    }
+
+    #[test]
+    fn attach_clears_a_pending_keyframe_wait() {
+        let channels = MediaChannels::new();
+        channels.lock().ports = Some((63905, 63906));
+        channels.lock().rgb_awaiting_keyframe = true;
+        let _attachment = channels.attach().unwrap();
+        assert!(!channels.lock().rgb_awaiting_keyframe);
     }
 
     #[test]
