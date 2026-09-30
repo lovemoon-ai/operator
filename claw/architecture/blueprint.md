@@ -162,6 +162,11 @@ change. Menu contracts carry a `kind` (`toggle`/`text`) in Python, Rust and XR,
 so a shared `item_key` can never merge a text row with a toggle row.
 `python/examples/blueprint.py` declares one; `cicd/10_blueprint_text_input.sh`
 runs the round trip against a live host on a headset.
+Compatibility: an APK built before this change drops the unknown row but, due
+to a since-fixed Session bug (it handed the runtime the stripped Blueprint, so
+the row's state keys were never recorded as ignored), rejects every following
+`BlueprintState` with "not bound". Hosts that must also drive older APKs should
+declare `text_input` only when the headset advertises this spec hash.
 
 `input_binding` declares a bounded `dual_trigger_hold` gesture and an action.
 XR requires both physical controllers,
