@@ -20,10 +20,12 @@
 #
 # Options: --mode push|record|both (default both), --schedule hz:s,...,
 #   --serial, --apk, --skip-install, --max-bitrate bps, --port-base N,
-#   --allow-uninstall (uninstall first, wiping app data, when install -r is
-#   refused for a newer versionCode / other signature; off by default),
-#   --stop-package <pkg> (force-stop an app that holds the foreground; PICO
-#   refuses to launch over it). Artifacts: tests/logs/pico-host-capture-*/.
+#   --allow-uninstall (only if install -r is refused for a newer versionCode
+#   or another signature: uninstall once, wiping app data, and retry; off by
+#   default), --stop-package <pkg> (force-stop an app that holds the
+#   foreground; PICO refuses to launch over it).
+#   Artifacts: tests/logs/pico-host-capture-*/ (actions.log records installs
+#   and any uninstall).
 #
 # Nobody wears the headset in CI: the proximity sensor puts it to sleep
 # roughly every 10-15 s, which stops the camera ("no frames for 2 seconds").
@@ -48,6 +50,7 @@ STOP_PACKAGES=()
 PYTHON="${PYTHON:-$ROOT/python/.venv/bin/python}"
 LOCK=/tmp/operator-device.lock
 
+ORIG_ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -65,6 +68,13 @@ while [ $# -gt 0 ]; do
 done
 
 adb start-server >/dev/null 2>&1 </dev/null
+# Hold the shared device lock for install + test. flock -o keeps the lock
+# fd out of every child (adb server, logcat, probe), so nothing started here
+# can keep holding it after this run ends.
+if [ -z "${PICO_HOST_CAPTURE_LOCKED:-}" ]; then
+  echo "waiting for $LOCK ..."
+  exec env PICO_HOST_CAPTURE_LOCKED=1 flock -o "$LOCK" bash "$0" "${ORIG_ARGS[@]}"
+fi
 if [ -z "$SERIAL" ]; then
   SERIAL=$(adb devices | awk 'NR > 1 && $2 == "device" {print $1}' | head -1)
 fi
@@ -123,24 +133,52 @@ except Exception: print("probe did not finish; see probe.log")'
   return "$rc"
 }
 
+# Runtime permissions an (re)installed APK starts without. Granting them up
+# front means no first-run permission dialog can block the unattended run.
+grant_permissions() {
+  local perm
+  for perm in android.permission.CAMERA android.permission.RECORD_AUDIO \
+      com.picovr.permission.CAMERA com.picovr.permission.HAND_TRACKING \
+      com.picovr.permission.HEAD_TRACKER com.picovr.permission.SPATIAL_DATA \
+      com.pico.permission.CAMERA_DATA \
+      android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE; do
+    A shell pm grant "$PKG" "$perm" >/dev/null 2>&1 || true
+  done
+  for op in MANAGE_EXTERNAL_STORAGE LEGACY_STORAGE CAMERA RECORD_AUDIO; do
+    A shell appops set "$PKG" "$op" allow >/dev/null 2>&1 || true
+  done
+  local missing
+  missing=$(A shell dumpsys package "$PKG" | grep -E "android.permission.(CAMERA|RECORD_AUDIO): granted=false" | tr -d "\r")
+  [ -z "$missing" ] || echo "WARN not granted: $missing" >&2
+  # Close any system dialog a fresh install may have left in front.
+  A shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+}
+
 main_locked() {
   if [ "$SKIP_INSTALL" = 0 ]; then
     [ -f "$APK" ] || { echo "APK not found: $APK (make -C xr build-pico-test)" >&2; return 2; }
     local log="$OUT/install.log"
-    if [ "$ALLOW_UNINSTALL" = 1 ]; then
-      echo "--allow-uninstall: removing $PKG and its data before install"
-      A uninstall "$PKG" >/dev/null 2>&1
-    fi
     if ! A install -r --no-incremental "$APK" > "$log" 2>&1; then
       cat "$log" >&2
-      if grep -q -E "INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match" "$log"; then
+      if ! grep -q -E "INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match" "$log"; then
+        return 2
+      fi
+      if [ "$ALLOW_UNINSTALL" != 1 ]; then
         echo "ERROR: the installed $PKG has a newer versionCode or a different signature." >&2
         echo "       Not uninstalling it (that wipes its data). Rebuild with a higher versionCode," >&2
         echo "       or rerun with --allow-uninstall once the device owner agrees." >&2
+        return 2
       fi
-      return 2
+      # Only reached when the device holds a conflicting build: uninstall once,
+      # then later runs update in place with install -r.
+      echo "--allow-uninstall: install -r refused; uninstalling $PKG (app data is lost) and retrying"
+      A uninstall "$PKG" > "$OUT/uninstall.log" 2>&1
+      echo "UNINSTALLED $PKG on $SERIAL" | tee -a "$OUT/actions.log"
+      A install -r --no-incremental "$APK" > "$log" 2>&1 || { cat "$log" >&2; return 2; }
     fi
+    echo "installed $APK on $SERIAL" | tee -a "$OUT/actions.log"
   fi
+  grant_permissions
   local status=0
   case "$MODE" in
     push) run_one push || status=1 ;;
@@ -151,10 +189,6 @@ main_locked() {
   return "$status"
 }
 
-exec 9>"$LOCK"
-echo "waiting for $LOCK ..."
-flock 9
-# adb was started above, outside the lock, so no adb server holds fd 9.
 main_locked
 rc=$?
 echo "artifacts: $OUT"
