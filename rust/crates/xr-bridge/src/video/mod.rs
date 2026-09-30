@@ -59,7 +59,7 @@ pub struct PreparedVideoFeed {
 }
 
 /// Per-feed handoff depth. Staleness is bounded by *time*, not by this depth:
-/// the TCP fan-out drops any packet older than `TCP_MAX_PACKET_AGE` (500 ms)
+/// the TCP fan-out drops any packet older than `TCP_MAX_PACKET_AGE` (200 ms)
 /// and disconnects clients that block for `TCP_WRITE_TIMEOUT`, so a recovering
 /// headset never replays seconds of old motion regardless of how deep this is.
 ///

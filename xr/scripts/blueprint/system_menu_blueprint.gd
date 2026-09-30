@@ -20,7 +20,10 @@ static func definition() -> Dictionary:
 		"properties": {
 			"title": "",
 			"action": "connection.toggle",
-			"locked_text": str(TranslationServer.translate("UI_CONNECT_ROBOT")),
+			# Disconnected reads "连接" and reconnects the saved endpoint
+			# directly (Settings only when no link was ever saved); connected
+			# reads "断开".
+			"locked_text": str(TranslationServer.translate("UI_CONNECT")),
 			"unlocked_text": str(TranslationServer.translate("UI_DISCONNECT")),
 			"unavailable_text": str(TranslationServer.translate("UI_SELECT_ROBOT_FIRST")),
 		},

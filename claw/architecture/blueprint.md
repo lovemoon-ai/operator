@@ -35,10 +35,21 @@ The generator writes checked-in bindings for all three consumers:
 - `rust/crates/teleop-protocol/src/blueprint_spec.rs`
 - `xr/scripts/contracts/blueprint/blueprint_spec.gd`
 
+**Every Blueprint change must update the component reference site in the same
+change** (see "Blueprint component docs" in `AGENTS.md`).
 The component reference site under `docs/blueprint/` (`index.html`, per-component
 Markdown, `llms.txt`, `llms-full.txt`, `spec.json`) is generated from the same
 spec plus the `BlueprintComponent` builder signatures and docstrings in
-`python/operator_xr/blueprint.py`; every primitive needs a documented builder.
+`python/operator_xr/blueprint.py`; every primitive needs a documented builder,
+a runnable example in `scripts/blueprint_docs/examples/<type>.py` (validated by
+the test against the SDK), and a cartoon SVG in
+`scripts/blueprint_docs/illustrations.py` (written to `docs/blueprint/illustrations/`).
+The site shows Python, Rust and C++ tabs. Rust and C++ have no per-type
+builders: their examples are the Python example's wire JSON passed to
+`BlueprintPublisher::set_blueprint_json`, generated into
+`rust/crates/operator/tests/blueprint_docs_examples.rs` and
+`cpp/liboperator/tests/blueprint_docs_examples_test.cpp`, which `cargo test`
+and the liboperator CMake tests compile and run.
 Regenerate it with `python3 scripts/generate_blueprint_docs.py`; its `--check`
 mode also runs in `cicd/validate_xr_features.py` and `python/tests/test_blueprint_docs.py`.
 

@@ -64,6 +64,13 @@
       "script": "res://tests/unit/teleop/revo2_hand_feedback_test.gd"
     },
     {
+      "id": "teleop.menu_layer_order",
+      "level": "unit",
+      "suite": "teleop.visualization",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/menu_layer_order_test.gd"
+    },
+    {
       "id": "blueprint.runtime",
       "level": "unit",
       "suite": "blueprint",
@@ -195,6 +202,20 @@
       "suite": "teleop.lifecycle",
       "module": "app/modes",
       "script": "res://tests/unit/teleop/video_connection_controller_test.gd"
+    },
+    {
+      "id": "teleop.udp_video_transport",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/udp_video_transport_test.gd"
+    },
+    {
+      "id": "teleop.stale_frame_gate",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/stale_frame_gate_test.gd"
     },
     {
       "id": "teleop.live_video_panel_layout",

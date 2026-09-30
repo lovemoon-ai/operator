@@ -663,13 +663,26 @@ func _update_controller_shell() -> void:
 
 func _on_controller_connection_requested(connect_requested: bool) -> void:
 	if connect_requested:
-		# The controller menu never connects on its own: choosing the robot and
-		# connecting belong to the settings page, so send the operator there.
 		# Deferred because this runs inside the menu runtime's own dispatch.
-		call_deferred("_open_settings_to_connect")
+		call_deferred("_connect_from_controller_menu")
 	else:
 		_on_settings_disconnect_requested()
 	_update_controller_shell()
+
+
+## The controller menu reconnects the endpoint the settings page last
+## confirmed (saved in user://teleop_settings.cfg). Only when no link was ever
+## saved does it fall back to opening Settings for a first-time selection.
+func _connect_from_controller_menu() -> void:
+	var saved: Dictionary = SettingsUI.load_settings()
+	if bool(saved.get("loaded", false)):
+		print(
+			"[Operator] Controller menu reconnect: scope=%s"
+			% str(saved.get("target_scope", "outside"))
+		)
+		_on_settings_applied(saved)
+	else:
+		_open_settings_to_connect()
 
 
 func _open_settings_to_connect() -> void:

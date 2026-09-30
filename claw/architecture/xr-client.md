@@ -326,7 +326,13 @@ to render a menu.
 
 Video transport is descriptor-driven. TCP is the default and supports USB
 `adb reverse`; UDP is selected when the descriptor advertises a usable UDP
-port and `transport` is `udp` or `auto`.
+port and `transport` is `udp` or `auto`. `auto` stays on TCP for loopback
+hosts and falls back to TCP when UDP stays silent for 3 s. `UdpVideoHandler`
+emits only complete access units and holds inter frames after a loss until
+the next keyframe (`claw/architecture/video-transport.md`). For descriptor
+video from the ctrl host, `LiveVideoView`'s stale-frame gate drops access
+units that are older than 150 ms on arrival (clock-sync corrected) and resumes
+at the next keyframe, so a TCP backlog after a stall is never replayed.
 
 The Teleop settings surface also exposes an independent `Video` group. It can
 connect directly to Operator timed H.264 at a configured host/port, or select

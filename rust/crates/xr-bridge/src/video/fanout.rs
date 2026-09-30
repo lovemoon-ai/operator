@@ -41,16 +41,23 @@ const UDP_FRAGMENT_VERSION: u8 = 1;
 /// Size of the fragment sub-header that precedes the timed video header.
 const UDP_FRAGMENT_HEADER_BYTES: usize = 4 + 1 + 1 + 2 + 2 + 8;
 /// Bound the amount of stale compressed video that the kernel may retain for
-/// a headset that has stopped reading. Linux doubles the requested value.
-const TCP_SEND_BUFFER_BYTES: usize = 256 * 1024;
+/// a headset that has stopped reading. Linux doubles the requested value, so
+/// this queues at most ~128 KiB: ~250 ms at 4 Mbps, ~85 ms at 12 Mbps, and
+/// still above the bandwidth-delay product of 20 Mbps over a 50 ms Wi-Fi RTT.
+const TCP_SEND_BUFFER_BYTES: usize = 64 * 1024;
 /// Drop compressed packets that have already spent too long waiting inside
 /// the relay. Continuing from an arbitrary P-frame is unsafe, so delivery
-/// resumes at the next random-access frame.
-const TCP_MAX_PACKET_AGE: Duration = Duration::from_millis(500);
+/// resumes at the next random-access frame. The headset discards frames
+/// older than 150 ms on arrival, so relaying older ones only delays recovery.
+const TCP_MAX_PACKET_AGE: Duration = Duration::from_millis(200);
 /// A live video packet that cannot be written promptly is already stale. An
 /// abortive disconnect discards queued bytes and lets the headset reconnect at
 /// the next clean GOP instead of replaying old frames.
 const TCP_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+/// XR re-sends "Hello" every 5 s as a keepalive. A client silent for three
+/// periods has gone away (app closed, Wi-Fi roamed, new ephemeral port) and
+/// must stop consuming airtime: UDP has no connection teardown to tell us.
+const UDP_CLIENT_TIMEOUT: Duration = Duration::from_secs(15);
 
 // ---------------------------------------------------------------------------
 // Join-in-progress priming
@@ -277,8 +284,9 @@ fn abort_tcp_client(socket: &tokio::net::TcpStream) {
 // ---------------------------------------------------------------------------
 
 /// UDP fan-out. Same `TimedVideoFrame` framing as the TCP path (fragmented).
-/// Clients register by sending a "Hello" datagram; each new client is primed
-/// with SPS/PPS and then waits for the next IDR before P-frames flow.
+/// Clients register by sending a "Hello" datagram and keep the registration
+/// alive by repeating it; "Bye" unregisters immediately. Each new client is
+/// primed with SPS/PPS and then waits for the next IDR before P-frames flow.
 pub async fn serve_udp_broadcast(
     port: u16,
     nal_rx: broadcast::Receiver<TimedVideoFrame>,
@@ -290,6 +298,82 @@ pub async fn serve_udp_broadcast(
     serve_udp_broadcast_on(socket, nal_rx, params).await
 }
 
+/// One registered UDP headset.
+struct UdpClient {
+    primer: JoinPrimer,
+    last_seen: tokio::time::Instant,
+}
+
+/// Registered UDP headsets, keyed by the address their Hello came from.
+#[derive(Default)]
+struct UdpClients {
+    clients: std::collections::HashMap<SocketAddr, UdpClient>,
+}
+
+/// What a control datagram did to the registry.
+#[derive(Debug, PartialEq, Eq)]
+enum UdpControl {
+    /// New client: prime it with parameter sets.
+    Registered,
+    /// Known client refreshed its keepalive.
+    Refreshed,
+    /// Client said goodbye and was removed.
+    Unregistered,
+    /// Not a control datagram we understand.
+    Ignored,
+}
+
+impl UdpClients {
+    fn on_datagram(
+        &mut self,
+        payload: &[u8],
+        addr: SocketAddr,
+        codec: Codec,
+        now: tokio::time::Instant,
+    ) -> UdpControl {
+        if payload.starts_with(b"Hello") {
+            if let Some(client) = self.clients.get_mut(&addr) {
+                client.last_seen = now;
+                return UdpControl::Refreshed;
+            }
+            self.clients.insert(
+                addr,
+                UdpClient {
+                    primer: JoinPrimer::with_codec(codec),
+                    last_seen: now,
+                },
+            );
+            return UdpControl::Registered;
+        }
+        if payload.starts_with(b"Bye") && self.clients.remove(&addr).is_some() {
+            return UdpControl::Unregistered;
+        }
+        UdpControl::Ignored
+    }
+
+    /// Drop clients whose keepalive stopped; returns the expired addresses.
+    fn expire(&mut self, now: tokio::time::Instant, timeout: Duration) -> Vec<SocketAddr> {
+        let expired: Vec<SocketAddr> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| now.saturating_duration_since(c.last_seen) > timeout)
+            .map(|(addr, _)| *addr)
+            .collect();
+        for addr in &expired {
+            self.clients.remove(addr);
+        }
+        expired
+    }
+
+    /// The relay skipped packets: every client's reference chain is broken,
+    /// so all of them wait for the next keyframe again.
+    fn restart_all(&mut self, codec: Codec) {
+        for client in self.clients.values_mut() {
+            client.primer = JoinPrimer::with_codec(codec);
+        }
+    }
+}
+
 /// Same as [`serve_udp_broadcast`] but takes an already-bound socket so tests
 /// can use an ephemeral `127.0.0.1:0` port.
 pub async fn serve_udp_broadcast_on(
@@ -297,44 +381,59 @@ pub async fn serve_udp_broadcast_on(
     mut nal_rx: broadcast::Receiver<TimedVideoFrame>,
     params: ParamSetCache,
 ) -> Result<()> {
-    use std::collections::HashMap;
-    use std::net::SocketAddr;
-
     let mut codec = TimedVideoFrameCodec;
-    // Per-client primer: drop P-frames until the client has seen an IDR.
-    let mut clients: HashMap<SocketAddr, JoinPrimer> = HashMap::new();
+    let mut registry = UdpClients::default();
     let mut hello_buf = vec![0u8; 1024];
+    let mut expiry = tokio::time::interval(Duration::from_secs(1));
+    expiry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     loop {
         tokio::select! {
             recv = socket.recv_from(&mut hello_buf) => {
                 if let Ok((n, addr)) = recv {
-                    let payload = &hello_buf[..n];
-                    if payload.starts_with(b"Hello") && !clients.contains_key(&addr) {
-                        tracing::info!("UDP video client registered: {addr}");
-                        clients.insert(addr, JoinPrimer::with_codec(params.codec()));
-                        // Prime the new client with cached SPS+PPS as one
-                        // access unit.
-                        for frame in priming_frames(JoinPrimer::priming_nals(&params), now_ns()) {
-                            if let Some(datagrams) = build_udp_fragments(&mut codec, frame) {
-                                for d in &datagrams {
-                                    let _ = socket.send_to(d, addr).await;
+                    let now = tokio::time::Instant::now();
+                    match registry.on_datagram(&hello_buf[..n], addr, params.codec(), now) {
+                        UdpControl::Registered => {
+                            tracing::info!("UDP video client registered: {addr}");
+                            // Prime the new client with cached SPS+PPS as one
+                            // access unit.
+                            for frame in priming_frames(JoinPrimer::priming_nals(&params), now_ns()) {
+                                if let Some(datagrams) = build_udp_fragments(&mut codec, frame) {
+                                    for d in &datagrams {
+                                        let _ = socket.send_to(d, addr).await;
+                                    }
                                 }
                             }
                         }
+                        UdpControl::Unregistered => {
+                            tracing::info!("UDP video client unregistered: {addr}");
+                        }
+                        UdpControl::Refreshed | UdpControl::Ignored => {}
                     }
+                }
+            }
+            _ = expiry.tick() => {
+                for addr in registry.expire(tokio::time::Instant::now(), UDP_CLIENT_TIMEOUT) {
+                    tracing::info!(
+                        "UDP video client {addr} expired (no keepalive for {:?})",
+                        UDP_CLIENT_TIMEOUT,
+                    );
                 }
             }
             packet = nal_rx.recv() => {
                 let packet = match packet {
                     Ok(p) => p,
                     Err(broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!("UDP video lagged {n} frames");
+                        // Skipped packets break every client's reference
+                        // chain; resume all of them at the next keyframe
+                        // instead of sending undecodable P-frames.
+                        tracing::warn!("UDP video lagged {n} frames; waiting for next keyframe");
+                        registry.restart_all(params.codec());
                         continue;
                     }
                     Err(broadcast::error::RecvError::Closed) => return Ok(()),
                 };
-                if clients.is_empty() {
+                if registry.clients.is_empty() {
                     continue;
                 }
                 let stamped = packet.with_send_ns(now_ns());
@@ -342,8 +441,8 @@ pub async fn serve_udp_broadcast_on(
                     Some(d) => d,
                     None => continue,
                 };
-                for (addr, primer) in clients.iter_mut() {
-                    if primer.on_frame(&stamped.nal) == PrimeAction::Skip {
+                for (addr, client) in registry.clients.iter_mut() {
+                    if client.primer.on_frame(&stamped.nal) == PrimeAction::Skip {
                         continue;
                     }
                     for datagram in &datagrams {
@@ -533,8 +632,8 @@ mod tests {
             send_ns: 1_000_000_000,
             nal: idr(),
         };
-        assert!(!packet_is_stale(&packet, 1_400_000_000, TCP_MAX_PACKET_AGE));
-        assert!(packet_is_stale(&packet, 1_600_000_000, TCP_MAX_PACKET_AGE));
+        assert!(!packet_is_stale(&packet, 1_150_000_000, TCP_MAX_PACKET_AGE));
+        assert!(packet_is_stale(&packet, 1_250_000_000, TCP_MAX_PACKET_AGE));
         packet.send_ns = 0;
         assert!(!packet_is_stale(&packet, u64::MAX, TCP_MAX_PACKET_AGE));
     }
@@ -564,6 +663,88 @@ mod tests {
         assert!(is_param(&delivered[0]));
         assert!(is_param(&delivered[1]));
         assert!(is_idr(&delivered[2]));
+    }
+
+    // ---- UDP client registry ----
+
+    fn addr(port: u16) -> SocketAddr {
+        SocketAddr::from(([192, 168, 1, 20], port))
+    }
+
+    #[test]
+    fn udp_hello_registers_once_then_refreshes() {
+        let mut registry = UdpClients::default();
+        let t0 = tokio::time::Instant::now();
+        assert_eq!(
+            registry.on_datagram(b"Hello", addr(5000), Codec::H264, t0),
+            UdpControl::Registered
+        );
+        assert_eq!(
+            registry.on_datagram(
+                b"Hello",
+                addr(5000),
+                Codec::H264,
+                t0 + Duration::from_secs(5)
+            ),
+            UdpControl::Refreshed
+        );
+        assert_eq!(registry.clients.len(), 1);
+        assert_eq!(
+            registry.on_datagram(b"junk", addr(5001), Codec::H264, t0),
+            UdpControl::Ignored
+        );
+        assert_eq!(registry.clients.len(), 1);
+    }
+
+    #[test]
+    fn udp_bye_unregisters_immediately() {
+        let mut registry = UdpClients::default();
+        let t0 = tokio::time::Instant::now();
+        registry.on_datagram(b"Hello", addr(5000), Codec::H264, t0);
+        assert_eq!(
+            registry.on_datagram(b"Bye", addr(5000), Codec::H264, t0),
+            UdpControl::Unregistered
+        );
+        assert!(registry.clients.is_empty());
+        assert_eq!(
+            registry.on_datagram(b"Bye", addr(5000), Codec::H264, t0),
+            UdpControl::Ignored
+        );
+    }
+
+    #[test]
+    fn udp_clients_without_keepalive_expire() {
+        let mut registry = UdpClients::default();
+        let t0 = tokio::time::Instant::now();
+        registry.on_datagram(b"Hello", addr(5000), Codec::H264, t0);
+        registry.on_datagram(b"Hello", addr(5001), Codec::H264, t0);
+        // 5001 keeps saying hello; 5000 went away.
+        registry.on_datagram(
+            b"Hello",
+            addr(5001),
+            Codec::H264,
+            t0 + Duration::from_secs(10),
+        );
+        assert!(registry
+            .expire(t0 + Duration::from_secs(14), UDP_CLIENT_TIMEOUT)
+            .is_empty());
+        let expired = registry.expire(t0 + Duration::from_secs(16), UDP_CLIENT_TIMEOUT);
+        assert_eq!(expired, vec![addr(5000)]);
+        assert!(registry.clients.contains_key(&addr(5001)));
+    }
+
+    #[test]
+    fn udp_lag_restarts_every_client_at_next_keyframe() {
+        let mut registry = UdpClients::default();
+        let t0 = tokio::time::Instant::now();
+        registry.on_datagram(b"Hello", addr(5000), Codec::H264, t0);
+        let client = registry.clients.get_mut(&addr(5000)).unwrap();
+        assert_eq!(client.primer.on_frame(&idr()), PrimeAction::Send);
+        assert_eq!(client.primer.on_frame(&p(1)), PrimeAction::Send);
+        registry.restart_all(Codec::H264);
+        let client = registry.clients.get_mut(&addr(5000)).unwrap();
+        assert_eq!(client.primer.on_frame(&p(2)), PrimeAction::Skip);
+        assert_eq!(client.primer.on_frame(&idr()), PrimeAction::Send);
     }
 
     // ---- HEVC primer ----

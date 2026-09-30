@@ -16,6 +16,7 @@ const GroundGridScript := preload("res://scripts/blueprint/ground_grid.gd")
 const ModelLightingScript := preload("res://scripts/blueprint/model_lighting.gd")
 const PathScript := preload("res://scripts/blueprint/path_view.gd")
 const MarkerScript := preload("res://scripts/blueprint/marker_view.gd")
+const CompositionLampLayerScript := preload("res://scripts/ui/composition_lamp_layer.gd")
 const MenuDeclarations := preload("res://scripts/contracts/blueprint/menu_declarations.gd")
 const InputBindingScript := preload("res://scripts/blueprint/controller_input_binding.gd")
 const FingertipTactileScript := preload(
@@ -306,6 +307,9 @@ func clear() -> void:
 			if node is Node3D:
 				(node as Node3D).visible = false
 			node.queue_free()
+		var layer_v: Variant = entry.get("layer")
+		if is_instance_valid(layer_v):
+			(layer_v as Node).queue_free()
 	_components.clear()
 	_component_order.clear()
 	_dynamic_components.clear()
@@ -560,6 +564,8 @@ func _create_status_lamp(spec: Dictionary, entry: Dictionary) -> Node3D:
 	root.add_child(label)
 	entry["material"] = material
 	entry["label"] = label
+	entry["mesh"] = lamp
+	entry["radius"] = radius
 	return root
 
 
@@ -834,6 +840,7 @@ func _update_lamp(entry: Dictionary) -> void:
 	var material := entry.get("material") as StandardMaterial3D
 	if material == null:
 		return
+	_ensure_lamp_layer(entry, material)
 	var spec: Dictionary = entry.get("spec", {})
 	var properties: Dictionary = entry.get("properties", {})
 	var state := str(_bound_value(spec, "state", "inactive"))
@@ -844,6 +851,21 @@ func _update_lamp(entry: Dictionary) -> void:
 		color = Color(color.r * brightness, color.g * brightness, color.b * brightness, color.a)
 	material.albedo_color = color
 	material.emission = Color(color.r, color.g, color.b, 1.0)
+
+
+## Lamp meshes sit in the projection layer, which every composition-layer
+## panel (video status bar, sidecar, menus) covers regardless of depth
+## settings. Mirror the lamp into a top-sorted composition layer once the
+## origin is live; the layer frees itself when the lamp node goes away.
+func _ensure_lamp_layer(entry: Dictionary, material: StandardMaterial3D) -> void:
+	if is_instance_valid(entry.get("layer")):
+		return
+	var root := entry.get("node") as Node3D
+	if root == null or not root.is_inside_tree() or _origin == null or not _origin.is_inside_tree():
+		return
+	entry["layer"] = CompositionLampLayerScript.attach(
+		_origin, root, entry.get("mesh") as MeshInstance3D, material, float(entry.get("radius", 0.01))
+	)
 
 
 func _input_target_ready(component_id: String) -> bool:

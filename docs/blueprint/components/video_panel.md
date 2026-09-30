@@ -16,10 +16,174 @@ performance bindings decorate the panel with host-supplied text.
 | Allowed anchors | world |
 | Headset visibility override | yes |
 
-## Python builder
+## Example
+
+![video_panel: Shows the robot's camera feed on a panel that follows your gaze.](../illustrations/video_panel.svg)
+
+*Shows the robot's camera feed on a panel that follows your gaze.*
+
+### Python
 
 ```python
-BlueprintComponent.video_panel(id='video_panel', *, follow_camera=True, visible_binding=None, follow_camera_binding=None, system_performance_text_binding=None, status_state_binding=None, status_text_binding=None, properties=None, user_overridable=None)
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.video_panel(
+    follow_camera=True,
+    status_state_binding="rec.state",
+    status_text_binding="rec.text",
+    system_performance_text_binding="perf.text",
+    properties={"distance": 2.5},
+)
+
+state = {"rec.state": "error", "rec.text": "REC 00:42", "perf.text": "72 fps · 18 ms"}
+```
+
+### Rust
+
+```rust
+use operator::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "video_panel",
+        "type": "video_panel",
+        "properties": {"distance": 2.5, "follow_camera": true},
+        "bindings": {
+            "system_performance_text": "perf.text",
+            "status_state": "rec.state",
+            "status_text": "rec.text"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(&json!({
+        "rec.state": "error",
+        "rec.text": "REC 00:42",
+        "perf.text": "72 fps · 18 ms"
+    }).to_string(), now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "video_panel",
+        "type": "video_panel",
+        "properties": {"distance": 2.5, "follow_camera": true},
+        "bindings": {
+            "system_performance_text": "perf.text",
+            "status_state": "rec.state",
+            "status_text": "rec.text"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "rec.state": "error",
+      "rec.text": "REC 00:42",
+      "perf.text": "72 fps · 18 ms"
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
+
+```python
+BlueprintComponent.video_panel(
+    id='video_panel',
+    *,
+    follow_camera=True,
+    visible_binding=None,
+    follow_camera_binding=None,
+    system_performance_text_binding=None,
+    status_state_binding=None,
+    status_text_binding=None,
+    properties=None,
+    user_overridable=None,
+)
+```
+
+### Rust
+
+```rust
+// operator::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "video_panel"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// video_panel properties: visible, settings_label, follow_camera, distance
+// video_panel bindings:   visible, follow_camera, system_performance_text, status_state, status_text
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "video_panel" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "video_panel",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,        // boolean
+    "settings_label": "",   // string
+    "follow_camera": true,  // boolean
+    "distance": 3.0         // number
+  },
+  "bindings": {
+    "visible": "<state key>",                  // optional, boolean
+    "follow_camera": "<state key>",            // optional, boolean
+    "system_performance_text": "<state key>",  // optional, string
+    "status_state": "<state key>",             // optional, string
+    "status_text": "<state key>"               // optional, string
+  },
+  "user_overridable": true
+}
 ```
 
 ## Properties

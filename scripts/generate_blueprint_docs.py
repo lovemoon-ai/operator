@@ -6,12 +6,18 @@ Every fact on the site comes from the repository sources:
 - ``specs/blueprint/v1.json`` (normalized by ``generate_blueprint_spec.load_spec``)
   supplies components, anchors, properties, bindings, groups, and events;
 - ``python/operator_xr/blueprint.py`` supplies the Python builder signature and
-  docstring of each component (read with ``ast``; nothing is imported).
+  docstring of each component (read with ``ast``; nothing is imported);
+- ``scripts/blueprint_docs/examples/<type>.py`` supplies a runnable Python
+  example per component and ``scripts/blueprint_docs/illustrations.py`` its
+  cartoon SVG; ``scripts/blueprint_docs/languages.py`` derives the Rust and C++
+  examples/interfaces and writes them into ``rust/crates/operator/tests/`` and
+  ``cpp/liboperator/tests/`` so every snippet shown is compiled and run.
 
-Output goes to ``docs/blueprint/``: ``index.html`` (self-contained, open it
-directly), ``components/<type>.md``, ``llms.txt``, ``llms-full.txt``, and
-``spec.json``. ``--check`` fails when any generated file is stale or when a
-spec component has no documented Python builder.
+Output goes to ``docs/blueprint/``: ``index.html`` (open it directly),
+``components/<type>.md``, ``illustrations/<type>.svg``, ``llms.txt``,
+``llms-full.txt``, and ``spec.json``. ``--check`` fails when any generated file
+is stale or when a spec component lacks a documented builder, an example, or an
+illustration.
 """
 
 from __future__ import annotations
@@ -24,15 +30,25 @@ import inspect
 import json
 from pathlib import Path
 import re
+import io
+import keyword
 import sys
+import tokenize
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from generate_blueprint_spec import load_spec  # noqa: E402
+from blueprint_docs import illustrations, languages  # noqa: E402
 
 OUT_DIR = ROOT / "docs/blueprint"
 BLUEPRINT_PY = ROOT / "python/operator_xr/blueprint.py"
+DOCS_SRC = ROOT / "scripts/blueprint_docs"
+EXAMPLES_DIR = DOCS_SRC / "examples"
+QUICKSTARTS = {lang: DOCS_SRC / f"quickstart.{ext}" for lang, ext in
+               (("python", "py"), ("rust", "rs"), ("cpp", "cpp"))}
+LANG_LABELS = dict(languages.LANGUAGES)
+GENERATED_GLOBS = (("components", "*.md"), ("illustrations", "*.svg"))
 SPEC_REL = "specs/blueprint/v1.json"
 TITLE = "Operator Blueprint Components"
 HOST_SECTIONS = (
@@ -100,6 +116,13 @@ def _allowed_values(constants: dict[str, ast.expr], spec: dict) -> dict[tuple[st
     return allowed
 
 
+def _format_signature(name: str, params: list[str]) -> str:
+    one_line = f"{name}({', '.join(params)})"
+    if len(one_line) <= 88:
+        return one_line
+    return f"{name}(\n" + "".join(f"    {param},\n" for param in params) + ")"
+
+
 def load_builders(spec: dict) -> tuple[dict[str, dict], dict[tuple[str, str], list[str]]]:
     tree = ast.parse(BLUEPRINT_PY.read_text(encoding="utf-8"))
     constants: dict[str, ast.expr] = {}
@@ -133,7 +156,7 @@ def load_builders(spec: dict) -> tuple[dict[str, dict], dict[tuple[str, str], li
                           f"{arg.arg}={_resolve_default(default, constants, spec)}")
         doc = ast.get_docstring(node) or ""
         builders[node.name] = {
-            "signature": f"BlueprintComponent.{node.name}({', '.join(params)})",
+            "signature": _format_signature(f"BlueprintComponent.{node.name}", params),
             "doc": inspect.cleandoc(doc) if doc else "",
         }
     return builders, _allowed_values(constants, spec)
@@ -150,9 +173,27 @@ def collect(spec: dict | None = None) -> dict:
         raise ValueError(
             "BlueprintComponent builders without a docstring: " + ", ".join(undocumented)
         )
+    pictures = illustrations.render_all()
+    for kind, missing in (
+        ("example", [n for n in spec["primitives"] if not (EXAMPLES_DIR / f"{n}.py").is_file()]),
+        ("illustration", [n for n in spec["primitives"] if n not in pictures]),
+    ):
+        if missing:
+            raise ValueError(f"components without an {kind}: {', '.join(missing)}")
+    unknown = sorted(set(pictures) - set(spec["primitives"])) + sorted(
+        p.stem for p in EXAMPLES_DIR.glob("*.py") if p.stem not in spec["primitives"])
+    if unknown:
+        raise ValueError(f"examples/illustrations for unknown components: {', '.join(unknown)}")
     components = []
     for name, primitive in spec["primitives"].items():
         doc = builders[name]["doc"]
+        picture, caption = pictures[name]
+        python_code = (EXAMPLES_DIR / f"{name}.py").read_text(encoding="utf-8").strip() + "\n"
+        try:
+            run = languages.run_python_example(EXAMPLES_DIR / f"{name}.py")
+        except Exception as error:  # surface example bugs as a normal generator failure
+            raise ValueError(f"example {name}.py failed: {error}") from error
+        wire = languages.minimal_wire(run["component"], spec, python_code)
         components.append({
             "name": name,
             "summary": _markdown_code(doc.split("\n\n", 1)[0].replace("\n", " ").strip()),
@@ -161,8 +202,22 @@ def collect(spec: dict | None = None) -> dict:
             "primitive": primitive,
             "allowed": {prop: values for (t, prop), values in allowed.items() if t == name},
             "example": example_component(name, primitive, spec),
+            "code": {
+                "python": python_code,
+                "rust": languages.rust_example(wire, run["state"]),
+                "cpp": languages.cpp_example(wire, run["state"]),
+            },
+            "interface": {
+                "python": builders[name]["signature"] + "\n",
+                "rust": languages.rust_interface(name, primitive, list(spec["anchors"])),
+                "cpp": languages.cpp_interface(name, primitive),
+            },
+            "svg": picture,
+            "caption": caption,
         })
-    return {"spec": spec, "digest": spec_digest(spec), "components": components}
+    return {"spec": spec, "digest": spec_digest(spec), "components": components,
+            "quickstart": {lang: path.read_text(encoding="utf-8").strip() + "\n"
+                           for lang, path in QUICKSTARTS.items()}}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -306,7 +361,17 @@ def _md_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
     return "\n".join(lines)
 
 
-def component_markdown(component: dict, digest: str) -> str:
+MD_FENCE = {"python": "python", "rust": "rust", "cpp": "cpp"}
+
+
+def _md_code_tabs(codes: dict[str, str]) -> list[str]:
+    lines = []
+    for lang, label in languages.LANGUAGES:
+        lines += [f"### {label}", "", f"```{MD_FENCE[lang]}", codes[lang].rstrip("\n"), "```", ""]
+    return lines
+
+
+def component_markdown(component: dict, digest: str, image_prefix: str = "../") -> str:
     name = component["name"]
     parts = [
         f"# `{name}`",
@@ -318,12 +383,16 @@ def component_markdown(component: dict, digest: str) -> str:
         "",
         _md_table(("Attribute", "Value"), meta_rows(component)),
         "",
-        "## Python builder",
+        "## Example",
         "",
-        "```python",
-        component["signature"],
-        "```",
+        f"![{name}: {component['caption']}]({image_prefix}illustrations/{name}.svg)",
         "",
+        f"*{component['caption']}*",
+        "",
+        *_md_code_tabs(component["code"]),
+        "## Interface",
+        "",
+        *_md_code_tabs(component["interface"]),
         "## Properties",
         "",
     ]
@@ -368,6 +437,9 @@ def overview_markdown(data: dict) -> str:
         "receives ordered `BlueprintEvent`s. The headset owns rendering and "
         "interaction; hosts never send code, scenes, or shaders.",
         "",
+        "## Quick start",
+        "",
+        *_md_code_tabs(data["quickstart"]),
         "## Wire",
         "",
         _md_table(("Field", "Value"), [
@@ -408,7 +480,7 @@ def overview_markdown(data: dict) -> str:
 def llms_full(data: dict) -> str:
     return "\n\n".join(
         [overview_markdown(data)]
-        + [component_markdown(c, data["digest"]) for c in data["components"]]
+        + [component_markdown(c, data["digest"], image_prefix="") for c in data["components"]]
     )
 
 
@@ -473,6 +545,90 @@ def _html_table(headers: tuple[str, ...], rows: list[tuple[str, ...]], code_cols
     return f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
+def highlight_python(source: str) -> str:
+    """Static syntax highlighting (no JavaScript) using the stdlib tokenizer."""
+    lines = source.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    out: list[str] = []
+    position = 0
+    previous_name = ""
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in (tokenize.ENDMARKER, tokenize.DEDENT, tokenize.INDENT):
+            continue
+        start = offsets[token.start[0] - 1] + token.start[1]
+        end = offsets[token.end[0] - 1] + token.end[1]
+        out.append(html.escape(source[position:start]))
+        value = html.escape(source[start:end])
+        css = None
+        if token.type == tokenize.COMMENT:
+            css = "c"
+        elif token.type == tokenize.STRING:
+            css = "s"
+        elif token.type == tokenize.NUMBER:
+            css = "n"
+        elif token.type == tokenize.NAME:
+            if keyword.iskeyword(token.string) or token.string in ("True", "False", "None"):
+                css = "k"
+            elif previous_name == ".":
+                css = "f"
+            elif token.string[:1].isupper():
+                css = "t"
+        out.append(f'<span class="{css}">{value}</span>' if css else value)
+        previous_name = token.string if token.type == tokenize.OP else ""
+        position = end
+    out.append(html.escape(source[position:]))
+    return "".join(out)
+
+
+FILE_EXT = {"python": "py", "rust": "rs", "cpp": "cpp"}
+
+
+def highlight(source: str, lang: str) -> str:
+    return highlight_python(source) if lang == "python" else languages.highlight_c_like(source, lang)
+
+
+def code_tabs_html(codes: dict[str, str], filename: str | None = None) -> str:
+    """Language tabs; Python is active without JavaScript, the script syncs all groups."""
+    buttons = "".join(
+        f'<button type="button" role="tab" class="tab{" active" if lang == "python" else ""}" '
+        f'data-lang="{lang}" aria-selected="{"true" if lang == "python" else "false"}">{html.escape(label)}</button>'
+        for lang, label in languages.LANGUAGES
+    )
+    panels = "".join(
+        f'<div class="tab-panel{" active" if lang == "python" else ""}" data-lang="{lang}" role="tabpanel">'
+        + (f'<div class="fname">{html.escape(filename)}.{FILE_EXT[lang]}</div>' if filename else "")
+        + f'<pre><code class="lang-{lang}">{highlight(codes[lang], lang)}</code></pre></div>'
+        for lang, _ in languages.LANGUAGES
+    )
+    return (f'<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist">{buttons}</div>'
+            '<button type="button" class="copy" aria-label="Copy code">Copy</button></div>'
+            f"{panels}</div>")
+
+
+def example_html(component: dict, image_prefix: str = "") -> str:
+    name = component["name"]
+    return (
+        '<div class="example">'
+        f'<div class="example-code">{code_tabs_html(component["code"], name)}</div>'
+        f'<figure class="example-figure"><img src="{image_prefix}illustrations/{name}.svg" '
+        f'alt="{html.escape(name + ": " + component["caption"])}" width="480" height="300" loading="lazy">'
+        f'<figcaption>{html.escape(component["caption"])}</figcaption></figure>'
+        "</div>"
+    )
+
+
+def gallery_html(data: dict) -> str:
+    cards = "".join(
+        f'<a class="card" href="#{c["name"]}" data-search="{html.escape(c["name"] + " " + c["summary"].lower())}" '
+        f'id="card-{c["name"]}"><img src="illustrations/{c["name"]}.svg" alt="" loading="lazy">'
+        f'<span class="card-name">{c["name"]}</span><span class="card-sum">{html.escape(c["caption"])}</span></a>'
+        for c in data["components"]
+    )
+    return f'<section id="gallery"><h2>Component gallery</h2><div class="gallery">{cards}</div></section>'
+
+
 def component_html(component: dict) -> str:
     name = component["name"]
     doc = "".join(f"<p>{_inline(p.replace(chr(10), ' '))}</p>" for p in component["doc"].split("\n\n"))
@@ -485,8 +641,9 @@ def component_html(component: dict) -> str:
         f'<h2><a href="#{name}">{name}</a> <a class="md" href="components/{name}.md">.md</a></h2>',
         doc,
         f'<div class="chips">{meta}</div>',
-        "<h3>Python builder</h3>",
-        f'<pre><code>{html.escape(component["signature"])}</code></pre>',
+        example_html(component),
+        "<h3>Interface</h3>",
+        code_tabs_html(component["interface"]),
         "<h3>Properties</h3>",
     ]
     rows = property_rows(component)
@@ -522,7 +679,7 @@ nav input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:
 nav h4{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 nav a{display:block;padding:2px 6px;border-radius:4px;color:var(--fg);text-decoration:none;font-family:ui-monospace,monospace;font-size:13px}
 nav a:hover{background:var(--line)}
-main{margin-left:260px;padding:24px 40px 80px;max-width:1080px}
+main{margin-left:260px;padding:24px 40px 80px;max-width:1280px}
 a{color:var(--accent)}h2{margin:0 0 8px;font-size:22px}h2 a{color:inherit;text-decoration:none;font-family:ui-monospace,monospace}
 h2 a.md{font-size:12px;color:var(--muted);font-family:inherit;margin-left:6px}h3{font-size:15px;margin:18px 0 6px}
 section{padding:24px 0;border-bottom:1px solid var(--line)}.lead{color:var(--muted)}
@@ -531,6 +688,24 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:6px;paddin
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;border-bottom:1px solid var(--line);padding:5px 8px;vertical-align:top}
 th{color:var(--muted);font-weight:600}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1px 10px;font-size:13px}.chip b{color:var(--muted);font-weight:500}
+.example{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;margin:14px 0 6px;align-items:start}
+.code-tabs{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);margin:6px 0}
+.code-tabs .bar{display:flex;justify-content:space-between;align-items:center;padding:0 8px 0 4px;border-bottom:1px solid var(--line)}
+.tabs{display:flex}.tab{font:600 13px system-ui,sans-serif;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px;cursor:pointer}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}.tab:hover{color:var(--fg)}
+.tab-panel{display:none}.tab-panel.active{display:block}
+.fname{font:12px ui-monospace,monospace;color:var(--muted);padding:6px 12px 0}
+.code-tabs pre{margin:0;border:0;border-radius:0;white-space:pre;font-size:13px;line-height:1.5;background:none}
+.copy{font:12px system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:2px 10px;cursor:pointer}
+.example-figure{margin:0}.example-figure img{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 2px 10px rgba(20,30,60,.12)}
+figcaption{color:var(--muted);font-size:13px;margin-top:6px;text-align:center}
+.s{color:#0a7d3e}.c{color:#8a93a6;font-style:italic}.k{color:#a626a4}.n{color:#b45309}.f{color:#2861d8}.t{color:#0e7490}
+@media (prefers-color-scheme:dark){.s{color:#86efac}.k{color:#e0a3f5}.n{color:#fcd34d}.f{color:#93b4ff}.t{color:#67e8f9}}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none;color:var(--fg);background:var(--card)}
+.card:hover{border-color:var(--accent)}.card img{width:100%;height:auto;border-radius:8px}
+.card-name{font:600 14px ui-monospace,monospace;margin:8px 2px 2px}.card-sum{font-size:12.5px;color:var(--muted);margin:0 2px 2px}
+@media (max-width:1100px){.example{grid-template-columns:1fr}}
 details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{display:none}
 @media (max-width:800px){nav{position:static;width:auto;border-right:0}main{margin-left:0;padding:16px}}
 """
@@ -544,6 +719,22 @@ document.getElementById('q').addEventListener('input',function(e){
     var link=document.querySelector('nav a[href="#'+el.id+'"]');if(link)link.classList.toggle('hidden',!hit);
   });
 });
+function setLang(lang){
+  document.querySelectorAll('.code-tabs').forEach(function(group){
+    group.querySelectorAll('.tab').forEach(function(t){var on=t.getAttribute('data-lang')===lang;t.classList.toggle('active',on);t.setAttribute('aria-selected',on?'true':'false');});
+    group.querySelectorAll('.tab-panel').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-lang')===lang);});
+  });
+  try{localStorage.setItem('blueprint-docs-lang',lang);}catch(e){}
+}
+document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){
+  var top=t.getBoundingClientRect().top;setLang(t.getAttribute('data-lang'));
+  window.scrollBy(0,t.getBoundingClientRect().top-top);
+});});
+try{var saved=localStorage.getItem('blueprint-docs-lang');if(saved&&saved!=='python')setLang(saved);}catch(e){}
+document.querySelectorAll('.copy').forEach(function(b){b.addEventListener('click',function(){
+  var code=b.closest('.code-tabs').querySelector('.tab-panel.active code').innerText;
+  if(navigator.clipboard){navigator.clipboard.writeText(code).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);});}
+});});
 """
 
 
@@ -572,6 +763,11 @@ def index_html(data: dict) -> str:
         "ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts "
         "never send code, scenes, or shaders. Every component accepts the <code>visible</code> and "
         "<code>settings_label</code> properties and a <code>visible</code> binding.</p>",
+        '<h3 id="quickstart">Quick start</h3>',
+        code_tabs_html(data["quickstart"], "quickstart"),
+        "</section>",
+        gallery_html(data),
+        '<section id="basics"><h2>Basics</h2>',
         "<h3>Wire</h3>",
         _html_table(("Field", "Value"), [
             ("Blueprint schema", wire["blueprint_schema"]),
@@ -614,6 +810,8 @@ def index_html(data: dict) -> str:
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
+<a href="#quickstart">quick start</a>
+<a href="#gallery">gallery</a>
 <a href="#anchors">anchors</a>
 <a href="#value-types">value types</a>
 {chr(10).join(nav)}
@@ -643,6 +841,11 @@ def rendered_files(data: dict | None = None) -> dict[Path, str]:
         files[OUT_DIR / "components" / f"{component['name']}.md"] = component_markdown(
             component, data["digest"]
         )
+        files[OUT_DIR / "illustrations" / f"{component['name']}.svg"] = component["svg"]
+    files[languages.RUST_TEST] = languages.rust_test(
+        {c["name"]: c["code"]["rust"] for c in data["components"]}, data["quickstart"]["rust"])
+    files[languages.CPP_TEST] = languages.cpp_test(
+        {c["name"]: c["code"]["cpp"] for c in data["components"]}, data["quickstart"]["cpp"])
     return files
 
 
@@ -658,8 +861,8 @@ def main() -> int:
     stale = [path for path, content in files.items()
              if not path.exists() or path.read_text(encoding="utf-8") != content]
     expected = set(files)
-    extra = sorted(p for p in (OUT_DIR / "components").glob("*.md") if p not in expected) \
-        if (OUT_DIR / "components").is_dir() else []
+    extra = sorted(p for folder, pattern in GENERATED_GLOBS
+                   for p in (OUT_DIR / folder).glob(pattern) if p not in expected)
     if args.check:
         for path in stale + extra:
             print(f"stale Blueprint docs: {path.relative_to(ROOT)}", file=sys.stderr)
