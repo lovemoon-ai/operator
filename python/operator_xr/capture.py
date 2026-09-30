@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import math
+import numbers
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping
 
 if TYPE_CHECKING:  # pragma: no cover - imported lazily at runtime
@@ -472,7 +473,7 @@ MAX_POLL_TIMEOUT_S = 1.0
 def _poll_timeout(timeout: float | None) -> float:
     if timeout is None:
         return MAX_POLL_TIMEOUT_S
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+    if isinstance(timeout, bool) or not isinstance(timeout, numbers.Real):
         raise TypeError(f"timeout must be a number of seconds or None, got {type(timeout).__name__}")
     value = float(timeout)
     if math.isnan(value) or value < 0:

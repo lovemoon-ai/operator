@@ -12,6 +12,8 @@ import time
 import unittest
 import zlib
 
+import numpy as np
+
 import pytest
 
 from operator_xr import (
@@ -375,7 +377,8 @@ class XrSessionCaptureTests(unittest.TestCase):
         assert capture is not None
         native = session._native
         for timeout, expected in ((1e30, MAX_POLL_TIMEOUT_S), (math.inf, MAX_POLL_TIMEOUT_S),
-                                  (None, MAX_POLL_TIMEOUT_S), (0, 0.0), (0.5, 0.5)):
+                                  (None, MAX_POLL_TIMEOUT_S), (0, 0.0), (0.5, 0.5),
+                                  (np.float32(0.5), 0.5), (np.int64(3), MAX_POLL_TIMEOUT_S)):
             with self.subTest(timeout=timeout):
                 native.poll_timeouts.clear()
                 native.up_frames = [
