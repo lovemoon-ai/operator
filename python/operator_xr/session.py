@@ -32,6 +32,13 @@ class VideoFeedConfig:
 
     Exactly one of ``rtsp_url`` and ``command`` must be configured. Command
     sources write an Annex-B elementary stream to stdout.
+
+    ``transport`` selects how the headset receives the feed: ``"tcp"``
+    (default, works through ``adb reverse``), ``"udp"`` (requires
+    ``udp_port``), or ``"auto"``, which uses UDP on Wi-Fi and falls back to
+    TCP for loopback hosts or when UDP is unreachable. UDP avoids TCP
+    head-of-line blocking and send-queue build-up on Wi-Fi; after a loss the
+    picture holds until the next keyframe, so keep the GOP short (0.5-1 s).
     """
 
     name: str

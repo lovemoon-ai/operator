@@ -185,7 +185,9 @@ The robot side keeps these concerns separate even when they run inside
 
 `xr-bridge` publishes timed H.264 packets over TCP and UDP. It can ingest from
 RTSP or platform video sources, normalize H.264 access units, attach timing
-metadata, and fan out to connected XR clients.
+metadata, and fan out to connected XR clients. UDP clients register with a
+repeated `Hello` keepalive and expire after 15 s of silence. For the TCP/UDP
+latency trade-off, see `claw/architecture/video-transport.md`.
 
 XR consumes the stream through:
 
