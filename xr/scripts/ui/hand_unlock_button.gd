@@ -4,6 +4,7 @@ class_name HandUnlockButton
 signal toggled(unlocked: bool)
 signal action_triggered(action_id: StringName, value: Variant)
 
+const LayerOrder := preload("res://scripts/ui/composition_layer_order.gd")
 const PalmMenuVisibilityStateScript = preload(
 	"res://scripts/ui/palm_menu_visibility_state.gd"
 )
@@ -49,7 +50,7 @@ var _blueprint_anchor_offset := Transform3D.IDENTITY
 
 func _init() -> void:
 	var viewport := _setup_viewport_layer(
-		"HandPalmMenuViewport", VIEWPORT_SIZE, QUAD_SIZE, 3, 10.0
+		"HandPalmMenuViewport", VIEWPORT_SIZE, QUAD_SIZE, LayerOrder.SYSTEM_MENU, 10.0
 	)
 	_build_menu(viewport)
 	visible = false
