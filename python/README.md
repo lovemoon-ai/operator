@@ -441,6 +441,32 @@ until every controller button is released. The focused robot's Blueprint,
 headset to the relay only, never directly to the robots. See
 `claw/architecture/multi-robot.md`.
 
+### In-process alternative: `operator_xr.fleet`
+
+When one Python program already owns every robot, `operator_xr.fleet.run_fleet`
+drives them from one `XrSession` without a relay. Each `FleetMember` pairs a
+`Robot` with its own `Retargeter` (and optional `IKSolver`); `CycleFocus`
+moves single-robot focus with a controller button:
+
+```python
+from operator_xr.fleet import CycleFocus, FleetMember, run_fleet
+
+run_fleet(
+    [
+        FleetMember("cell_a", robot_a, PoseDeltaRetargeter(hand="right")),
+        FleetMember("cell_b", robot_b, PoseDeltaRetargeter(hand="right")),
+    ],
+    focus=CycleFocus(["cell_a", "cell_b"], hand="left", button="by_button"),
+)
+```
+
+Unfocused robots never receive commands and are stopped when focus leaves
+them. Every robot starts latched, and so does a robot that gains focus: it
+moves only after its retargeter returns `None` at least once (deadman
+released). A retargeter without a deadman (body-tracking `OperatorRetargeter`)
+therefore never moves its robot here; wrap it in a deadman gate first. The
+frame watchdog and any error stop every robot.
+
 ## Robot-specific retargeting and the retargeting service
 
 Robot-specific retargeting (Unitree G1/H2, Galbot G1, SO-101) is computed by

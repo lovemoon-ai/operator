@@ -186,6 +186,19 @@ lives in the `so101-1toN` project outside this repository. Its
 | `python/tests/test_relay_loopback.py` | End to end: fake headset → relay → two real `XrSession` robot programs (focus, latch, streams, Blueprint, events, video). |
 | `python/tests/test_real_headset.py::test_relay_routes_real_headset_to_the_focused_robot` | Device test: the installed, unmodified APK → relay → two `XrSession` robots; only the focused robot receives real tracking, and focus moves it (`pytest -m xr_device --run-device`). |
 
+## In-process alternative: `operator_xr.fleet`
+
+When one Python program owns every robot directly (its own `Robot`
+implementations, no separate robot programs), `operator_xr.fleet.run_fleet`
+fans one `XrSession` out to N `(Robot, Retargeter, IKSolver)` members in
+process. It uses the same focus rules: unfocused members get no commands and
+are stopped, and members start latched and re-latch on focus gain and after a
+watchdog stop. Its latch clears only when a member's retargeter returns
+`None`, so a deadman-less retargeter (body-tracking `OperatorRetargeter`)
+never moves its robot there. Use the relay when the robots are separate
+`XrSession` programs that must stay unchanged; use `fleet` when writing one
+program for all of them.
+
 ## What still assumes one host
 
 The relay is needed because the headset is built around a single host
