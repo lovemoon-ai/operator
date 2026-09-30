@@ -429,6 +429,40 @@ def draw_menu_item():
     return svg(body, "menu_item: row in the system menu", floor=False), "Adds a toggle row to the headset's own menu; clicking it sends an event to the host."
 
 
+def draw_text_input():
+    keys = []
+    rows = ["1234567890", "qwertyuiop", "asdfghjkl.", "zxcvbnm-_:"]
+    for r, row in enumerate(rows):
+        for c, ch in enumerate(row):
+            x, y = 232 + c * 22, 112 + r * 22
+            fill = "#dbeafe" if ch == "w" else WHITE
+            keys.append(f'<rect x="{x}" y="{y}" width="19" height="18" rx="4" fill="{fill}" stroke="{INK}" stroke-width="1.4"/>'
+                        + text(x + 9.5, y + 13, ch, size=10, weight="600"))
+    for c, ch in enumerate(",?!"):
+        x = 232 + c * 22
+        keys.append(f'<rect x="{x}" y="200" width="19" height="18" rx="4" fill="{WHITE}" stroke="{INK}" stroke-width="1.4"/>'
+                    + text(x + 9.5, 213, ch, size=10, weight="600"))
+    keys.append(f'<rect x="298" y="200" width="151" height="18" rx="4" fill="{WHITE}" stroke="{INK}" stroke-width="1.4"/>'
+                + text(373.5, 213, "space", size=10, fill=MUTED, weight="600"))
+    body = (
+        panel(14, 46, 174, 92, title="Menu")
+        + text(28, 72 + 24, "ROBOT", size=10, fill=MUTED, weight="700", anchor="start")
+        + menu_row(30, 104, 150, "Prompt", "Type a prompt", fill=WHITE, fg=MUTED, highlight=True)
+        + arrow(192, 118, 214, 118, color=BLUE)
+        + panel(218, 30, 246, 238, title="Prompt")
+        + f'<rect x="232" y="74" width="218" height="28" rx="6" fill="{WHITE}" stroke="{BLUE}" stroke-width="2"/>'
+        + text(240, 93, "walk forward two st", size=12, anchor="start", mono=True)
+        + f'<line x1="348" y1="80" x2="348" y2="96" stroke="{BLUE}" stroke-width="2"/>'
+        + "".join(keys)
+        + button(232, 234, 104, "Cancel", fill=WHITE, fg=INK)
+        + button(346, 234, 104, "Send", fill=GREEN)
+        + tag(100, 176, "value ← prompt.text", color=GREEN, point=(150, 116))
+        + tag(100, 212, "max_length=200", color=MUTED, point=(232, 88))
+        + tag(341, 284, "Send → action prompt.submit", point=(398, 246))
+    )
+    return svg(body, "text_input: free-text row in the system menu", floor=False), "Adds a prompt row; the headset opens a keyboard editor and Send delivers the typed string to the host."
+
+
 def draw_controller_menu():
     body = (
         panel(120, 38, 250, 170, title="Menu")
