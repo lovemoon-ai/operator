@@ -3,6 +3,7 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 
@@ -169,6 +170,14 @@ public:
 	}
 
 	int64_t interval_us() const { return interval_ns_ / 1'000; }
+
+	// Earliest timestamp accept() could let through, widened by `slack` so
+	// the two eyes of a stereo pair (captured up to `slack` apart) are both
+	// uploaded. INT64_MIN when the next frame is due regardless.
+	int64_t earliest_accepted_ns(int64_t slack_ns) const {
+		if (next_due_ns_ == kUnset) return kUnset;
+		return next_due_ns_ - interval_ns_ / 8 - slack_ns;
+	}
 
 	bool accept(int64_t timestamp_ns) {
 		if (next_due_ns_ != kUnset && timestamp_ns < next_due_ns_ - interval_ns_ / 8) {
@@ -615,7 +624,9 @@ struct UploadedFrame {
 	XrTime capture_time = 0;
 };
 
-enum class UploadResult { None, Uploaded, Dropped };
+// Skipped: acquired but released unread because the delivered-rate gate
+// would drop it, so the frame never costs a CPU->GPU upload.
+enum class UploadResult { None, Uploaded, Dropped, Skipped };
 
 struct HandSample {
 	bool active = false;
@@ -782,12 +793,19 @@ UploadResult acquire_and_upload(
 			GLuint texture,
 			std::vector<uint8_t> &staging,
 			std::atomic<int64_t> &staging_metric,
-			UploadedFrame &out) {
+			UploadedFrame &out,
+			XrTime upload_from) {
 	if (!camera) return UploadResult::None;
 	XrCameraImageAcquireInfoPICO acquire_info{ XR_TYPE_CAMERA_IMAGE_ACQUIRE_INFO_PICO, nullptr, last_capture_time };
 	XrCameraImagePICO image{ XR_TYPE_CAMERA_IMAGE_PICO, nullptr, 0, 0 };
 	const XrResult acquired = config.acquire_camera(camera, &acquire_info, &image);
 	if (acquired == XR_CAMERA_IMAGE_NO_UPDATE_PICO || XR_FAILED(acquired)) return UploadResult::None;
+	if (image.captureTime < upload_from) {
+		// Not due for delivery: release without reading the pixels.
+		last_capture_time = image.captureTime;
+		config.release_camera(camera, image.imageId);
+		return UploadResult::Skipped;
+	}
 
 	XrCameraImageDataRawBufferPICO raw{
 		XR_TYPE_CAMERA_IMAGE_DATA_RAW_BUFFER_PICO, nullptr, 0, 0, 0, 0, 0, 0, nullptr
@@ -1061,6 +1079,7 @@ NativeRecordingPipeline::Metrics NativeRecordingPipeline::pop_metrics() {
 	out.encoded_frames = metric_encoded_frames_.exchange(0);
 	out.encoded_packets = metric_encoded_packets_.exchange(0);
 	out.rate_gated = metric_rate_gated_.exchange(0);
+	out.upload_skipped = metric_upload_skipped_.exchange(0);
 	out.live_packets = metric_live_packets_.exchange(0);
 	out.live_rejected = metric_live_rejected_.exchange(0);
 	return out;
@@ -1092,6 +1111,7 @@ void NativeRecordingPipeline::fail_runtime(const std::string &error) {
 }
 
 void NativeRecordingPipeline::camera_loop() {
+	pthread_setname_np(pthread_self(), "PicoNativeRgb");
 	// Outputs: the local SpatialMP4 writer and/or the JVM sinks (live push).
 	// A capture that only pushes has no writer; one that only records has no
 	// JVM sink. Either alone is enough to run.
@@ -1155,6 +1175,8 @@ void NativeRecordingPipeline::camera_loop() {
 	int64_t left_index = 0;
 	int64_t right_index = 0;
 	int64_t reported_packets = 0;
+	int64_t total_uploaded = 0;
+	int64_t total_upload_skipped = 0;
 	int64_t reported_live_packets = 0;
 	int64_t reported_live_rejected = 0;
 	std::deque<PendingFrameIndex> pending_indices;
@@ -1264,24 +1286,35 @@ void NativeRecordingPipeline::camera_loop() {
 		}
 		apply_rate_change();
 		bool did_work = false;
+		// Frames the gate would drop are released before their pixels are
+		// uploaded (at 4 of 30 fps that is ~87% of the camera frames).
+		const int64_t earliest_ns = gate.earliest_accepted_ns(kMaxStereoDeltaNs);
+		const XrTime upload_from = earliest_ns == INT64_MIN ? INT64_MIN : earliest_ns - config_.xr_time_to_godot_ns;
+		auto count_camera_frame = [&](UploadResult result, std::atomic<int64_t> &eye_metric) {
+			if (result == UploadResult::Uploaded || result == UploadResult::Skipped) {
+				did_work = true;
+				last_camera_activity = std::chrono::steady_clock::now();
+				eye_metric.fetch_add(1, std::memory_order_relaxed);
+			}
+			if (result == UploadResult::Uploaded) {
+				total_uploaded++;
+			} else if (result == UploadResult::Skipped) {
+				total_upload_skipped++;
+				metric_upload_skipped_.fetch_add(1, std::memory_order_relaxed);
+			}
+		};
 		const UploadResult left_result = acquire_and_upload(config_, config_.left_camera, left_last,
-				encoder.texture(0), left_staging, metric_staging_copies_, left);
-		if (left_result == UploadResult::Uploaded) {
-			did_work = true;
-			last_camera_activity = std::chrono::steady_clock::now();
-			metric_camera_left_.fetch_add(1, std::memory_order_relaxed);
-		} else if (left_result == UploadResult::Dropped) {
+				encoder.texture(0), left_staging, metric_staging_copies_, left, upload_from);
+		count_camera_frame(left_result, metric_camera_left_);
+		if (left_result == UploadResult::Dropped) {
 			metric_camera_dropped_.fetch_add(1, std::memory_order_relaxed);
 		}
 
 		if (config_.stereo) {
 			const UploadResult right_result = acquire_and_upload(config_, config_.right_camera, right_last,
-					encoder.texture(1), right_staging, metric_staging_copies_, right);
-			if (right_result == UploadResult::Uploaded) {
-				did_work = true;
-				last_camera_activity = std::chrono::steady_clock::now();
-				metric_camera_right_.fetch_add(1, std::memory_order_relaxed);
-			} else if (right_result == UploadResult::Dropped) {
+					encoder.texture(1), right_staging, metric_staging_copies_, right, upload_from);
+			count_camera_frame(right_result, metric_camera_right_);
+			if (right_result == UploadResult::Dropped) {
 				metric_camera_dropped_.fetch_add(1, std::memory_order_relaxed);
 			}
 			if (left.updated && right.updated) {
@@ -1342,5 +1375,7 @@ void NativeRecordingPipeline::camera_loop() {
 				: existing_error);
 	}
 	running_.store(false, std::memory_order_release);
-	NC_LOGI("native camera worker stopped");
+	NC_LOGI("native camera worker stopped: eye frames uploaded=%lld skipped_before_upload=%lld encoded packets=%lld",
+			static_cast<long long>(total_uploaded), static_cast<long long>(total_upload_skipped),
+			static_cast<long long>(encoder.packets_written()));
 }

@@ -71,6 +71,8 @@ public:
 		int64_t encoded_packets = 0;
 		// Camera frames the delivered-rate gate skipped.
 		int64_t rate_gated = 0;
+		// Camera frames released before upload because the gate would drop them.
+		int64_t upload_skipped = 0;
 		// Packets handed to the JVM output (live push) / refused by it.
 		int64_t live_packets = 0;
 		int64_t live_rejected = 0;
@@ -113,6 +115,7 @@ private:
 	std::atomic<int64_t> metric_encoded_frames_{ 0 };
 	std::atomic<int64_t> metric_encoded_packets_{ 0 };
 	std::atomic<int64_t> metric_rate_gated_{ 0 };
+	std::atomic<int64_t> metric_upload_skipped_{ 0 };
 	std::atomic<int64_t> metric_live_packets_{ 0 };
 	std::atomic<int64_t> metric_live_rejected_{ 0 };
 

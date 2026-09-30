@@ -833,6 +833,7 @@ Dictionary PicoOpenXRExtension::pop_native_recording_metrics() {
 	out["native_encoded_frames"] = metrics.encoded_frames;
 	out["native_encoded_packets"] = metrics.encoded_packets;
 	out["native_rate_gated"] = metrics.rate_gated;
+	out["native_upload_skipped"] = metrics.upload_skipped;
 	out["native_live_packets"] = metrics.live_packets;
 	out["native_live_rejected"] = metrics.live_rejected;
 	return out;
