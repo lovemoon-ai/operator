@@ -9,12 +9,13 @@ import subprocess
 import sys
 import unittest
 
-from operator_xr.blueprint import BlueprintComponent, SUPPORTED_PRIMITIVES
+from operator_xr.blueprint import Blueprint, BlueprintComponent, SUPPORTED_PRIMITIVES
 from operator_xr._blueprint_spec import PRIMITIVES, SPEC_SHA256
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/generate_blueprint_docs.py"
 SITE = ROOT / "docs/blueprint"
+DOCS_SRC = ROOT / "scripts/blueprint_docs"
 
 
 def _load_generator():
@@ -53,6 +54,9 @@ class BlueprintDocsTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r"\]\(components/([a-z0-9_]+)\.md\)", llms)), expected)
         index = (SITE / "index.html").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r'<section class="component" id="([a-z0-9_]+)"', index)), expected)
+        pictures = {path.stem for path in (SITE / "illustrations").glob("*.svg")}
+        self.assertEqual(pictures, expected)
+        self.assertEqual(set(re.findall(r'<img src="illustrations/([a-z0-9_]+)\.svg"', index)), expected)
         full = (SITE / "llms-full.txt").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"^# `([a-z0-9_]+)`$", full, re.M)), expected)
 
@@ -87,6 +91,50 @@ class BlueprintDocsTest(unittest.TestCase):
                     bindings=example["bindings"],
                     user_overridable=example["user_overridable"],
                 )
+
+    def test_examples_build_valid_components_and_state(self) -> None:
+        for name in PRIMITIVES:
+            path = DOCS_SRC / "examples" / f"{name}.py"
+            with self.subTest(component=name):
+                namespace: dict = {}
+                exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), namespace)
+                component = namespace["component"]
+                self.assertIsInstance(component, BlueprintComponent)
+                self.assertEqual(component.type, name)
+                blueprint = Blueprint(blueprint_id=f"docs.{name}", components=(component,))
+                blueprint.validate_state_values(namespace["state"])
+
+    def test_every_component_has_three_languages(self) -> None:
+        rust = (ROOT / "rust/crates/operator/tests/blueprint_docs_examples.rs").read_text(encoding="utf-8")
+        cpp = (ROOT / "cpp/liboperator/tests/blueprint_docs_examples_test.cpp").read_text(encoding="utf-8")
+        index = (SITE / "index.html").read_text(encoding="utf-8")
+        for component in self.data["components"]:
+            name = component["name"]
+            with self.subTest(component=name):
+                for field in ("code", "interface"):
+                    self.assertEqual(set(component[field]), {"python", "rust", "cpp"})
+                self.assertIn(f'"type": "{name}"', component["code"]["rust"])
+                self.assertIn(f'"type": "{name}"', component["code"]["cpp"])
+                self.assertIn(component["code"]["rust"].rstrip("\n"), rust)
+                self.assertIn(f"mod {name} {{", rust)
+                self.assertIn(f"namespace {name} {{", cpp)
+        # Python is the default tab everywhere.
+        self.assertNotIn('class="tab active" data-lang="rust"', index)
+        self.assertNotIn('class="tab active" data-lang="cpp"', index)
+        self.assertEqual(index.count('class="tab active" data-lang="python"'),
+                         index.count('class="code-tabs"'))
+
+    def test_quickstart_compiles(self) -> None:
+        path = DOCS_SRC / "quickstart.py"
+        compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+    def test_illustrations_are_standalone_svg(self) -> None:
+        for component in self.data["components"]:
+            with self.subTest(component=component["name"]):
+                svg = component["svg"]
+                self.assertTrue(svg.startswith("<svg xmlns=\"http://www.w3.org/2000/svg\""))
+                self.assertNotIn("<script", svg)
+                self.assertNotIn("href=\"http", svg)
 
 
 if __name__ == "__main__":
