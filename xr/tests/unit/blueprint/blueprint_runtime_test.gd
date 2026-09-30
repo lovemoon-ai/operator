@@ -267,6 +267,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var ignored_keys: Array = newer_parsed.get("ignored_state_keys", [])
 	ignored_keys.sort()
 	t.eq(ignored_keys, ["glow", "holo_on"], "state keys only dropped bindings used are ignorable")
+	await _check_newer_minor_through_session(newer_minor, t)
 	var origin := XROrigin3D.new()
 	var camera := XRCamera3D.new()
 	var left_controller := XRController3D.new()
@@ -741,6 +742,37 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
 	origin.free()
+
+
+## A headset older than the host's minor spec must drop the unknown rows and
+## keep applying state for the rest, through the real Session -> runtime path.
+func _check_newer_minor_through_session(newer_minor: Dictionary, t: OperatorTestAssertions) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var origin := XROrigin3D.new()
+	tree.root.add_child(origin)
+	var camera := XRCamera3D.new()
+	origin.add_child(camera)
+	var left := XRController3D.new()
+	var right := XRController3D.new()
+	origin.add_child(left)
+	origin.add_child(right)
+	var runtime := RuntimeScript.new()
+	origin.add_child(runtime)
+	runtime.configure(origin, camera, left, right, null)
+	var session := SessionScript.new()
+	origin.add_child(session)
+	session.set("_blueprint_enabled", true)
+	session.blueprint_received.connect(func(blueprint: Dictionary) -> void: runtime.apply_blueprint(blueprint))
+	var applied: Array = []
+	session.blueprint_state_received.connect(func(state: Dictionary) -> void:
+		applied.append(runtime.apply_state(state)))
+	session.handle_command(BlueprintPrimitiveSpec.BLUEPRINT_COMMAND, JSON.stringify(newer_minor).to_utf8_buffer())
+	t.eq(runtime.component_count(), 2, "Session hands the runtime a newer minor Blueprint it can apply")
+	var state := _state("newer-minor", 1, 1, {"shared": "ready", "glow": 1, "holo_on": true})
+	session.handle_command(BlueprintPrimitiveSpec.STATE_COMMAND, JSON.stringify(state).to_utf8_buffer())
+	t.eq(applied, [true], "state for keys only unsupported rows bind does not reject the whole BlueprintState")
+	origin.free()
+	await tree.process_frame
 
 
 func _check_text_input(
