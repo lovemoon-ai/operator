@@ -430,7 +430,10 @@ with Relay(config) as relay:
 ```
 
 Only the focused robot receives frames. The left Y button moves focus to the
-next robot, and a head-anchored label names the robot under control. Losing
+next robot, and a head-anchored label names the robot under control. With
+`--sync` the cycle also includes "all robots", so every robot follows the same
+operator. `--view all` shows every robot side by side in one merged Blueprint
+instead of only the focused one. Losing
 focus sends neutral frames and then suspends the stream, so the robot's own
 frame watchdog stops it. A robot that gains focus receives neutral input
 until every controller button is released. The focused robot's Blueprint,

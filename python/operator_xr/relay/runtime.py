@@ -13,13 +13,18 @@ from typing import Any, Callable, Mapping, Sequence
 from ..session import DEFAULT_XR_STREAMS, BridgeConfig, VideoFeedConfig, XrSession
 from .links import FocusedVideo, RobotEndpoint, RobotLink, VideoTap
 from .policy import (
+    ALL,
     FOCUS_LABEL_ID,
     RELAY_BLUEPRINT_ID,
     FocusController,
+    MergeEntry,
     Outgoing,
     focus_label,
+    merge_blueprints,
+    namespaced_values,
     restrict_streams,
     rewrite_blueprint,
+    split_namespace,
     union_streams,
 )
 from .servers import AnnexBPipe, AssetProxy
@@ -27,6 +32,7 @@ from .servers import AnnexBPipe, AssetProxy
 log = logging.getLogger("operator_xr.relay")
 
 VIDEO_MATCH_KEYS = ("codec", "width", "height", "stereo")
+VIEWS = ("focused", "all")
 
 
 @dataclass(frozen=True)
@@ -51,6 +57,15 @@ class RelayConfig:
     connect_timeout: float = 10.0
     #: Override the requested XR streams (default: union of the robots').
     streams: tuple[str, ...] | None = None
+    #: Add "all robots" to the focus cycle: every robot follows the operator.
+    sync: bool = False
+    #: Starting focus: a robot name, or "*" (all robots, needs ``sync``).
+    initial_focus: str | None = None
+    #: "focused": the headset shows the primary focused robot's Blueprint.
+    #: "all": one merged Blueprint shows every robot side by side.
+    view: str = "focused"
+    #: Distance between robot scenes in the "all" view, metres along X.
+    spacing: float = 1.0
 
     def __post_init__(self) -> None:
         robots = tuple(self.robots)
@@ -63,6 +78,10 @@ class RelayConfig:
         object.__setattr__(self, "robots", robots)
         if self.gap_timeout <= 0:
             raise ValueError("gap_timeout must be positive")
+        if self.view not in VIEWS:
+            raise ValueError(f"view must be one of {VIEWS}")
+        if self.initial_focus == ALL and not self.sync:
+            raise ValueError("initial_focus='*' needs sync=True")
 
 
 def _focus_hint(config: RelayConfig) -> str:
@@ -108,7 +127,10 @@ class Relay:
             [robot.name for robot in config.robots],
             focus_hand=config.focus_hand,
             focus_input=config.focus_input,
+            sync=config.sync,
+            initial=config.initial_focus,
         )
+        self._merged_keys: frozenset[str] = frozenset()
 
     # -- lifecycle -----------------------------------------------------------
     def start(self) -> "Relay":
@@ -155,7 +177,7 @@ class Relay:
         )
         self.session.start()
         if self._video is not None:
-            self._video.set_focus(self.focus.focused)
+            self._video.set_focus(self.focus.primary)
         self._publish_focus_blueprint()
         self._events_thread = threading.Thread(target=self._pump_events, name="relay-events", daemon=True)
         self._events_thread.start()
@@ -255,6 +277,7 @@ class Relay:
             self._dispatch(out)
 
     def set_focus(self, name: str) -> None:
+        """Focus one robot by name, or every robot with ``"*"`` (sync mode)."""
         with self._focus_lock:
             out = self.focus.set_focus(name)
         self._dispatch(out)
@@ -265,28 +288,31 @@ class Relay:
             if link is not None:
                 link.send_frame(restrict_streams(frame, self._streams.get(name, DEFAULT_XR_STREAMS)))
         if out.focus_changed:
-            log.info("focus -> %s", self.focus.focused)
+            log.info("focus -> %s", ", ".join(self.focus.focused))
             if self._video is not None:
-                self._video.set_focus(self.focus.focused)
+                self._video.set_focus(self.focus.primary)
             self._publish_focus_blueprint()
 
     # -- Blueprint -------------------------------------------------------------
+    def _label(self) -> dict[str, Any]:
+        name = self.focus.focus_name
+        if len(self.focus.focused) == 1 and not self._links[name].connected:
+            name = f"{name} (disconnected)"
+        index, count = self.focus.position
+        return focus_label(name, index, count, _focus_hint(self.config))
+
     def _publish_focus_blueprint(self) -> None:
-        session = self.session
-        if session is None or self._assets is None:
+        if self.session is None or self._assets is None:
             return
-        native = session._native
+        if self.config.view == "all":
+            self._publish_merged_blueprint()
+            return
+        native = self.session._native
         with self._blueprint_lock:
-            name = self.focus.focused
+            name = self.focus.primary
             link = self._links[name]
             blueprint, state = link.snapshot() if link.connected else (None, None)
-            names = self.focus.names
-            label = focus_label(
-                name if link.connected else f"{name} (disconnected)",
-                names.index(name),
-                len(names),
-                _focus_hint(self.config),
-            )
+            label = self._label()
             self._relay_revision += 1
             rewritten = rewrite_blueprint(
                 blueprint,
@@ -317,6 +343,54 @@ class Relay:
             if owner is not None and state is not None:
                 self._publish_state(native, state)
 
+    def _publish_merged_blueprint(self) -> None:
+        native = self.session._native
+        with self._blueprint_lock:
+            snapshots = {name: link.snapshot() if link.connected else (None, None)
+                         for name, link in self._links.items()}
+            entries = [MergeEntry(name, link.endpoint.host, snapshots[name][0])
+                       for name, link in self._links.items()]
+            primary = self.focus.primary
+            self._relay_revision += 1
+            merged = merge_blueprints(
+                entries,
+                primary=primary,
+                asset_port=self._assets.port,
+                label=self._label(),
+                spacing=self.config.spacing,
+                video_robot=primary if primary in self._video_robots else None,
+                relay_revision=self._relay_revision,
+            )
+            try:
+                native.set_blueprint_json(json.dumps(merged.payload, separators=(",", ":")))
+            except ValueError as error:
+                log.warning("merged Blueprint rejected: %s", error)
+                merged = merge_blueprints(
+                    [], primary=primary, asset_port=self._assets.port, label=self._label(),
+                    spacing=self.config.spacing, video_robot=None, relay_revision=self._relay_revision,
+                )
+                native.set_blueprint_json(json.dumps(merged.payload, separators=(",", ":")))
+            for route in merged.assets:
+                self._assets.register(route)
+            self._merged_keys = merged.bound_keys
+            self._active = (RELAY_BLUEPRINT_ID, self._relay_revision, None)
+            patch: dict[str, Any] = {}
+            for name, (_blueprint, state) in snapshots.items():
+                if state is not None:
+                    patch.update(namespaced_values(name, state.get("values") or {}, self._merged_keys))
+            self._update_merged(native, patch)
+
+    def _update_merged(self, native: Any, patch: Mapping[str, Any], timestamp_ns: int | None = None) -> None:
+        if not patch:
+            return
+        try:
+            native.update_blueprint_values_json(
+                json.dumps(patch, separators=(",", ":")),
+                int(timestamp_ns if timestamp_ns is not None else time.time_ns()),
+            )
+        except ValueError as error:
+            log.debug("merged BlueprintState not relayed: %s", error)
+
     def _publish_state(self, native: Any, state: Mapping[str, Any]) -> None:
         active = self._active
         if active is None or active[2] is None:
@@ -328,28 +402,63 @@ class Relay:
         except ValueError as error:
             log.debug("BlueprintState not relayed: %s", error)
 
+    def _shows(self, name: str) -> bool:
+        return self.config.view == "all" or name == self.focus.primary
+
     def _on_link_blueprint(self, link: RobotLink, _blueprint: Any) -> None:
-        if link.name == self.focus.focused:
+        if self._shows(link.name):
             self._publish_focus_blueprint()
 
     def _on_link_state(self, link: RobotLink, state: Mapping[str, Any]) -> None:
-        if link.name != self.focus.focused or self.session is None:
+        if self.session is None or not self._shows(link.name):
             return
         with self._blueprint_lock:
-            if self._active is not None and self._active[2] == link.name:
+            if self.config.view == "all":
+                blueprint, _ = link.snapshot()
+                if blueprint is None or state.get("blueprint_id") != blueprint.get("blueprint_id"):
+                    return
+                patch = namespaced_values(link.name, state.get("values") or {}, self._merged_keys)
+                self._update_merged(self.session._native, patch, state.get("timestamp_ns"))
+            elif self._active is not None and self._active[2] == link.name:
                 self._publish_state(self.session._native, state)
 
     def _on_link_connected(self, link: RobotLink) -> None:
         with self._focus_lock:
             self.focus.relatch(link.name)
-        if link.name == self.focus.focused:
+        if self._shows(link.name):
             self._publish_focus_blueprint()
 
     def _on_link_disconnected(self, link: RobotLink) -> None:
         with self._focus_lock:
             self.focus.relatch(link.name)
-        if link.name == self.focus.focused and not self._stop.is_set():
+        if self._shows(link.name) and not self._stop.is_set():
             self._publish_focus_blueprint()
+
+    def _route_event(self, event: dict[str, Any]) -> tuple[RobotLink, dict[str, Any]] | None:
+        """Which robot an event belongs to, rewritten into that robot's own ids."""
+        with self._blueprint_lock:
+            active = self._active
+        if active is None:
+            return None
+        if event.get("blueprint_id") != active[0] or event.get("blueprint_revision") != active[1]:
+            return None
+        if self.config.view != "all":
+            if active[2] is None:
+                return None
+            return self._links[active[2]], event
+        parts = split_namespace(str(event.get("component_id", "")))
+        if parts is None or parts[0] not in self._links:
+            return None
+        link = self._links[parts[0]]
+        blueprint, _ = link.snapshot()
+        if blueprint is None:
+            return None
+        return link, dict(
+            event,
+            component_id=parts[1],
+            blueprint_id=blueprint.get("blueprint_id"),
+            blueprint_revision=blueprint.get("revision"),
+        )
 
     def _pump_events(self) -> None:
         native = self.session._native
@@ -368,23 +477,20 @@ class Relay:
                 continue
             if not isinstance(event, dict) or event.get("component_id") == FOCUS_LABEL_ID:
                 continue
-            with self._blueprint_lock:
-                active = self._active
-            if active is None or active[2] is None or active[0] == RELAY_BLUEPRINT_ID:
-                continue
-            if event.get("blueprint_id") != active[0] or event.get("blueprint_revision") != active[1]:
-                continue
-            self._links[active[2]].send_event(event)
+            routed = self._route_event(event)
+            if routed is not None:
+                routed[0].send_event(routed[1])
 
     # -- introspection -----------------------------------------------------------
     def status(self) -> dict[str, Any]:
         return {
-            "focused": self.focus.focused,
+            "focused": list(self.focus.focused),
             "latched": self.focus.latched,
             "focus_changes": self.focus.focus_changes,
             "robots": {
                 name: {
                     "connected": link.connected,
+                    "latched": self.focus.is_latched(name),
                     "frames_sent": link.frames_sent,
                     "video": name in self._video_robots,
                     "last_error": link.last_error,

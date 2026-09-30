@@ -9,7 +9,12 @@ import urllib.request
 from operator_xr.relay import Relay, RelayConfig, RobotEndpoint
 from operator_xr.relay.links import FocusedVideo
 from operator_xr.relay.policy import (
+    ALL,
     FOCUS_LABEL_ID,
+    MergeEntry,
+    merge_blueprints,
+    namespaced_values,
+    split_namespace,
     MAX_COMPONENTS,
     RELAY_BLUEPRINT_ID,
     AssetRoute,
@@ -134,7 +139,7 @@ class FocusControllerTests(unittest.TestCase):
         # Y pressed while the grip is still held.
         out = focus.on_frame(frame(left=controller(by_button=1.0), right=controller(grip=1.0)))
         self.assertTrue(out.focus_changed)
-        self.assertEqual(focus.focused, "b")
+        self.assertEqual(focus.focused, ("b",))
         targets = [name for name, _ in out.sends]
         self.assertEqual(targets, ["a", "a", "b"])
         for _, sent in out.sends:
@@ -163,7 +168,7 @@ class FocusControllerTests(unittest.TestCase):
         for expected in ("b", "c", "a"):
             focus.on_frame(pressed)
             focus.on_frame(released)
-            self.assertEqual(focus.focused, expected)
+            self.assertEqual(focus.focused, (expected,))
         self.assertEqual(focus.focus_changes, 3)
 
     def test_single_robot_never_switches_and_focus_input_can_be_disabled(self):
@@ -186,11 +191,146 @@ class FocusControllerTests(unittest.TestCase):
         self.assertEqual([(name, grip_of(sent)) for name, sent in out.sends], [("a", 0.0)] * 3)
         self.assertTrue(focus.latched)
         focus.on_frame(frame())
-        focus.relatch("b")  # not focused: no effect
+        focus.relatch("b")  # not focused: the focused robot is unaffected
         self.assertFalse(focus.latched)
         focus.relatch("a")
         self.assertTrue(focus.latched)
         self.assertFalse(focus.set_focus("a").focus_changed)
+
+
+class SyncFocusTests(unittest.TestCase):
+    def test_cycle_includes_all_robots_only_in_sync_mode(self):
+        plain = FocusController(["a", "b"])
+        self.assertEqual(plain.targets, [("a",), ("b",)])
+        with self.assertRaisesRegex(ValueError, "sync"):
+            plain.set_focus(ALL)
+        with self.assertRaisesRegex(ValueError, "sync"):
+            FocusController(["a", "b"], initial=ALL)
+        with self.assertRaises(ValueError):
+            FocusController(["a", ALL])
+        synced = FocusController(["a", "b"], sync=True, initial=ALL)
+        self.assertEqual(synced.focused, ("a", "b"))
+        self.assertEqual((synced.focus_name, synced.primary, synced.position), ("all robots", "a", (2, 3)))
+        with self.assertRaises(ValueError):
+            synced.set_focus(["a", "ghost"])
+        self.assertFalse(synced.set_focus(["b", "a"]).focus_changed)  # same set, any order
+        self.assertEqual(FocusController(["a"], sync=True).targets, [("a",)])
+
+    def test_all_robots_follow_the_same_stream_with_their_own_latch(self):
+        focus = FocusController(["a", "b"], sync=True, initial=ALL)
+        out = focus.on_frame(frame(right=controller(grip=1.0)))
+        self.assertEqual([(name, grip_of(sent)) for name, sent in out.sends], [("a", 0.0), ("b", 0.0)])
+        focus.on_frame(frame())
+        out = focus.on_frame(frame(right=controller(grip=1.0)))
+        self.assertEqual([(name, grip_of(sent)) for name, sent in out.sends], [("a", 1.0), ("b", 1.0)])
+        self.assertIs(out.sends[0][1], out.sends[1][1])  # one shared frame, not N copies
+
+    def test_joining_robot_is_latched_while_the_staying_robot_keeps_moving(self):
+        focus = FocusController(["a", "b"], sync=True)
+        focus.on_frame(frame())
+        focus.on_frame(frame(right=controller(grip=1.0)))  # a moving
+        focus.on_frame(frame(left=controller(by_button=1.0), right=controller(grip=1.0)))  # -> b
+        focus.on_frame(frame(right=controller(grip=0.0)))
+        focus.on_frame(frame(right=controller(grip=1.0)))  # b moving
+        out = focus.on_frame(frame(left=controller(by_button=1.0), right=controller(grip=1.0)))  # -> all
+        self.assertTrue(out.focus_changed)
+        self.assertEqual(focus.focused, ("a", "b"))
+        self.assertEqual([(name, grip_of(sent)) for name, sent in out.sends], [("a", 0.0), ("b", 1.0)])
+        self.assertTrue(focus.is_latched("a"))
+        self.assertFalse(focus.is_latched("b"))
+        # Back to a alone: b is released, a (still latched) waits for a release.
+        out = focus.on_frame(frame(left=controller(by_button=0.0), right=controller(grip=1.0)))
+        out = focus.on_frame(frame(left=controller(by_button=1.0), right=controller(grip=1.0)))
+        self.assertEqual(focus.focused, ("a",))
+        self.assertEqual([name for name, _ in out.sends], ["b", "b", "b", "a"])
+        self.assertTrue(all(grip_of(sent) == 0.0 for _, sent in out.sends))
+
+    def test_gap_releases_every_focused_robot(self):
+        focus = FocusController(["a", "b"], sync=True, initial=ALL, release_frames=1)
+        focus.on_frame(frame())
+        focus.on_frame(frame(right=controller(grip=1.0)))
+        out = focus.on_gap()
+        self.assertEqual([(name, grip_of(sent)) for name, sent in out.sends], [("a", 0.0), ("b", 0.0)])
+        self.assertTrue(focus.is_latched("a") and focus.is_latched("b"))
+        focus.relatch()
+        self.assertTrue(focus.latched)
+
+
+class MergeBlueprintTests(unittest.TestCase):
+    def scene(self, blueprint_id="so101"):
+        return {
+            "schema": "operator.blueprint.v1", "blueprint_id": blueprint_id, "revision": 1,
+            "components": [
+                {"id": "ground", "type": "ground_grid", "properties": {"placement_target": "arm"},
+                 "transform": {"position": [0.0, 0.0, -0.45]}},
+                {"id": "lighting", "type": "model_lighting", "properties": {}},
+                {"id": "arm", "type": "robot_model", "anchor": "world",
+                 "transform": {"position": [0.0, 0.75, -0.45], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+                 "properties": {"asset_sha256": "ab" * 32, "asset_size": 10, "asset_port": 8001},
+                 "bindings": {"joint_positions": "arm.joints", "base_pose": "arm.base", "sample": "arm.sample"}},
+                {"id": "status", "type": "label", "anchor": "left_controller", "bindings": {"text": "ui.status"}},
+                {"id": "home", "type": "menu_item", "properties": {"item_key": "home", "title": "Home"},
+                 "bindings": {"value": "ui.home"}},
+                {"id": "video", "type": "video_panel", "properties": {}},
+            ],
+        }
+
+    def merged(self, **overrides):
+        options = dict(primary="beta", asset_port=9000, label=focus_label("all robots", 2, 3, ""),
+                       spacing=1.0, video_robot="beta", relay_revision=5)
+        options.update(overrides)
+        return merge_blueprints(
+            [MergeEntry("alpha", "10.0.0.1", self.scene()), MergeEntry("beta", "10.0.0.2", self.scene()),
+             MergeEntry("gamma", "10.0.0.3", None)],
+            **options,
+        )
+
+    def test_same_program_twice_is_namespaced_and_spread_out(self):
+        result = self.merged()
+        payload = result.payload
+        self.assertEqual((payload["blueprint_id"], payload["revision"]), (RELAY_BLUEPRINT_ID, 5))
+        by_id = {c["id"]: c for c in payload["components"]}
+        self.assertEqual(by_id["alpha:arm"]["transform"]["position"], [-1.0, 0.75, -0.45])
+        self.assertEqual(by_id["beta:arm"]["transform"]["position"], [0.0, 0.75, -0.45])
+        self.assertEqual(by_id["alpha:ground"]["transform"]["position"], [-1.0, 0.0, -0.45])
+        self.assertEqual(by_id["alpha:ground"]["properties"]["placement_target"], "alpha:arm")
+        self.assertEqual(by_id["alpha:home"]["properties"]["item_key"], "alpha:home")
+        self.assertEqual(by_id["alpha:home"]["properties"]["title"], "alpha: Home")
+        self.assertEqual(by_id["alpha:arm"]["bindings"]["joint_positions"], "alpha:arm.joints")
+        self.assertEqual(by_id["alpha:arm"]["properties"]["asset_port"], 9000)
+        self.assertEqual(sorted(route.host for route in result.assets), ["10.0.0.1", "10.0.0.2"])
+        # Hand-anchored UI and singletons come from the primary robot only.
+        self.assertIn("beta:status", by_id)
+        self.assertNotIn("alpha:status", by_id)
+        self.assertIn("beta:lighting", by_id)
+        self.assertNotIn("alpha:lighting", by_id)
+        self.assertIn("beta:video", by_id)
+        self.assertNotIn("alpha:video", by_id)
+        self.assertEqual(payload["components"][-1]["id"], FOCUS_LABEL_ID)
+        self.assertIn("alpha:arm.joints", result.bound_keys)
+        self.assertNotIn("alpha:ui.status", result.bound_keys)
+        self.assertIn("beta:ui.status", result.bound_keys)
+
+    def test_video_panel_needs_relayable_video_and_limits_hold(self):
+        by_id = {c["id"] for c in self.merged(video_robot=None).payload["components"]}
+        self.assertFalse(any(name.endswith(":video") for name in by_id))
+        crowded = {"schema": "operator.blueprint.v1", "blueprint_id": "x", "revision": 1,
+                   "components": [{"id": f"l{i}", "type": "label"} for i in range(200)]
+                   + [{"id": "odd", "type": "not_a_primitive"}, "junk"]}
+        result = merge_blueprints([MergeEntry("a", "h", crowded), MergeEntry("b", "h", crowded)],
+                                  primary="a", asset_port=1, label=focus_label("a", 0, 2, ""),
+                                  spacing=1.0, video_robot=None, relay_revision=1)
+        self.assertEqual(len(result.payload["components"]), MAX_COMPONENTS)
+        self.assertEqual(result.payload["components"][-1]["id"], FOCUS_LABEL_ID)
+
+    def test_namespaced_values_and_split(self):
+        bound = frozenset({"alpha:arm.joints"})
+        self.assertEqual(namespaced_values("alpha", {"arm.joints": [1.0], "ui.status": "x"}, bound),
+                         {"alpha:arm.joints": [1.0]})
+        self.assertEqual(split_namespace("alpha:home"), ("alpha", "home"))
+        self.assertEqual(split_namespace("alpha:a:b"), ("alpha", "a:b"))
+        for bad in ("home", ":home", "alpha:"):
+            self.assertIsNone(split_namespace(bad))
 
 
 class BlueprintRewriteTests(unittest.TestCase):
@@ -287,6 +427,10 @@ class RelayStartupTests(unittest.TestCase):
             RelayConfig(robots=("a=h",))
         with self.assertRaises(ValueError):
             RelayConfig(robots=(RobotEndpoint("a", "h"),), gap_timeout=0)
+        with self.assertRaises(ValueError):
+            RelayConfig(robots=(RobotEndpoint("a", "h"),), view="grid")
+        with self.assertRaises(ValueError):
+            RelayConfig(robots=(RobotEndpoint("a", "h"),), initial_focus="*")
 
     def test_start_fails_cleanly_when_a_robot_does_not_answer(self):
         with socket.socket() as closed:

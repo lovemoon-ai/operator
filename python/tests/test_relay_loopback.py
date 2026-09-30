@@ -138,6 +138,7 @@ class FakeHeadset:
         self.descriptor = json.loads(payload)
         self.frame_id = 0
         self.blueprints: list[dict] = []
+        self.states: list[dict] = []
         self._lock = threading.Lock()
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
@@ -149,8 +150,15 @@ class FakeHeadset:
                 if command == "Blueprint" and payload and payload != b"null":
                     with self._lock:
                         self.blueprints.append(json.loads(payload))
+                elif command == "BlueprintState":
+                    with self._lock:
+                        self.states.append(json.loads(payload))
         except (OSError, ConnectionError, ValueError):
             return
+
+    def latest_state(self) -> dict | None:
+        with self._lock:
+            return self.states[-1] if self.states else None
 
     def latest_blueprint(self) -> dict | None:
         with self._lock:
@@ -240,6 +248,8 @@ class FrameLog:
 
 @unittest.skipUnless(HAS_NATIVE, "requires the built operator_xr native extension")
 class RelayLoopbackTests(unittest.TestCase):
+    RELAY_OPTIONS: dict = {}
+
     def setUp(self) -> None:
         for attempt in range(3):
             try:
@@ -265,6 +275,7 @@ class RelayLoopbackTests(unittest.TestCase):
             pose_udp_port=ports.udp(),
             telemetry_port=ports.tcp(),
             video_port=ports.tcp(),
+            **self.RELAY_OPTIONS,
         )
         ports.release()
         self.robot_a = _robot(config_a)
@@ -347,7 +358,7 @@ class RelayLoopbackTests(unittest.TestCase):
         self.assertIsNotNone(event)
         self.assertEqual((event.component_id, event.action), ("beta-home", "home"))
         self.assertIsNone(self.robot_a.blueprint.poll_event(0.1))
-        self.assertEqual(self.relay.status()["focused"], "beta")
+        self.assertEqual(self.relay.status()["focused"], ["beta"])
 
     def test_upstream_gap_releases_focused_robot(self):
         headset = self.headset
@@ -414,6 +425,62 @@ class RelayLoopbackTests(unittest.TestCase):
         self.assertTrue(any(b"beta-sps" in nal for nal in seen))
         for _ in range(20):
             self.assertNotIn(b"alpha", read_timed_nal(video).nal)
+
+
+@unittest.skipUnless(HAS_NATIVE, "requires the built operator_xr native extension")
+class RelaySyncLoopbackTests(unittest.TestCase):
+    """Sync mode + merged view: both robots follow the operator and are both shown."""
+
+    RELAY_OPTIONS = {"sync": True, "initial_focus": "*", "view": "all", "spacing": 1.2}
+    setUp = RelayLoopbackTests.setUp
+    _start_stack = RelayLoopbackTests._start_stack
+
+    def test_both_robots_follow_and_both_are_shown(self):
+        headset = self.headset
+        merged = _wait(lambda: (b := headset.latest_blueprint())
+                       and {"alpha:alpha-status", "beta:beta-status"} <= {c["id"] for c in b["components"]} and b)
+        self.assertTrue(merged, f"no merged Blueprint; last={headset.latest_blueprint()}")
+        self.assertEqual(merged["blueprint_id"], "operator_relay")
+        by_id = {c["id"]: c for c in merged["components"]}
+        self.assertEqual(by_id["alpha:alpha-status"]["transform"]["position"][0], -0.6)
+        self.assertEqual(by_id["beta:beta-status"]["transform"]["position"][0], 0.6)
+        self.assertEqual(by_id["beta:beta-home"]["properties"]["title"], "beta: Home")
+        self.assertIn("all robots", by_id[FOCUS_LABEL_ID]["properties"]["text"])
+
+        # One motion drives both robots, after both latches clear.
+        headset.hold(right=_controller(grip=1.0))
+        self.assertTrue(_wait(lambda: self.log_a.frames and self.log_b.frames))
+        self.assertEqual(set(self.log_a.grips() + self.log_b.grips()), {0.0})
+        headset.hold()
+        headset.hold(right=_controller(grip=1.0))
+        self.assertTrue(_wait(lambda: 1.0 in self.log_a.grips() and 1.0 in self.log_b.grips()))
+        # Each still receives only its own requested streams.
+        headset.hold(right=_controller(grip=1.0), body=True)
+        self.assertTrue(_wait(lambda: any(f.body is not None for f in self.log_a.frames)))
+        self.assertTrue(all(f.body is None for f in self.log_b.frames))
+
+        # Robot state reaches the headset under the robot's namespace.
+        self.robot_b.blueprint.update({"beta_home": True})
+        state = _wait(lambda: (st := headset.latest_state()) and st["values"].get("beta:beta_home") is True and st)
+        self.assertTrue(state, f"namespaced state never arrived; last={headset.latest_state()}")
+        self.assertEqual(state["blueprint_id"], "operator_relay")
+
+        # A menu event on beta's namespaced item reaches beta, in beta's own ids.
+        headset.send_event(headset.latest_blueprint(), "beta:beta-home", 1)
+        event = self.robot_b.blueprint.poll_event(2.0)
+        self.assertIsNotNone(event)
+        self.assertEqual((event.blueprint_id, event.component_id), ("beta-ui", "beta-home"))
+        self.assertIsNone(self.robot_a.blueprint.poll_event(0.1))
+
+        # Y cycles all -> alpha alone: beta is released and gets nothing more.
+        headset.hold(left=_controller(by_button=1.0))
+        self.assertTrue(_wait(lambda: self.relay.status()["focused"] == ["alpha"]))
+        time.sleep(0.2)
+        beta_count = len(self.log_b.frames)
+        headset.hold(right=_controller(grip=1.0))
+        time.sleep(0.2)
+        self.assertEqual(len(self.log_b.frames), beta_count)
+        self.assertEqual(self.log_b.grips()[-1], 0.0)
 
 
 if __name__ == "__main__":

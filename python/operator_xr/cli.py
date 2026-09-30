@@ -32,6 +32,23 @@ def _add_relay_arguments(relay: argparse.ArgumentParser) -> None:
         default="left:by_button",
         help="HAND:INPUT that moves focus to the next robot, or 'none' (default: left:by_button, the Y button)",
     )
+    relay.add_argument(
+        "--sync",
+        action="store_true",
+        help="add 'all robots' to the focus cycle: every robot follows the operator",
+    )
+    relay.add_argument(
+        "--initial-focus",
+        default=None,
+        help="robot name to focus first, or '*' for all robots (needs --sync)",
+    )
+    relay.add_argument(
+        "--view",
+        choices=("focused", "all"),
+        default="focused",
+        help="headset shows the focused robot's UI, or every robot side by side",
+    )
+    relay.add_argument("--spacing", type=float, default=1.0, help="metres between robots in --view all")
     relay.add_argument("--log-level", default="info")
 
 
@@ -75,6 +92,10 @@ def _relay_options(args: argparse.Namespace) -> dict:
         "asset_port": args.asset_port,
         "focus_hand": focus_hand,
         "focus_input": focus_input,
+        "sync": args.sync,
+        "initial_focus": args.initial_focus,
+        "view": args.view,
+        "spacing": args.spacing,
     }
 
 

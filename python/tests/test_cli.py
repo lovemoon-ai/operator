@@ -59,6 +59,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual((options["focus_hand"], options["focus_input"]), ("right", "ax_button"))
         cli.main(["relay", "--robot", "a=h", "--focus-button", "none"])
         self.assertIsNone(calls[1][1]["focus_input"])
+        self.assertEqual((options["sync"], options["view"], options["initial_focus"]), (False, "focused", None))
+        cli.main(["relay", "--robot", "a=h", "--robot", "b=g", "--sync", "--initial-focus", "*",
+                  "--view", "all", "--spacing", "1.5"])
+        synced = calls[2][1]
+        self.assertEqual((synced["sync"], synced["initial_focus"], synced["view"], synced["spacing"]),
+                         (True, "*", "all", 1.5))
 
     def test_relay_rejects_bad_focus_button_and_missing_robot(self) -> None:
         with self.assertRaises(SystemExit):

@@ -7,9 +7,10 @@ host-side component, and it changes nothing else:
 - **The APK is unchanged.** The headset sees one ordinary `XrSession` host.
 - **Robot programs are unchanged.** Every robot program built on `XrSession`
   sees one ordinary headset.
-- **Headset-owned control focus** decides which robot receives motion. The
-  relay implements it with the same rules the headset uses today: suspended
-  streams, neutral input, and deadman latching.
+- **Headset-owned control focus** decides which robots receive motion: one
+  robot at a time, or, in sync mode, all robots following the same operator.
+  The relay implements it with the same rules the headset uses today:
+  suspended streams, neutral input, and deadman latching.
 
 ```text
                          one host session                       N ordinary headset sessions
@@ -49,13 +50,50 @@ Data only flows to the host that declared it (overview principle 3). A robot
 that did not request `body` never receives the operator's body pose just
 because another robot behind the relay did.
 
+## Focus sets and views
+
+The focus is a set of robots. The focus button cycles through the targets
+`robot 1 → robot 2 → … → robot N`. With `sync` enabled, the cycle also
+contains `all robots`, and `initial_focus="*"` starts there. Every robot in
+the set receives the same frame, filtered to that robot's own streams. Latches
+are per robot: a robot that joins the set is latched, while robots that stay
+in the set across a change keep moving. The primary robot is the first in
+the set. It provides the video and the hand- or head-anchored UI.
+
+The view (`view`) decides what the headset shows:
+
+| View | Headset Blueprint |
+| --- | --- |
+| `focused` (default) | The primary robot's own Blueprint, passed through with its ids, as described above. |
+| `all` | One relay-owned Blueprint (`operator_relay`) that merges every connected robot. |
+
+In the `all` view:
+
+- Component ids and bound state keys are prefixed (`alpha:arm`,
+  `alpha:arm.joints`), as are component references (`placement_target`,
+  `item_key`), so two copies of the same program never collide.
+- World-anchored scenes are spread along X, `spacing` metres apart and
+  centred on the operator.
+- Hand- and head-anchored components, and singleton primitives (lighting,
+  video panel, controller help, `input_binding`, ...), come only from the
+  primary robot.
+- Menu items from every robot share the system menu, titled with the robot
+  name.
+- Each robot's `BlueprintState` becomes a namespaced patch on the merged state.
+- Events are routed back by prefix and rewritten into that robot's own
+  Blueprint id, revision, and component id.
+
+The relay republishes the merged Blueprint when a robot's structure,
+connection, or the focus changes. The last happens because the focus label and
+the primary-owned components change.
+
 ## Control focus and safety
 
 Principle 5 of the overview says the headset owns control arbitration. The
 relay is the headset's arbiter for everything behind it. No robot program
 can take focus.
 
-- **Only the focused robot receives frames.** For every other robot the
+- **Only focused robots receive frames.** For every other robot the
   stream is suspended with the connection kept open. This is exactly what
   the APK does when it suspends teleop, so the robot's own frame watchdog
   (`control_loop.run`: 0.5 s) stops it.
@@ -64,9 +102,10 @@ can take focus.
   withholds hands, body, and motion trackers. The robot's bridge is
   latest-wins, so the last frame a robot outside the focus can read, even
   through `XrSession.latest()`, is neutral rather than a held grip.
-- **The latch.** The focused robot starts latched. It re-latches after a
-  focus change, after reconnecting, and after an upstream frame gap
-  (`gap_timeout`, 0.25 s, which also releases it with neutral frames). While
+- **The latch.** Every robot starts latched. A robot re-latches when it
+  joins the focus set, after reconnecting, and after an upstream frame gap
+  (`gap_timeout`, 0.25 s, which also releases every focused robot with
+  neutral frames). While
   latched it receives neutral frames, until no controller button (grip,
   trigger, face buttons) is held. Only then does the real stream resume.
   Moving focus while squeezing the grip therefore never starts the next
@@ -113,7 +152,13 @@ operator relay \
   --robot arm_a=192.168.1.21:63901 \
   --robot arm_b=192.168.1.22:63901#wrist \
   --focus-button left:by_button
+# every arm follows the operator, all shown side by side:
+operator relay --robot a=... --robot b=... --sync --initial-focus '*' --view all
 ```
+
+A runnable demo, with two or more MuJoCo SO-101 arms following one operator,
+lives in the `so101-1toN` project outside this repository. Its
+`main.py --check` runs the whole stack headless.
 
 - The headset connects to the relay (it is discovered as `operator-relay`).
   Headsets must not also connect directly to the robots. An `XrSession`
@@ -186,9 +231,9 @@ must treat as "hold". Hosts would not change otherwise. The relay's
 
 These are proposed work items. No issues have been created for them.
 
-1. Relay: merged Blueprint that shows every robot at once (namespaced ids and
-   state keys, per-robot placement, events routed by prefix). The singleton
-   primitives and the 256-component limit need an explicit policy.
+1. Relay `all` view: let the operator place robot scenes (today the layout is
+   a fixed spacing along X), and add per-robot video in the merged view once
+   the headset can decode several streams.
 2. Relay: forward `capture_streams` (headset camera) to the focused robot,
    with the grant made to the relay host.
 3. Relay: pick up a changed `xr_stream` request after a robot restarts
