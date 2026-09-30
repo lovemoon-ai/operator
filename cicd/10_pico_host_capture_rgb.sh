@@ -20,6 +20,8 @@
 #
 # Options: --mode push|record|both (default both), --schedule hz:s,...,
 #   --serial, --apk, --skip-install, --max-bitrate bps, --port-base N,
+#   --allow-uninstall (uninstall first, wiping app data, when install -r is
+#   refused for a newer versionCode / other signature; off by default),
 #   --stop-package <pkg> (force-stop an app that holds the foreground; PICO
 #   refuses to launch over it). Artifacts: tests/logs/pico-host-capture-*/.
 #
@@ -37,6 +39,7 @@ SCHEDULE=4:8,1:8,4:8
 SERIAL="${ADB_SERIAL:-}"
 APK="$ROOT/xr/build/pico_test/Operator.apk"
 SKIP_INSTALL=0
+ALLOW_UNINSTALL=0
 MAX_BITRATE=4000000
 PORT_BASE=64900
 STOP_PACKAGES=()
@@ -52,10 +55,11 @@ while [ $# -gt 0 ]; do
     --serial) SERIAL="$2"; shift 2 ;;
     --apk) APK="$2"; shift 2 ;;
     --skip-install) SKIP_INSTALL=1; shift ;;
+    --allow-uninstall) ALLOW_UNINSTALL=1; shift ;;
     --max-bitrate) MAX_BITRATE="$2"; shift 2 ;;
     --port-base) PORT_BASE="$2"; shift 2 ;;
     --stop-package) STOP_PACKAGES+=("$2"); shift 2 ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -122,8 +126,20 @@ except Exception: print("probe did not finish; see probe.log")'
 main_locked() {
   if [ "$SKIP_INSTALL" = 0 ]; then
     [ -f "$APK" ] || { echo "APK not found: $APK (make -C xr build-pico-test)" >&2; return 2; }
-    A uninstall "$PKG" >/dev/null 2>&1   # a newer versionCode from another build blocks -r
-    A install --no-incremental "$APK" || return 2
+    local log="$OUT/install.log"
+    if [ "$ALLOW_UNINSTALL" = 1 ]; then
+      echo "--allow-uninstall: removing $PKG and its data before install"
+      A uninstall "$PKG" >/dev/null 2>&1
+    fi
+    if ! A install -r --no-incremental "$APK" > "$log" 2>&1; then
+      cat "$log" >&2
+      if grep -q -E "INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match" "$log"; then
+        echo "ERROR: the installed $PKG has a newer versionCode or a different signature." >&2
+        echo "       Not uninstalling it (that wipes its data). Rebuild with a higher versionCode," >&2
+        echo "       or rerun with --allow-uninstall once the device owner agrees." >&2
+      fi
+      return 2
+    fi
   fi
   local status=0
   case "$MODE" in
