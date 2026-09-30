@@ -35,6 +35,8 @@ The generator writes checked-in bindings for all three consumers:
 - `rust/crates/teleop-protocol/src/blueprint_spec.rs`
 - `xr/scripts/contracts/blueprint/blueprint_spec.gd`
 
+**Every Blueprint change must update the component reference site in the same
+change** (see "Blueprint component docs" in `AGENTS.md`).
 The component reference site under `docs/blueprint/` (`index.html`, per-component
 Markdown, `llms.txt`, `llms-full.txt`, `spec.json`) is generated from the same
 spec plus the `BlueprintComponent` builder signatures and docstrings in
