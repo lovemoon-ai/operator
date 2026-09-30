@@ -1558,14 +1558,13 @@ func _merge_capture_options(options: Dictionary) -> void:
 
 
 ## The options one capture starts with. capture_options are the user's
-## recording settings; an ingest server's capture_request is applied to a
-## copy, and only for an ingest-only capture, so its limits never reach a local
-## recording (IngestSession.session_options).
+## recording settings; an ingest server's capture_request is applied to a copy
+## so its limits never reach a local recording, while a push in Output = both
+## still gets the requested streams (IngestSession.session_options).
 func _session_capture_options() -> Dictionary:
-	if _ingest == null or not _pipeline.streams_to_ingest():
+	if _ingest == null:
 		return capture_options.duplicate(true)
-	return _ingest.session_options(
-		capture_options, not _pipeline.records_locally(), _last_capture_interaction_mode)
+	return _ingest.session_options(capture_options, _pipeline.output(), _last_capture_interaction_mode)
 
 
 func _upload_config_available() -> bool:

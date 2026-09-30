@@ -66,17 +66,29 @@ func apply_request(request: Dictionary, interaction_mode: String) -> void:
 
 
 ## The options one capture starts with: `recording_options` (the user's
-## settings, never modified) with the server's capture_request applied when
-## the capture is `ingest_only`. A capture that also records locally keeps the
-## user's settings: the local recording is not reduced to the live
-## algorithm's streams or RGB budget. The request is re-planned against the
-## live input source (`interaction_mode`), which may have switched between
-## hands and controllers since it arrived.
-func session_options(recording_options: Dictionary, ingest_only: bool, interaction_mode: String) -> Dictionary:
+## settings, never modified) with the server's capture_request applied for an
+## `output` that streams to ingest (EgoCaptureComposition outputs):
+## - ingest: the request owns the capture - exactly its streams and limits.
+## - both: the push still gets every requested stream, so those are turned on,
+##   but the push limits (audio / body / tracker drops, rgb fps / bitrate /
+##   eye) never reach the local recording and no user stream is turned off.
+## - local: the request does not apply.
+## The request is re-planned against the live input source
+## (`interaction_mode`), which may have switched since it arrived.
+func session_options(recording_options: Dictionary, output: String, interaction_mode: String) -> Dictionary:
 	var options := recording_options.duplicate(true)
-	if not ingest_only or _request.is_empty():
+	if _request.is_empty() or not EgoCaptureComposition.streams_to_ingest(output):
 		return options
-	options.merge(planner.apply_ingest_request(_request, interaction_mode), true)
+	var updates := planner.apply_ingest_request(_request, interaction_mode)
+	if not EgoCaptureComposition.records_locally(output):
+		options.merge(updates, true)
+		return options
+	# Output = both: add the requested streams the live input source can feed.
+	# The plan already turned off the source not in use (hands vs controllers).
+	for option_v in planner.requested_options().keys():
+		var option := str(option_v)
+		if bool(updates.get(option, false)):
+			options[option] = true
 	return options
 
 
