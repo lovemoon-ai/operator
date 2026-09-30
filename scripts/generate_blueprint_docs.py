@@ -545,6 +545,32 @@ def _html_table(headers: tuple[str, ...], rows: list[tuple[str, ...]], code_cols
     return f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
+# Python 3.12+ tokenizes f-strings (and 3.14 t-strings) into START/MIDDLE/END
+# pieces; older versions emit one STRING. Fold them back so the generated
+# site does not depend on the interpreter that runs the generator.
+_STRING_PIECES = tuple(
+    (getattr(tokenize, f"{kind}_START"), getattr(tokenize, f"{kind}_END"))
+    for kind in ("FSTRING", "TSTRING") if hasattr(tokenize, f"{kind}_START")
+)
+
+
+def _python_tokens(source: str):
+    depth, start = 0, None
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if depth == 0:
+            pair = next((p for p in _STRING_PIECES if token.type == p[0]), None)
+            if pair is None:
+                yield token
+                continue
+            start = token.start
+        if token.type in (p[0] for p in _STRING_PIECES):
+            depth += 1
+        elif token.type in (p[1] for p in _STRING_PIECES):
+            depth -= 1
+            if depth == 0:
+                yield tokenize.TokenInfo(tokenize.STRING, "", start, token.end, token.line)
+
+
 def highlight_python(source: str) -> str:
     """Static syntax highlighting (no JavaScript) using the stdlib tokenizer."""
     lines = source.splitlines(keepends=True)
@@ -554,7 +580,7 @@ def highlight_python(source: str) -> str:
     out: list[str] = []
     position = 0
     previous_name = ""
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+    for token in _python_tokens(source):
         if token.type in (tokenize.ENDMARKER, tokenize.DEDENT, tokenize.INDENT):
             continue
         start = offsets[token.start[0] - 1] + token.start[1]
