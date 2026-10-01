@@ -1,5 +1,5 @@
 [package]
-name = "operator"
+name = "operator-xr"
 version.workspace = true
 edition = "2021"
 description = "Shared multi-language Operator SDK core"

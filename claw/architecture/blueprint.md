@@ -189,7 +189,7 @@ reimplementing those behaviors.
 
 The three language surfaces share that core:
 
-- Rust uses `operator::BlueprintPublisher` directly;
+- Rust uses `operator_xr::BlueprintPublisher` directly;
 - Python `XrSession.blueprint` and `HostedBlueprint` call it through
   `pyoperator-native`;
 - C++ uses the `liboperator` C ABI and the RAII wrapper in

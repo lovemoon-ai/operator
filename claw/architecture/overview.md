@@ -8,7 +8,7 @@ Operator has five runtime surfaces:
 - `python/` - Python-first in-process XR, robot, retargeting, and IK API.
 - `web/` - local ingest and review app for ego recordings.
 
-The shared `operator::XrSession` powers Rust, Python and C/C++ sessions. See
+The shared `operator_xr::XrSession` powers Rust, Python and C/C++ sessions. See
 [SDK semantics and capability matrix](sdk-session.md) and the
 [candidate verification report](sdk-session-verification.md) for installation,
 platform coverage and the remaining formal-release gate.

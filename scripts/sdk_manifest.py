@@ -37,6 +37,13 @@ def main():
         'schema': 'operator.sdk_candidate.v1',
         'version': (ROOT / 'VERSION').read_text().strip(),
         'channel': 'candidate', 'publishable': False,
+        'distributions': {
+            'python': {'package': 'operator-xr', 'module': 'operator_xr'},
+            'rust': {'package': 'operator-xr', 'crate': 'operator_xr'},
+            'cpp': {'package': 'operator-xr', 'cmake_package': 'OperatorXR',
+                    'cmake_target': 'OperatorXR::operator_xr', 'library': 'operator_xr',
+                    'c_abi_package': 'operator-xr-c'},
+        },
         'source_commit': git('rev-parse', 'HEAD'),
         'integration_baseline': '005b4ce864bcecb35e93604c8222ae2b084d2b8e',
         'repository': 'https://github.com/lovemoon-ai/operator',

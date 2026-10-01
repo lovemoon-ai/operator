@@ -3,6 +3,10 @@
 Status: **candidate validated on Linux x86_64 and development Thor aarch64;
 full issue remains DOING, formal release NOT APPROVED**.
 
+This report and `sdk-session-manifest.json` describe the **pre-rename**
+`35ee318` artifacts. Later `operator-xr` naming validation is recorded separately
+below; earlier aarch64 results must not be attributed to a renamed binary.
+
 ## Provenance
 
 - Integration baseline: `005b4ce864bcecb35e93604c8222ae2b084d2b8e` (ubuntu main).

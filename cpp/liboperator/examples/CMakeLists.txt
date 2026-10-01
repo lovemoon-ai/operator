@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
 project(operator_consumer LANGUAGES CXX)
-find_package(Operator 1 CONFIG REQUIRED)
+find_package(OperatorXR 1 CONFIG REQUIRED)
 add_executable(operator-session session.cpp)
-target_link_libraries(operator-session PRIVATE operator::operator)
+target_link_libraries(operator-session PRIVATE OperatorXR::operator_xr)

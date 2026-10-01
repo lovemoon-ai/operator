@@ -1,4 +1,4 @@
-use operator::{BridgeConfig, XrSession};
+use operator_xr::{BridgeConfig, XrSession};
 use std::time::Duration;
 
 #[cfg(target_os = "linux")]
@@ -28,7 +28,7 @@ fn lifecycle_inside_tokio_releases_workers_and_validates_timeouts() {
                 .unwrap()
                 .is_none());
             assert!(session.wait_next(0, Some(Duration::MAX)).is_err());
-            assert!(operator::timeout_duration(Some(f64::MAX)).is_err());
+            assert!(operator_xr::timeout_duration(Some(f64::MAX)).is_err());
             session.close().unwrap();
             session.close().unwrap();
             assert!(!session.is_running());

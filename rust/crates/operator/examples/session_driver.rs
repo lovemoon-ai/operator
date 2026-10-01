@@ -1,5 +1,5 @@
 //! Host conformance driver. Uses only the public SDK; wire peers live in tests/sdk.
-use operator::{BridgeConfig, MediaFrame, SessionError, XrSession};
+use operator_xr::{BridgeConfig, MediaFrame, SessionError, XrSession};
 use std::{
     io::{self, BufRead, Write},
     sync::{Arc, Mutex},

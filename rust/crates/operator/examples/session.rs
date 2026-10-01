@@ -1,4 +1,4 @@
-use operator::{BridgeConfig, XrSession};
+use operator_xr::{BridgeConfig, XrSession};
 use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

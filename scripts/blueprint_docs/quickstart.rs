@@ -1,4 +1,4 @@
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::{json, Value};
 
 /// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.

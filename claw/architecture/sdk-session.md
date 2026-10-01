@@ -24,7 +24,7 @@ Direct registry queries on this date:
 - <https://crates.io/api/v1/crates/operator>: 0.6.6 belongs to
   <https://github.com/mkantor/operator>, an unrelated web server. Never recommend
   `operator = "1"` from crates.io. Use an immutable Operator git revision once
-  it is accessible upstream; a future registry release needs an available name.
+  it is accessible upstream; the public SDK package is now named `operator-xr`.
 - <https://api.github.com/repos/lovemoon-ai/operator/releases>: v0.1.3, v0.1.2,
   v0.1.1, quest-v0.1.0-20260608-145910; no 1.x release.
 - `git ls-remote --tags origin 'refs/tags/v1*'`: empty.
@@ -39,9 +39,9 @@ release commits; no version bump, tag or release publication is implied.
 
 ## Implementation sequence
 
-1. Extract the existing Python-native runtime into `operator`; dependencies flow
-   Python/C -> operator -> xr-bridge -> teleop-protocol. xr-bridge does not depend
-   on operator, so this introduces no cycle. Keep existing Python defaults.
+1. Extract the existing Python-native runtime into `operator-xr`; dependencies flow
+   Python/C -> operator-xr -> xr-bridge -> teleop-protocol. xr-bridge does not depend
+   on operator-xr, so this introduces no cycle. Keep existing Python defaults.
 2. Expose synchronous Rust lifecycle, atomic frames, diagnostics, Blueprint,
    capture and media. Extract controller edges at wire ingress before watch
    replacement. Add bounded queues, explicit loss diagnostics and generations.
@@ -53,9 +53,9 @@ release commits; no version bump, tag or release publication is implied.
 
 ## Public surface and semantics
 
-`operator::{XrSession, BridgeConfig, VideoFeedConfig, XrStateFrame,
+`operator_xr::{XrSession, BridgeConfig, VideoFeedConfig, XrStateFrame,
 FrameSnapshot, SessionStats, InputEvent, BlueprintEventEnvelope, MediaFrame}`
-is the Rust entry point. `operator::xr_state` and `operator::streams` expose
+is the Rust entry point. `operator_xr::xr_state` and `operator_xr::streams` expose
 nested public models. Consumers need no Python, watch channel, bridge server,
 or protocol framing. Python retains `operator_xr.XrSession`, `BridgeConfig`, `VideoFeedConfig` and existing capture helpers.
 C++ includes `<operator/operator.hpp>` and uses `operator_sdk::XrSession`.
@@ -165,16 +165,49 @@ ValueError for invalid input and RuntimeError for runtime/unsupported/full queue
 Rust returns SessionError variants. These are language-appropriate representations
 of the same failure; existing Python exception classes have not changed.
 
+## Distribution names and compatibility
+
+All three SDK distributions use **operator-xr**. Python imports `operator_xr`;
+Rust imports `operator_xr` from the Cargo package `operator-xr`. The C ABI build
+package is `operator-xr-c`, producing `liboperator_xr.a` / `liboperator_xr.so`.
+C++ uses `find_package(OperatorXR 1 CONFIG REQUIRED)` and links
+`OperatorXR::operator_xr`. Source directories retain their existing paths.
+
+The C++ namespace `operator_sdk`, `<operator/operator.hpp>` headers and
+`operator_*` C ABI symbols stay compatible. `find_package(Operator)` and
+`operator::operator` remain compatibility entry points to the same installed
+library. `LIBOPERATOR_LIBRARY` / `LIBOPERATOR_BUILD_TESTS` remain accepted as
+legacy build arguments; new builds use `OPERATOR_XR_LIBRARY` /
+`OPERATOR_XR_BUILD_TESTS`. Direct `-loperator` users must relink with
+`-loperator_xr`; previously linked shared-library binaries still need their
+original `liboperator.so`. No wire schema/capability string, runtime default,
+Python CLI command, or version number changes with this package rename.
+
+Rust consumers that need to retain `operator::XrSession` can use a Cargo alias:
+
+```toml
+operator = { package = "operator-xr", git = "https://github.com/lovemoon-ai/operator.git", rev = "SOURCE_COMMIT" }
+```
+
+Use a commit containing the rename; the earlier `35ee318` archive still has the
+old package names. On 2026-10-01, crates.io `operator-xr` and `operator_xr`
+queries returned 404, as did exact `operator` / `operator-xr` recipe queries in
+vcpkg and Conan Center. This is an availability observation, not a reservation
+or publication. crates.io `operator` belongs to an unrelated project. A future
+crates.io release must also package/version the internal dependency graph;
+renaming the facade alone does not make path-only dependencies publishable.
+
 ## Build, install and pin
 
-Use the immutable **source_commit in the candidate artifact manifest**, not the
-checkout's version string. There is currently no published 1.x registry package.
+Use an immutable **source commit containing the naming migration**, not the
+checkout's version string or the earlier pre-rename artifact pin. The verification
+report records the migration pin. There is currently no published 1.x registry package.
 After upstream synchronization makes that commit fetchable, the intended Cargo
 entry is (replace the marker with the exact 40-character manifest commit):
 
 ```toml
 [dependencies]
-operator = { git = "https://github.com/lovemoon-ai/operator.git", rev = "SOURCE_COMMIT" }
+operator-xr = { git = "https://github.com/lovemoon-ai/operator.git", rev = "SOURCE_COMMIT" }
 ```
 
 The monorepo internal path dependencies are resolved by Cargo's git checkout;
@@ -182,21 +215,21 @@ consumers should not list xr-bridge or teleop-protocol dependencies. Until the
 commit is published, use the supplied Git bundle/source artifact to review/build
 the candidate; the GitHub URL above is not yet an available install promise.
 `rust/crates/operator/examples/session.rs` is the minimal real Rust consumer.
-Run `cargo run --locked -p operator --example session` in the source's rust/
+Run `cargo run --locked -p operator-xr --example session` in the source's rust/
 for a five-second session smoke (requires no Python).
 
-Build the C library with `cargo build --locked --release -p operator-c`, then:
+Build the C library with `cargo build --locked --release -p operator-xr-c`, then:
 
 ```sh
 cmake -S cpp/liboperator -B build/operator \
-  -DLIBOPERATOR_LIBRARY="$PWD/rust/target/release/liboperator.a" \
+  -DOPERATOR_XR_LIBRARY="$PWD/rust/target/release/liboperator_xr.a" \
   -DCMAKE_INSTALL_PREFIX="$PWD/operator-sdk"
 cmake --build build/operator
 cmake --install build/operator
 ```
 
 The installed directory can be moved/copied as a unit. Consumers use
-`find_package(Operator 1 CONFIG REQUIRED)` and link `operator::operator`, setting
+`find_package(OperatorXR 1 CONFIG REQUIRED)` and link `OperatorXR::operator_xr`, setting
 CMAKE_PREFIX_PATH to the extracted SDK prefix. They need no Rust source tree.
 `cpp/liboperator/examples/` is a standalone installed-package consumer.
 Python candidate wheels install using `pip install <wheel-file>`; keep candidate
@@ -215,8 +248,8 @@ Release installation, upstream/tag publication and APK builds remain governed
 by `claw/sop/release.md`; missing device results must not be upgraded to PASS.
 
 
-Candidate source pin: `35ee3189cf6f68f524e739177728d6ce2ff5aaae`. See the
-[verification report](sdk-session-verification.md) for actual results and the
-[artifact manifest](sdk-session-manifest.json) for hashes. The source archive
-contains that exact candidate; these companion verification documents were
-committed afterwards and do not change its implementation baseline.
+The earlier delivered artifact source pin is
+`35ee3189cf6f68f524e739177728d6ce2ff5aaae`; those archives predate the package
+rename. See the [verification report](sdk-session-verification.md) for separately
+scoped results. The [earlier artifact manifest](sdk-session-manifest.json) still
+identifies those exact immutable files and must not be used as a renamed SDK pin.

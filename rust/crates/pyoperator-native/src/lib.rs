@@ -3,12 +3,12 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use std::net::IpAddr;
 
-use operator::bridge_config::{
+use operator_xr::bridge_config::{
     default_xr_streams, validate_video_feeds, validate_xr_streams, BridgeConfig, VideoConfig,
     VideoFeedConfig,
 };
-use operator::BlueprintPublisher;
-use operator::MediaFrame;
+use operator_xr::BlueprintPublisher;
+use operator_xr::MediaFrame;
 use teleop_protocol::CaptureStreamsConfig;
 #[pyclass]
 struct NativeBlueprintPublisher {
@@ -25,11 +25,11 @@ impl NativeBlueprintPublisher {
     }
 
     fn blueprint_spec_sha256(&self) -> &'static str {
-        operator::SPEC_SHA256
+        operator_xr::SPEC_SHA256
     }
 
     fn blueprint_spec_version(&self) -> u32 {
-        operator::SPEC_VERSION
+        operator_xr::SPEC_VERSION
     }
 
     fn set_blueprint_json(&self, payload: &str) -> PyResult<()> {
@@ -82,15 +82,15 @@ impl NativeBlueprintPublisher {
     }
 }
 
-fn session_error(error: operator::SessionError) -> PyErr {
+fn session_error(error: operator_xr::SessionError) -> PyErr {
     match error {
-        operator::SessionError::Invalid(_) => PyValueError::new_err(error.to_string()),
+        operator_xr::SessionError::Invalid(_) => PyValueError::new_err(error.to_string()),
         _ => PyRuntimeError::new_err(error.to_string()),
     }
 }
 #[pyclass]
 struct NativeSession {
-    inner: operator::XrSession,
+    inner: operator_xr::XrSession,
 }
 #[pymethods]
 impl NativeSession {
@@ -153,7 +153,7 @@ impl NativeSession {
             ..BridgeConfig::default()
         };
         Ok(Self {
-            inner: operator::XrSession::new(operator::BridgeConfig {
+            inner: operator_xr::XrSession::new(operator_xr::BridgeConfig {
                 name: config.name,
                 pose_port: config.pose_port,
                 discovery_port: config.discovery_port,
@@ -182,10 +182,10 @@ impl NativeSession {
         self.inner.is_running()
     }
     fn blueprint_spec_sha256(&self) -> &'static str {
-        operator::SPEC_SHA256
+        operator_xr::SPEC_SHA256
     }
     fn blueprint_spec_version(&self) -> u32 {
-        operator::SPEC_VERSION
+        operator_xr::SPEC_VERSION
     }
     fn latest_json(&self) -> PyResult<Option<String>> {
         self.inner.latest_json().map_err(session_error)
@@ -244,7 +244,7 @@ impl NativeSession {
         py: Python<'py>,
         timeout_seconds: Option<f64>,
     ) -> PyResult<Option<(u8, u16, u64, u64, Bound<'py, PyBytes>)>> {
-        let timeout = operator::timeout_duration(timeout_seconds).map_err(session_error)?;
+        let timeout = operator_xr::timeout_duration(timeout_seconds).map_err(session_error)?;
         let frame = py
             .allow_threads(|| self.inner.poll_media_frame(timeout))
             .map_err(session_error)?;
@@ -274,7 +274,7 @@ impl NativeSession {
         after_sequence: u64,
         timeout_seconds: Option<f64>,
     ) -> PyResult<Option<String>> {
-        let timeout = operator::timeout_duration(timeout_seconds).map_err(session_error)?;
+        let timeout = operator_xr::timeout_duration(timeout_seconds).map_err(session_error)?;
         let frame = py
             .allow_threads(|| self.inner.wait_snapshot(after_sequence, timeout))
             .map_err(session_error)?;
@@ -288,7 +288,7 @@ impl NativeSession {
         py: Python<'_>,
         timeout_seconds: Option<f64>,
     ) -> PyResult<Option<String>> {
-        let timeout = operator::timeout_duration(timeout_seconds).map_err(session_error)?;
+        let timeout = operator_xr::timeout_duration(timeout_seconds).map_err(session_error)?;
         let event = py
             .allow_threads(|| self.inner.poll_blueprint_event_envelope(timeout))
             .map_err(session_error)?;
@@ -323,8 +323,8 @@ fn parse_capture_streams(payload: &str) -> PyResult<CaptureStreamsConfig> {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<NativeBlueprintPublisher>()?;
     module.add_class::<NativeSession>()?;
-    module.add("BLUEPRINT_SPEC_SHA256", operator::SPEC_SHA256)?;
-    module.add("BLUEPRINT_SPEC_VERSION", operator::SPEC_VERSION)?;
+    module.add("BLUEPRINT_SPEC_SHA256", operator_xr::SPEC_SHA256)?;
+    module.add("BLUEPRINT_SPEC_VERSION", operator_xr::SPEC_VERSION)?;
     module.add(
         "XR_STATE_SCHEMA_VERSION",
         teleop_protocol::XR_STATE_SCHEMA_VERSION,

@@ -104,7 +104,7 @@ blueprint = <span class="t">Blueprint</span>(
     <span class="k">for</span> event <span class="k">in</span> session.<span class="f">blueprint</span>.<span class="f">events</span>(timeout=<span class="n">0.25</span>):     <span class="c"># interactions</span>
         <span class="k">if</span> event.<span class="f">action</span> == <span class="s">&quot;gripper.toggle&quot;</span>:
             session.<span class="f">blueprint</span>.<span class="f">update</span>({<span class="s">&quot;gripper.enabled&quot;</span>: bool(event.<span class="f">value</span>)})
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">quickstart.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">quickstart.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::{json, <span class="t">Value</span>};
 
 <span class="c">/// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.</span>
@@ -196,7 +196,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">ground_gri
 )
 
 state = {}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">ground_grid.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">ground_grid.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 
 <span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
@@ -259,11 +259,11 @@ state = {}
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;ground_grid&quot;</span>
@@ -334,7 +334,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">model_ligh
 )
 
 state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">model_lighting.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">model_lighting.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -412,11 +412,11 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;model_lighting&quot;</span>
@@ -494,7 +494,7 @@ state = {
     <span class="s">&quot;robot.base&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.8</span>, -<span class="n">2.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">1.0</span>],  <span class="c"># x y z qx qy qz qw</span>
     <span class="s">&quot;robot.sample&quot;</span>: <span class="n">1024</span>,  <span class="c"># bump once per new robot sample</span>
 }
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">robot_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">robot_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -589,11 +589,11 @@ state = {
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;robot_model&quot;</span>
@@ -665,7 +665,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">label</spa
 )
 
 state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">&quot;Battery 87%&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">label.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">label.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -738,11 +738,11 @@ state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;label&quot;</span>
@@ -817,7 +817,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">status_lam
 )
 
 state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>, <span class="s">&quot;robot.status_text&quot;</span>: <span class="s">&quot;Ready&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">status_lamp.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">status_lamp.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -899,11 +899,11 @@ state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;status_lamp&quot;</span>
@@ -974,7 +974,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">path</span
 
 <span class="c"># Flat [x0, y0, z0, x1, y1, z1, ...] in metres, Y up.</span>
 state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.02</span>, <span class="n">0.0</span>,  <span class="n">0.8</span>, <span class="n">0.02</span>, -<span class="n">1.5</span>,  <span class="n">2.4</span>, <span class="n">0.02</span>, -<span class="n">2.6</span>,  <span class="n">3.0</span>, <span class="n">0.02</span>, -<span class="n">4.5</span>]}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">path.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">path.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1043,11 +1043,11 @@ state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</spa
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;path&quot;</span>
@@ -1117,7 +1117,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">marker</sp
 )
 
 state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span>, <span class="n">0.0</span>, -<span class="n">4.5</span>]}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">marker.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">marker.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1199,11 +1199,11 @@ state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;marker&quot;</span>
@@ -1279,7 +1279,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">input_bind
 <span class="c"># After handling the event, echo its request ID with the result:</span>
 state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">True</span>, <span class="s">&quot;reset.required&quot;</span>: <span class="k">False</span>,
          <span class="s">&quot;reset.ack&quot;</span>: <span class="s">&quot;req-7f3a&quot;</span>, <span class="s">&quot;reset.ok&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">input_binding.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">input_binding.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1374,11 +1374,11 @@ state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">Tru
     hold_seconds=<span class="n">1.0</span>,
     ack_timeout_seconds=<span class="n">3.0</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;input_binding&quot;</span>
@@ -1459,7 +1459,7 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
     <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>],
     <span class="s">&quot;tactile.seq&quot;</span>: <span class="n">5812</span>,
 }
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">fingertip_tactile.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">fingertip_tactile.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1549,11 +1549,11 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;fingertip_tactile&quot;</span>
@@ -1632,7 +1632,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">menu_item<
 
 state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">False</span>, <span class="s">&quot;gripper.ready&quot;</span>: <span class="k">True</span>}
 <span class="c"># Clicking emits BlueprintEvent(action=&quot;gripper.toggle&quot;, value=True).</span>
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_item.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_item.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1717,11 +1717,11 @@ state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">Fal
     user_overridable=<span class="k">None</span>,
     properties=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;menu_item&quot;</span>
@@ -1796,7 +1796,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">controller
 )
 
 state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</span>, <span class="s">&quot;arm.detail&quot;</span>: <span class="s">&quot;Joint 3 warm (61 °C)&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1884,11 +1884,11 @@ state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</s
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_menu&quot;</span>
@@ -1967,7 +1967,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">palm_menu<
 
 state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">False</span>}
 <span class="c"># Touching &quot;Unlock&quot; emits BlueprintEvent(action=&quot;teleop.lock&quot;, value=True).</span>
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">palm_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">palm_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2042,11 +2042,11 @@ state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">Fal
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;palm_menu&quot;</span>
@@ -2120,7 +2120,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">video_pane
 )
 
 state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;error&quot;</span>, <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>, <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;72 fps · 18 ms&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">video_panel.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">video_panel.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2202,11 +2202,11 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;video_panel&quot;</span>
@@ -2272,7 +2272,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">controller
 )
 
 state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_help.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_help.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2337,11 +2337,11 @@ state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_help&quot;</span>
@@ -2400,7 +2400,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">control_fr
 )
 
 state = {}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">control_frame.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">control_frame.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 
 <span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
@@ -2451,11 +2451,11 @@ state = {}
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;control_frame&quot;</span>
@@ -2515,7 +2515,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">operation_
 )
 
 state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">operation_trajectory.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">operation_trajectory.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2580,11 +2580,11 @@ state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True<
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;operation_trajectory&quot;</span>
@@ -2646,7 +2646,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">dense_map<
 )
 
 state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;minimap&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">dense_map.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">dense_map.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2723,11 +2723,11 @@ state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;m
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;dense_map&quot;</span>
