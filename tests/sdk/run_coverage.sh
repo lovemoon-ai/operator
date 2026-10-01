@@ -3,6 +3,10 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
+# Coverage is evidence for this exact immutable source pin, never a dirty draft.
+git diff --quiet HEAD --
+git diff --cached --quiet --
+source_commit=$(git rev-parse HEAD)
 : "${SDK_COVERAGE_OUT:?Set SDK_COVERAGE_OUT to a new absolute output directory}"
 : "${SDK_TEST_PYTHON:?Set SDK_TEST_PYTHON to Python with pytest, pytest-cov and host test dependencies}"
 : "${CXX:=clang++}"
@@ -13,6 +17,8 @@ cd "$root"
 mkdir "$SDK_COVERAGE_OUT" # Reject existing profiles; never mix source mappings.
 export SDK_COVERAGE_OUT
 out=$SDK_COVERAGE_OUT
+printf '%s\n' "$source_commit" > "$out/source-commit.txt"
+printf '%s\n' "$out" > "$out/artifact-directory.txt"
 export CARGO_TARGET_DIR="$out/rust-plain"
 (cd rust && cargo build --locked --offline --lib -p operator-xr-c) > "$out/plain-build.log" 2>&1
 cmake -S cpp/liboperator -B "$out/cpp" -DOPERATOR_XR_BUILD_TESTS=ON \
@@ -75,3 +81,17 @@ done
 "$CPP_LLVM_COV" export "$out/cpp/liboperator-session-driver" "${objects[@]}" \
   -instr-profile="$out/cpp.profdata" > "$out/cpp.json"
 "$SDK_TEST_PYTHON" tests/sdk/check_coverage.py "$out" | tee "$out/summary.txt"
+
+# Attach identity only after the unchanged numerical/test gate has passed.
+"$SDK_TEST_PYTHON" - "$out" "$source_commit" <<'IDENTITY'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+p = out / "summary.json"
+value = json.loads(p.read_text())
+value["source_commit"] = sys.argv[2]
+value["artifact_directory"] = str(out)
+p.write_text(json.dumps(value, indent=2) + "\n")
+IDENTITY
+# A concurrent tracked edit invalidates final-pin evidence.
+[[ $(git rev-parse HEAD) == "$source_commit" ]]
+git diff --quiet HEAD --

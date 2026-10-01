@@ -109,20 +109,12 @@ pub struct ControllerState {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ControllerInput {
-    /// Receiver metadata: whether the wire contained an input object. Missing
-    /// input defaults to false; this flag is never written into XR wire JSON.
-    #[serde(skip, default = "input_object_present")]
-    pub present: bool,
     #[serde(default)]
     pub sample_timestamp_ns: u64,
     /// OpenXR action name to its normalized scalar value. Vector actions use
     /// `<name>_x` and `<name>_y` keys.
     #[serde(default)]
     pub values: HashMap<String, f64>,
-}
-
-fn input_object_present() -> bool {
-    true
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

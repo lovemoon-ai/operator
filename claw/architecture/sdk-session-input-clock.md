@@ -15,15 +15,29 @@ Existing polling calls and the original nine event fields remain. New fields:
 | `context` | Left/right ControllerState of exactly this received wire container, including full ControllerInput values (grip/trigger/stick and all digital levels), separate input/pose timestamps, pose.valid and interaction_profile. None only for legacy deserialization/construction. |
 | `context_input_present` | Left/right booleans distinguishing a missing controller or input object from an explicitly present input object (including `{}`). Independent of pose validity. |
 | `event_index` / `event_count` | Zero-based edge index and total edges extracted from this wire frame; legacy defaults are 0/0 (no completeness claim). |
-| `dropped_before` | Cumulative discarded edges at dequeue, including overflow and connection flushes; compare within one generation. |
+| `dropped_before` | Cumulative discarded edges sampled at dequeue, including overflow and connection flushes; compare within one generation. It may include losses from later received frames, not a strict event-time prefix. |
 
 `context.left/right == None` preserves missing controllers. An absent input
 object remains the protocol's default empty map/timestamp 0, with its presence
 flag false. No earlier input is substituted. `input: null` remains invalid wire
 JSON, as before. The v1 wire has no independent input-valid flag: do not infer
 input validity from controller pose.valid or fabricate validity from a timestamp.
-`ControllerInput.present` is Rust receive metadata and is never serialized to
-XR wire JSON; the event's presence pair conveys it across the bindings.
+Presence belongs exclusively to SDK receipt metadata: event
+`context_input_present` and snapshot `input_present`, both ordered left/right.
+The ingress decoder records wire input-object membership before canonical wire
+models supply defaults. ControllerInput remains its original two-field wire
+type; no receiver flag or new field is written into wire JSON. An absent input
+and an empty present input can have identical default ControllerInput values,
+but their SDK presence pairs remain distinct through typed Rust Serde and
+Python/C++ SDK JSON roundtrips. Treat default input values as unknown whenever
+the corresponding pair is false. Serializing just a canonical XrStateFrame or
+ControllerPair cannot recover raw membership; retain the SDK envelope too.
+Python preserves an empty controller object as a present controller with default
+input rather than treating it as a missing controller. Legacy SDK envelopes
+without snapshot presence fields default to None/null (unknown), not false.
+Legacy events use count=0 to indicate no context/presence claim. Programmatic
+internal observer frame() has no raw membership and treats each supplied
+controller input as present; wire ingress uses the metadata-aware hook.
 
 The Rust context is an `Arc<ControllerPair>` cloned once per received frame and
 shared by its edges. Mutation after receipt cannot affect an already returned
@@ -55,11 +69,39 @@ and comparison baseline; this is not a tight byte-budget promise. Applications
 that deliberately keep returned contexts own their retained memory. A 10,000-frame
 stress test checks the queue bound and Weak-reference release after eviction.
 
+Missing controller, absent input, empty input and missing/non-finite button
+values are unknown, not release/neutral. They preserve each last known boolean
+level for this connection without copying that old value into the current frame
+or event context. Restoring true after unknown does not emit another press;
+restoring false emits the real observed release, and a later true emits press.
+No events are inferred for transitions that occurred entirely during unknown.
+
+Retained comparison state is limited to 1024 `(hand, action)` entries and 64 KiB
+of their UTF-8 key bytes. Names disappearing across frames cannot grow this
+state without bound. Exceeding either limit clears the comparison baseline and rejects the entire
+incomplete current frame batch (counting its already inferred edges as dropped);
+previously queued complete batches are retained. It suppresses all further inferred edges for this connection; it never evicts
+a known level and then treats a held true as new. `input_baseline_exhausted`
+reports suppression and `input_baseline_overflows` counts capacity losses in
+this start. `input_events_dropped` includes previously inferred current
+batch edges discarded at that point, not an invented count of unknowable later
+transitions. Already returned edges cannot be revoked; consumers must also
+check these diagnostics before acting. Latest/snapshot/context data remain
+available and atomic. A new connection resets suppression; restart resets both
+diagnostics. A rotating-name 10,000-frame stress test checks count/byte bounds.
+
 Disconnect and accepted reconnect clear pending input edges and comparison
 baselines, incrementing the existing `input_events_dropped` counter for discarded
 edges. First observed true in a new connection is still a press; applications
 requiring neutral must enforce it. Restart clears pending edges/drop counts,
 increments generation and keeps the object-lifetime receive cursor monotonic.
+A connection_generation change, disconnected status, increased drop counter,
+or exhausted baseline means input state is unknown to a consumer. Consumers
+must invalidate held/chord state and decide how to re-arm; they must not wait
+forever for a flushed release or treat loss as a reliable synthetic release.
+The shared fixture polls press, receives release without polling it, disconnects,
+observes loss, and reconnects neutral without a release replay. SDK supplies
+identity/loss rather than choosing a recording or robot business policy.
 Close wakes waiters and permits draining any surviving same-run queue. Blueprint
 queue policy is unchanged. There is no unconditional network exactly-once guarantee.
 
@@ -109,7 +151,16 @@ Python's original nine positional InputEvent arguments and six FrameSnapshot
 arguments still work: added fields have defaults. Existing consumers reading the
 old fields or ignoring JSON additions remain valid. Rust field access/polling
 signatures stay valid; code using exhaustive struct literals must add the new
-fields (and ControllerInput.present), and all Rust consumers must rebuild. Legacy
+fields, and all Rust consumers must rebuild. ControllerInput's original
+`{ sample_timestamp_ns, values }` struct literal is restored unchanged. SDK
+InputEvent/FrameSnapshot derive Default so named construction can use
+`..Default::default()`; defaults mean no complete context/presence/domain claim. Snapshot input_present
+is Option in Rust and None in Python for legacy/unknown; received metadata is
+Some([left,right]) / a tuple, with C/C++ JSON null for unknown.
+Use a received snapshot's `age_token()` for clock receipts rather than inventing
+a token. These additive SDK fields are explicit source changes in an unreleased
+candidate; applying non_exhaustive everywhere would further break construction
+without restoring that compatibility, so it is not added. Legacy
 event JSON deserializes with context=None and count=0; no completeness is invented.
 No C structs change layout; only JSON fields and new exported functions are added.
 Existing C++ session methods remain available. Wire samples/APKs need no protocol
@@ -119,3 +170,29 @@ Rust distribution is `operator-xr`, import `operator_xr`, without Python. Candid
 artifacts and clean locked consumer validation do not establish public git/registry
 availability. Use the new candidate source archive/manifest for review; migrate
 humanoid-deploy only after the exact pin is publicly accessible and verified.
+
+
+## Review dispositions
+
+R1/R2 fix SDK presence and missing-level replay; R3 documents/test-checks
+connection loss as unknown. R4 requires coverage only after an implementation
+commit, with source_commit/artifact_directory in its JSON and manifest.
+R5 event/Blueprint age/domain expansion is deferred: this acceptance is scoped
+to snapshots, whose domain token is already supplied. Event timestamps retain
+per-start host origin semantics and must never be subtracted from an arbitrary
+wall/monotonic clock; use snapshot/HostClock domain-checked receipts for age.
+Adding event domains without the same three-language/reviewer acceptance would
+expand this correction and compete with another authorized task; no second
+clock is introduced. R6 restores the wire literal and gives SDK Default guidance.
+R7 corrects the sparse PICO joint comment only, with no runtime behavior change.
+R8 keeps the old field name but explicitly tests loss in a later oversized batch
+before an earlier event is dequeued; atomic poll_input_batch remains deferred.
+Index/count, loss checks and coordinated multiple pollers remain required.
+R9 retains random128-bit time_domain_id, Option host_clock and existing Invalid
+errors/C ABI symbols; no alternate u64 clock or -5 ABI is merged.
+
+R10 guards dequeue after a generation change: an old input poll waiter returns
+None rather than consuming the new run's first edge. A deterministic Rust test
+models the captured old generation and a complete new-run queue; the shared
+post-wait dequeue keeps that queue intact. Snapshot waits remain observational
+and may return a new-run snapshot, whose generation identifies it.

@@ -1,6 +1,12 @@
 use operator_xr::{BridgeConfig, FrameAgeToken, XrSession};
 
 fn main() {
+    // Compile the exact pre-review wire literal used by downstream consumers.
+    let input = operator_xr::xr_state::ControllerInput {
+        sample_timestamp_ns: 7,
+        values: std::collections::HashMap::new(),
+    };
+    assert_eq!(input.sample_timestamp_ns, 7);
     let config = BridgeConfig {
         pose_port: 0,
         pose_udp_port: 0,

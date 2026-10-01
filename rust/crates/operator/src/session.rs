@@ -13,6 +13,8 @@ use xr_bridge::sdk::{
     StreamsChannels, StreamsControlError, XrStateStats,
 };
 const MAX_PENDING_BLUEPRINT_EVENTS: usize = 256;
+const MAX_TRACKED_INPUT_ACTIONS: usize = 1024;
+const MAX_TRACKED_INPUT_ACTION_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -71,7 +73,11 @@ struct LatestState {
     received_timestamp_ns: u64,
     origin: Option<std::time::Instant>,
     time_domain_id: String,
+    input_present: [bool; 2],
     inputs: BTreeMap<(String, String), bool>,
+    input_action_bytes: usize,
+    input_baseline_exhausted: bool,
+    input_baseline_overflows: u64,
     input_events: VecDeque<InputEvent>,
     input_events_dropped: u64,
 }
@@ -539,6 +545,8 @@ impl XrSession {
         value["receive_sequence"] = latest.receive_sequence.into();
         value["received_timestamp_ns"] = latest.received_timestamp_ns.into();
         value["input_events_dropped"] = latest.input_events_dropped.into();
+        value["input_baseline_exhausted"] = latest.input_baseline_exhausted.into();
+        value["input_baseline_overflows"] = latest.input_baseline_overflows.into();
         let events = self
             .shared
             .blueprint_events
@@ -699,12 +707,16 @@ fn reset_for_start(
         .map_err(|e| SessionError::runtime(format!("creating host time domain: {e}")))?;
     latest.time_domain_id = domain.iter().map(|byte| format!("{byte:02x}")).collect();
     latest.frame = None;
+    latest.input_present = [false; 2];
     latest.generation += 1;
     latest.connection_generation = 0;
     latest.connected = false;
     latest.received_timestamp_ns = 0;
     latest.origin = Some(std::time::Instant::now());
     latest.inputs.clear();
+    latest.input_action_bytes = 0;
+    latest.input_baseline_exhausted = false;
+    latest.input_baseline_overflows = 0;
     latest.input_events.clear();
     latest.input_events_dropped = 0;
     latest.running = true;
@@ -824,8 +836,10 @@ fn serialize_frame(frame: &Arc<XrStateFrame>) -> SessionResult<String> {
 mod tests;
 
 /// A received controller boolean transition. No synthetic release is generated
-/// for missing input; first observed true generates a press. Threshold is 0.5.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// for missing input. Missing controller/input/key is unknown and preserves the
+/// last known level in this connection; first observed true generates a press.
+/// Threshold is 0.5. Capacity loss disables inference until a new connection.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InputEvent {
     pub generation: u64,
     pub connection_generation: u64,
@@ -855,7 +869,7 @@ pub struct InputEvent {
 
 /// Host metadata and one complete headset sample. `receive_sequence` is a
 /// cursor monotonic over this XrSession object's lifetime, even across restart.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FrameSnapshot {
     pub generation: u64,
     pub connection_generation: u64,
@@ -863,6 +877,9 @@ pub struct FrameSnapshot {
     pub received_timestamp_ns: u64,
     pub connected: bool,
     pub frame: Arc<XrStateFrame>,
+    /// SDK-only left/right wire input-object membership; not pose validity.
+    #[serde(default)]
+    pub input_present: Option<[bool; 2]>,
     #[serde(default)]
     pub time_domain_id: String,
     #[serde(default)]
@@ -920,6 +937,12 @@ pub struct SessionStats {
     pub receive_sequence: u64,
     pub received_timestamp_ns: u64,
     pub input_events_dropped: u64,
+    /// No further inferred input edges until a new connection/start after capacity loss.
+    #[serde(default)]
+    pub input_baseline_exhausted: bool,
+    /// Cumulative baseline capacity losses this start.
+    #[serde(default)]
+    pub input_baseline_overflows: u64,
     pub blueprint_events_dropped: u64,
     pub blueprint_events_duplicates: u64,
 }
@@ -941,6 +964,7 @@ impl LatestState {
                 && self.running
                 && self.frame_connection_generation == self.connection_generation,
             frame,
+            input_present: Some(self.input_present),
             time_domain_id: self.time_domain_id.clone(),
             host_now_ns,
             age_ns: host_now_ns.saturating_sub(self.received_timestamp_ns),
@@ -957,6 +981,8 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
         if let Ok(mut state) = self.latest.lock() {
             state.connected = connected;
             state.inputs.clear();
+            state.input_action_bytes = 0;
+            state.input_baseline_exhausted = false;
             // Never deliver old-connection edges as new-session work.
             state.input_events_dropped += state.input_events.len() as u64;
             state.input_events.clear();
@@ -973,20 +999,30 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
         }
     }
     fn frame(&self, frame: Arc<XrStateFrame>) {
+        let input_present = [
+            frame.controllers.left.is_some(),
+            frame.controllers.right.is_some(),
+        ];
+        self.frame_with_input_presence(frame, input_present);
+    }
+    fn frame_with_input_presence(&self, frame: Arc<XrStateFrame>, input_present: [bool; 2]) {
         if let Ok(mut state) = self.latest.lock() {
+            state.input_present = input_present;
             state.frame_connection_generation = state.connection_generation;
             state.receive_sequence += 1;
             state.received_timestamp_ns = state.host_now_ns();
             let context = Arc::new(frame.controllers.clone());
             let mut batch = Vec::new();
-            for (hand, controller) in [
-                ("left", &frame.controllers.left),
-                ("right", &frame.controllers.right),
+            for (hand, controller, present) in [
+                ("left", &frame.controllers.left, input_present[0]),
+                ("right", &frame.controllers.right, input_present[1]),
             ] {
                 let Some(controller) = controller else {
-                    state.inputs.retain(|(side, _), _| side != hand);
-                    continue;
+                    continue; // Unknown, not a release or a new comparison baseline.
                 };
+                if !present || state.input_baseline_exhausted {
+                    continue;
+                }
                 let values: BTreeMap<_, _> = controller
                     .input
                     .values
@@ -998,15 +1034,29 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
                             && value.is_finite()
                     })
                     .collect();
-                state
-                    .inputs
-                    .retain(|(side, action), _| side != hand || values.contains_key(action));
                 for (action, value) in values {
                     let pressed = *value >= 0.5;
-                    let previous = state
-                        .inputs
-                        .insert((hand.into(), action.clone()), pressed)
-                        .unwrap_or(false);
+                    let key = (hand.into(), action.clone());
+                    if !state.inputs.contains_key(&key) {
+                        let bytes = hand.len() + action.len();
+                        if state.inputs.len() >= MAX_TRACKED_INPUT_ACTIONS
+                            || bytes > MAX_TRACKED_INPUT_ACTION_BYTES - state.input_action_bytes
+                        {
+                            // Evicting a known level would replay a held press. Fail
+                            // closed for this connection, with observable diagnostics.
+                            state.input_baseline_exhausted = true;
+                            state.input_baseline_overflows += 1;
+                            state.inputs.clear();
+                            state.input_action_bytes = 0;
+                            // Keep earlier complete batches. The current frame is
+                            // rejected wholly if inference becomes incomplete.
+                            state.input_events_dropped += batch.len() as u64;
+                            batch.clear();
+                            break;
+                        }
+                        state.input_action_bytes += bytes;
+                    }
+                    let previous = state.inputs.insert(key, pressed).unwrap_or(false);
                     if previous == pressed {
                         continue;
                     }
@@ -1021,10 +1071,7 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
                         action: action.clone(),
                         pressed,
                         context: Some(context.clone()),
-                        context_input_present: [
-                            context.left.as_ref().is_some_and(|c| c.input.present),
-                            context.right.as_ref().is_some_and(|c| c.input.present),
-                        ],
+                        context_input_present: input_present,
                         event_index: batch.len(),
                         event_count: 0,
                         dropped_before: 0,
@@ -1204,11 +1251,7 @@ impl XrSession {
                 .wait_while(state, pending)
                 .map_err(|_| SessionError::runtime("state lock poisoned"))?,
         };
-        let dropped = state.input_events_dropped;
-        Ok(state.input_events.pop_front().map(|mut event| {
-            event.dropped_before = dropped;
-            event
-        }))
+        Ok(dequeue_input_event(&mut state, generation))
     }
     pub fn poll_input_event_json(
         &self,
@@ -1220,6 +1263,18 @@ impl XrSession {
             })
             .transpose()
     }
+}
+
+// Woken waiters belong to their captured run. Never consume a new run's edge.
+fn dequeue_input_event(state: &mut LatestState, generation: u64) -> Option<InputEvent> {
+    if state.generation != generation {
+        return None;
+    }
+    let dropped = state.input_events_dropped;
+    state.input_events.pop_front().map(|mut event| {
+        event.dropped_before = dropped;
+        event
+    })
 }
 
 /// Metadata belongs to the received event, even if polled after reconnect.

@@ -154,11 +154,8 @@ fn controller_edge_vocabulary_missing_samples_and_retained_snapshot() {
     assert!(s.poll_input_event(Some(Duration::ZERO)).unwrap().is_none());
     s.shared
         .frame(frame(3, serde_json::json!({"trigger_click":1.0})));
-    assert!(s
-        .poll_input_event_json(Some(0.0))
-        .unwrap()
-        .unwrap()
-        .contains("trigger_click"));
+    // A missing key is unknown: restoring the same true does not replay press.
+    assert!(s.poll_input_event_json(Some(0.0)).unwrap().is_none());
     let snap = s.latest_snapshot().unwrap().unwrap();
     assert!(snap.connected);
     {

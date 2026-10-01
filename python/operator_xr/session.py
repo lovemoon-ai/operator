@@ -272,6 +272,8 @@ class XrSession:
             receive_sequence=int(data.get("receive_sequence", 0)),
             received_timestamp_ns=int(data.get("received_timestamp_ns", 0)),
             input_events_dropped=int(data.get("input_events_dropped", 0)),
+            input_baseline_exhausted=bool(data.get("input_baseline_exhausted", False)),
+            input_baseline_overflows=int(data.get("input_baseline_overflows", 0)),
             blueprint_events_dropped=int(data.get("blueprint_events_dropped", 0)),
             blueprint_events_duplicates=int(data.get("blueprint_events_duplicates", 0)),
 
@@ -311,6 +313,8 @@ class XrSession:
             return None
         value = json.loads(payload)
         value["frame"] = frame_from_dict(value["frame"])
+        if value.get("input_present") is not None:
+            value["input_present"] = tuple(value["input_present"])
         return FrameSnapshot(**value)
 
     def latest_snapshot(self) -> FrameSnapshot | None:
@@ -320,6 +324,8 @@ class XrSession:
             return None
         value = json.loads(payload)
         value["frame"] = frame_from_dict(value["frame"])
+        if value.get("input_present") is not None:
+            value["input_present"] = tuple(value["input_present"])
         return FrameSnapshot(**value)
 
     def host_clock(self) -> HostClock | None:

@@ -135,6 +135,8 @@ class BridgeStats:
     input_events_dropped: int = 0
     blueprint_events_dropped: int = 0
     blueprint_events_duplicates: int = 0
+    input_baseline_exhausted: bool = False
+    input_baseline_overflows: int = 0
 
 
 def _pose(data: Mapping[str, Any] | None) -> Pose | None:
@@ -155,7 +157,7 @@ def _pose(data: Mapping[str, Any] | None) -> Pose | None:
 
 
 def _controller(data: Mapping[str, Any] | None) -> ControllerState | None:
-    if not data:
+    if data is None:
         return None
     input_data = data.get("input") or {}
     values = MappingProxyType(
@@ -353,6 +355,7 @@ class FrameSnapshot:
     time_domain_id: str = ""
     host_now_ns: int = 0
     age_ns: int = 0
+    input_present: tuple[bool, bool] | None = None
 
 
 @dataclass(frozen=True)

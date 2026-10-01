@@ -402,3 +402,219 @@ def test_same_domain_age_cache_restart_close_and_foreign(binding, monkeypatch):
         with pytest.raises(ValueError, match='stale host time domain'): session.snapshot_age_ns(snap)
     finally:
         peer.close(); session.close()
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+@pytest.mark.parametrize('left', [None, {}, {'input': {}},
+    {'input': {'sample_timestamp_ns': 9, 'values': {'grip': .8}}}])
+def test_sdk_json_and_models_preserve_input_presence(binding, left):
+    from operator_xr.models import frame_from_dict, frame_to_dict
+    config = _config()
+    with XrSession(config) as session:
+        peer, _ = _connect_fake_headset(config.pose_port)
+        try:
+            frame = _frame(1)
+            frame['controllers'] = {'left': left, 'right': {'input': {'values': {'ax_button': 1}}}}
+            _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 1)
+            present = left is not None and 'input' in left
+            for snapshot in [json.loads(session._native.latest_snapshot_json()),
+                             json.loads(session._native.wait_snapshot_json(0, 0))]:
+                raw = snapshot['frame']['controllers']['left']
+                assert (raw is None) == (left is None)
+                assert snapshot['input_present'] == [present, True]
+            raw_event = json.loads(session._native.poll_input_event_json(0))
+            raw = raw_event['context']['left']
+            assert (raw is None) == (left is None)
+            assert raw_event['context_input_present'] == [present, True]
+            snapshot = session.latest_snapshot()
+            typed = snapshot.frame.controllers.left
+            assert (typed is None) == (left is None)
+            assert snapshot.input_present == (present, True)
+            for typed_frame in [snapshot.frame, session.latest(), session.wait_snapshot(0, 0).frame]:
+                encoded = frame_to_dict(typed_frame)
+                assert frame_from_dict(encoded) == typed_frame
+                raw = encoded['controllers']['left']
+                assert (raw is None) == (left is None)
+            # Poll through the Python model facade too, using a genuine next edge.
+            frame['controllers']['right']['input']['values']['ax_button'] = 0
+            _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 2)
+            event = session.poll_input_event(0)
+            assert event.context_input_present == (present, True)
+            assert (event.context.left is None) == (left is None)
+        finally:
+            peer.close()
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+@pytest.mark.parametrize('unknown', [None, {}, {'input': {}},
+    {'input': {'values': {'grip': .8, 'other_button': 0}}}])
+def test_missing_input_never_replays_held_press(binding, unknown):
+    config = _config()
+    session = XrSession(config).start()
+    peer, _ = _connect_fake_headset(config.pose_port)
+    received = 0
+    def send(controller):
+        nonlocal received
+        frame = _frame(1)  # Deliberately reused ID; sequence is the grouping cursor.
+        frame['controllers'] = {'left': controller}
+        _send_frame(peer, 'XrStateFrame', frame)
+        received += 1
+        assert _wait_until(lambda: session.stats().frames_received == received)
+    down = {'input': {'values': {'ax_button': 1, 'grip': .8}}}
+    up = {'input': {'values': {'ax_button': 0, 'grip': .8}}}
+    try:
+        send(down)
+        first = session.poll_input_event(0)
+        assert first.pressed and first.context.left.input.value('grip') == .8
+        send(unknown)
+        assert session.poll_input_event(0) is None
+        missing = session.latest_snapshot().frame.controllers.left
+        assert (missing is None) == (unknown is None)
+        if missing is not None:
+            assert session.latest_snapshot().input_present == ('input' in unknown, False)
+            assert 'ax_button' not in missing.input.values
+        send(down)
+        assert session.poll_input_event(0) is None
+        send(unknown)
+        send(up)
+        release = session.poll_input_event(0)
+        assert not release.pressed
+        send(down)
+        press = session.poll_input_event(0)
+        assert press.pressed and press.receive_sequence > release.receive_sequence > first.receive_sequence
+        assert session.poll_input_event(0) is None
+        peer.close()
+        assert _wait_until(lambda: not session.stats().connected)
+        peer, _ = _connect_fake_headset(config.pose_port)
+        send(down)
+        fresh = session.poll_input_event(0)
+        assert fresh.pressed and fresh.connection_generation == 2
+        assert fresh.generation == first.generation
+        peer.close()
+        session.close(); session.start()
+        assert session.stats().generation == 2
+        received = 0
+        peer, _ = _connect_fake_headset(config.pose_port)
+        send(down)
+        fresh = session.poll_input_event(0)
+        assert fresh.pressed and fresh.generation == 2 and fresh.connection_generation == 1
+    finally:
+        peer.close()
+        session.close()
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_retained_baseline_capacity_is_observable_and_fail_closed(binding):
+    config = _config()
+    with XrSession(config) as session:
+        peer, _ = _connect_fake_headset(config.pose_port)
+        try:
+            # Rotate names with no release: retention must not grow unbounded.
+            for n in range(1025):
+                frame = _frame(n)
+                frame['controllers'] = {'left': {'input': {'values': {f'{n}_button': 1}}}}
+                _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 1025)
+            assert session.stats().input_baseline_exhausted
+            assert session.stats().input_baseline_overflows == 1
+            assert session.stats().input_events_dropped == 768
+            retained = []
+            while (edge := session.poll_input_event(0)) is not None:
+                retained.append(edge)
+            assert len(retained) == 256
+            assert all(e.event_count == 1 and e.event_index == 0 for e in retained)
+            frame['controllers']['left']['input']['values'] = {'0_button': 1}
+            _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 1026)
+            assert session.poll_input_event(0) is None
+            peer.close()
+            assert _wait_until(lambda: not session.stats().connected)
+            peer, _ = _connect_fake_headset(config.pose_port)
+            _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 1027)
+            assert not session.stats().input_baseline_exhausted
+            assert session.stats().input_baseline_overflows == 1
+            assert session.poll_input_event(0).pressed
+            peer.close()
+            session.close(); session.start()
+            assert session.stats().input_baseline_overflows == 0
+            assert not session.stats().input_baseline_exhausted
+            peer, _ = _connect_fake_headset(config.pose_port)
+            _send_frame(peer, 'XrStateFrame', frame)
+            assert _wait_until(lambda: session.stats().frames_received == 1)
+            assert session.poll_input_event(0).generation == 2
+        finally:
+            peer.close()
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_connection_flush_invalidates_consumer_held_state(binding):
+    config = _config()
+    with XrSession(config) as session:
+        peer, _ = _connect_fake_headset(config.pose_port)
+        def frame(pressed):
+            data = _frame(1)
+            data['controllers'] = {'left': {'input': {'values': {'ax_button': int(pressed), 'grip': .9}}}}
+            return data
+        try:
+            _send_frame(peer, 'XrStateFrame', frame(True))
+            assert _wait_until(lambda: session.stats().frames_received == 1)
+            press = session.poll_input_event(0)
+            assert press.pressed
+            held = True  # Consumer has acted on a press; release not consumed yet.
+            _send_frame(peer, 'XrStateFrame', frame(False))
+            assert _wait_until(lambda: session.stats().frames_received == 2)
+            before = session.stats()
+            peer.close()
+            assert _wait_until(lambda: not session.stats().connected)
+            after = session.stats()
+            assert after.input_events_dropped == before.input_events_dropped + 1
+            assert session.poll_input_event(0) is None
+            # Consumer policy: loss/connection changes invalidate held state.
+            if after.input_events_dropped != before.input_events_dropped or not after.connected:
+                held = None
+            assert held is None  # unknown, never a reliable synthetic release
+            peer, _ = _connect_fake_headset(config.pose_port)
+            _send_frame(peer, 'XrStateFrame', frame(False))
+            assert _wait_until(lambda: session.stats().frames_received == 3)
+            assert session.stats().connection_generation == press.connection_generation + 1
+            assert session.poll_input_event(0) is None
+            _send_frame(peer, 'XrStateFrame', frame(True))
+            assert _wait_until(lambda: session.stats().frames_received == 4)
+            fresh = session.poll_input_event(0)
+            assert fresh.pressed and fresh.connection_generation == 2
+            assert fresh.receive_sequence > press.receive_sequence
+        finally:
+            peer.close()
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_dropped_before_includes_later_oversized_batch_at_dequeue(binding):
+    config = _config()
+    with XrSession(config) as session:
+        peer, _ = _connect_fake_headset(config.pose_port)
+        try:
+            first = _frame(1)
+            first['controllers'] = {'left': {'input': {'values': {'held_button': 1}}}}
+            oversized = _frame(2)
+            oversized['controllers'] = {'right': {'input': {'values': {f'{n}_button': 1 for n in range(300)}}}}
+            _send_frame(peer, 'XrStateFrame', first)
+            _send_frame(peer, 'XrStateFrame', oversized)
+            assert _wait_until(lambda: session.stats().frames_received == 2)
+            assert session.stats().input_events_dropped == 300
+            event = session.poll_input_event(0)
+            assert event.frame_id == 1 and event.receive_sequence == 1
+            assert event.dropped_before == 300  # loss occurred in later receive_sequence=2
+            assert event.event_count == 1
+            assert session.poll_input_event(0) is None
+        finally:
+            peer.close()
+
+
+def test_legacy_snapshot_constructor_has_unknown_input_presence():
+    from operator_xr import FrameSnapshot
+    from operator_xr.models import frame_from_dict
+    snapshot = FrameSnapshot(1, 1, 1, 1, True, frame_from_dict({'schema_version': 1}))
+    assert snapshot.input_present is None

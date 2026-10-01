@@ -111,11 +111,14 @@ JSON follow the same schemas, with no compulsory third-party C++ JSON library.
   nanoseconds since this run's host monotonic origin; never subtract it from a
   headset timestamp. A disconnected wait can continue through reconnect; close
   ends the wait. `stats` is a diagnostic snapshot, not a frame synchronization
-  barrier. A restart racing a woken waiter may return empty or a new-run item;
-  use returned generation to distinguish runs.
+  barrier. An input poll waiter from an older generation returns empty after
+  restart and cannot consume a new-run edge. Observational snapshot waits may
+  return a new-run snapshot; use its generation to distinguish runs.
 - Ingress extracts controller `_click`, `_button`, `_touch` actions at threshold
   0.5 before publishing latest. First observed true emits press; missing input
-  clears its comparison baseline without inventing a release. Events order by
+  preserves its last known comparison level without inventing a release or
+  replaying press. Count/byte baseline overflow is observable and suppresses
+  inference until a new connection; see the input/clock contract. Events order by
   received frame, left before right, then lexical action name. Input queue is
   256 edges. Each edge carries immutable same-wire left/right `context`, input
   presence, batch index/count and cumulative drops at dequeue. Overflow evicts

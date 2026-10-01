@@ -29,7 +29,7 @@ use tokio_util::codec::Framed;
 
 use teleop_protocol::{
     Blueprint, BlueprintEvent, BlueprintState, DeviceCommand, DeviceDescriptor, DeviceTelemetry,
-    StreamsControl, StreamsStatus, XrStateFrame, BLUEPRINT_CAPABILITY, BLUEPRINT_COMMAND,
+    StreamsControl, StreamsStatus, BLUEPRINT_CAPABILITY, BLUEPRINT_COMMAND,
     BLUEPRINT_EVENT_COMMAND, BLUEPRINT_SPEC_CAPABILITY, BLUEPRINT_STATE_COMMAND,
     CAPTURE_STREAMS_CAPABILITY, DEDICATED_TELEMETRY_CAPABILITY, STREAMS_CONTROL_COMMAND,
     STREAMS_STATUS_COMMAND, XR_STATE_SCHEMA_VERSION,
@@ -565,16 +565,18 @@ async fn handle_connection(
                         tracing::debug!("Ignoring XrStateFrame outside SDK mode");
                         continue;
                     };
-                    match serde_json::from_slice::<XrStateFrame>(&frame.data) {
-                        Ok(state) if state.schema_version == XR_STATE_SCHEMA_VERSION => {
+                    match crate::sdk::decode_xr_state_receipt(&frame.data) {
+                        Ok((state, input_present))
+                            if state.schema_version == XR_STATE_SCHEMA_VERSION =>
+                        {
                             sink.stats.record_frame(&state);
                             let state = Arc::new(state);
                             if let Some(observer) = &sink.observer {
-                                observer.frame(state.clone());
+                                observer.frame_with_input_presence(state.clone(), input_present);
                             }
                             sink.frame_tx.send_replace(Some(state));
                         }
-                        Ok(state) => {
+                        Ok((state, _)) => {
                             let error = format!(
                                 "unsupported XrStateFrame schema {} (expected {})",
                                 state.schema_version, XR_STATE_SCHEMA_VERSION

@@ -130,12 +130,13 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             frame.hands.left.joints.append("joint")
 
-    def test_empty_controller_stream_deserializes_as_none(self) -> None:
+    def test_empty_controller_object_preserves_missing_input(self) -> None:
         data = sample_frame()
         data["controllers"]["right"] = {}
         frame = frame_from_dict(data)
-        self.assertIsNone(frame.controllers.right)
-        self.assertIsNone(frame_from_json(frame_to_json(frame)).controllers.right)
+        self.assertIsNotNone(frame.controllers.right)
+        self.assertEqual(dict(frame.controllers.right.input.values), {})
+        self.assertEqual(frame_from_json(frame_to_json(frame)), frame)
 
     def test_unknown_schema_is_rejected(self) -> None:
         data = sample_frame()
@@ -151,3 +152,14 @@ def test_bridge_stats_preserves_legacy_positional_fields():
     assert stats.media_up_connected and stats.media_down_connected
     assert (stats.media_up_frames, stats.media_up_dropped) == (11, 12)
     assert not stats.blueprint_supported
+
+
+class ControllerCompatibilityTests(unittest.TestCase):
+    def test_legacy_controller_input_constructor_and_empty_object(self):
+        from operator_xr.models import ControllerInput
+        self.assertEqual(ControllerInput(7, {"grip": .8}).value("grip"), .8)
+        data = sample_frame()
+        data["controllers"]["right"] = {}
+        frame = frame_from_dict(data)
+        self.assertIsNotNone(frame.controllers.right)
+        self.assertEqual(frame_from_json(frame_to_json(frame)), frame)
