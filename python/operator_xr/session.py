@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import json
 from typing import Any, Callable, Iterator, Mapping
 
-from .models import BridgeStats, XrFrame, frame_from_json
+from .models import BridgeStats, XrFrame, frame_from_json, frame_from_dict, InputEvent, FrameSnapshot, MediaFrame
 from .blueprint import BlueprintClient
 from .capture import CaptureStreamsConfig, StreamsControl, StreamsStatus, XrCapture
 
@@ -261,12 +261,52 @@ class XrSession:
             last_frame_id=int(data.get("last_frame_id", 0)),
             last_timestamp_ns=int(data.get("last_timestamp_ns", 0)),
             last_error=data.get("last_error"),
+            blueprint_supported=bool(data.get("blueprint_supported", False)),
             capture_streams_supported=bool(data.get("capture_streams_supported", False)),
             media_up_connected=bool(data.get("media_up_connected", False)),
             media_down_connected=bool(data.get("media_down_connected", False)),
             media_up_frames=int(data.get("media_up_frames", 0)),
             media_up_dropped=int(data.get("media_up_dropped", 0)),
+            generation=int(data.get("generation", 0)),
+            connection_generation=int(data.get("connection_generation", 0)),
+            receive_sequence=int(data.get("receive_sequence", 0)),
+            received_timestamp_ns=int(data.get("received_timestamp_ns", 0)),
+            input_events_dropped=int(data.get("input_events_dropped", 0)),
+            blueprint_events_dropped=int(data.get("blueprint_events_dropped", 0)),
+            blueprint_events_duplicates=int(data.get("blueprint_events_duplicates", 0)),
+
         )
+
+    def poll_media_frame(self, timeout: float | None = None) -> MediaFrame | None:
+        """Read an owned raw media frame; capture.frames() provides parsed samples."""
+        frame = self._native.poll_media_frame(timeout)
+        return MediaFrame(*frame) if frame is not None else None
+
+    def send_media_down_frame(self, frame: MediaFrame) -> None:
+        """Send an owned raw result frame through the session media connection."""
+        self._native.send_media_down_frame(frame.frame_type, frame.flags, frame.pts_ns, frame.duration_ns, frame.payload)
+
+    def poll_blueprint_event_envelope(self, timeout: float | None = None) -> dict | None:
+        """Poll Blueprint event plus its run/connection metadata (same queue as blueprint.poll_event)."""
+        payload = self._native.poll_blueprint_event_envelope_json(timeout)
+        return json.loads(payload) if payload is not None else None
+
+    def poll_input_event(self, timeout: float | None = None) -> InputEvent | None:
+        """Poll the independent bounded controller-edge queue; see stats for drops."""
+        payload = self._native.poll_input_event_json(timeout)
+        return InputEvent(**json.loads(payload)) if payload is not None else None
+
+    def wait_snapshot(self, after_sequence: int = 0, timeout: float | None = None) -> FrameSnapshot | None:
+        """Wait using the host cursor, including across headset frame-id resets."""
+        payload = self._native.wait_snapshot_json(after_sequence, timeout)
+        if payload is None:
+            return None
+        value = json.loads(payload)
+        value["frame"] = frame_from_dict(value["frame"])
+        return FrameSnapshot(**value)
+
+    async def wait_snapshot_async(self, after_sequence: int = 0, timeout: float | None = None) -> FrameSnapshot | None:
+        return await asyncio.to_thread(self.wait_snapshot, after_sequence, timeout)
 
     def streams_status(self) -> StreamsStatus | None:
         """Latest headset answer to ``capture_streams``.

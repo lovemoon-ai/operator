@@ -606,10 +606,12 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 name = "operator"
 version = "1.0.0"
 dependencies = [
+ "serde",
  "serde_json",
  "teleop-protocol",
  "thiserror",
  "tokio",
+ "xr-bridge",
 ]
 
 [[package]]
@@ -617,6 +619,8 @@ name = "operator-c"
 version = "1.0.0"
 dependencies = [
  "operator",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -756,8 +760,6 @@ dependencies = [
  "pyo3",
  "serde_json",
  "teleop-protocol",
- "tokio",
- "xr-bridge",
 ]
 
 [[package]]

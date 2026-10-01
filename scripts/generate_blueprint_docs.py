@@ -437,6 +437,8 @@ def overview_markdown(data: dict) -> str:
         "receives ordered `BlueprintEvent`s. The headset owns rendering and "
         "interaction; hosts never send code, scenes, or shaders.",
         "",
+        'Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.',
+        "",
         "## Quick start",
         "",
         *_md_code_tabs(data["quickstart"]),
@@ -763,6 +765,7 @@ def index_html(data: dict) -> str:
         "ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts "
         "never send code, scenes, or shaders. Every component accepts the <code>visible</code> and "
         "<code>settings_label</code> properties and a <code>visible</code> binding.</p>",
+        '<p>Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.</p>',
         '<h3 id="quickstart">Quick start</h3>',
         code_tabs_html(data["quickstart"], "quickstart"),
         "</section>",

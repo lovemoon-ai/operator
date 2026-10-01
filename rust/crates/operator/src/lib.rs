@@ -329,3 +329,18 @@ mod tests {
         ));
     }
 }
+
+mod session;
+mod session_config;
+pub use session::{timeout_duration, SessionError, SessionResult, XrSession};
+pub use session_config::BridgeConfig;
+pub use teleop_protocol::{CaptureStreamsConfig, StreamsControl, StreamsStatus, XrStateFrame};
+#[doc(hidden)]
+pub use xr_bridge::config as bridge_config;
+pub use xr_bridge::config::{VideoConfig, VideoFeedConfig};
+pub use xr_bridge::media::MediaFrame;
+
+pub use session::{FrameSnapshot, InputEvent, SessionStats};
+
+pub use session::BlueprintEventEnvelope;
+pub use teleop_protocol::{streams, xr_state};

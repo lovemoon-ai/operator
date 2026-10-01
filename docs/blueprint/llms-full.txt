@@ -4,6 +4,8 @@ Blueprint spec version 1 (`blueprint_v1`), sha256 `0ce60d8ad3b736adb55b98b56a7be
 
 A host publishes a `Blueprint` (a list of components), latest-wins `BlueprintState` snapshots whose keys feed component bindings, and receives ordered `BlueprintEvent`s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders.
 
+Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.
+
 ## Quick start
 
 ### Python

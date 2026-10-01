@@ -96,3 +96,5 @@ class BlueprintPublisher {
 };
 
 }  // namespace operator_sdk
+
+#include "session.hpp"

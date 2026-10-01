@@ -282,6 +282,9 @@ async fn run_on_inner(
                 let _ = active.await;
                 if let Some(sink) = &xr_state_sink {
                     sink.stats.set_connected(false);
+                    if let Some(observer) = &sink.observer {
+                        observer.connection(false);
+                    }
                 }
                 tracing::info!("Replaced previous SDK headset connection");
             }
@@ -293,6 +296,9 @@ async fn run_on_inner(
             }
             if let Some(sink) = connection_sink {
                 sink.stats.set_connected(false);
+                if let Some(observer) = &sink.observer {
+                    observer.connection(false);
+                }
             }
             tracing::info!("Headset disconnected from {addr}");
         });
@@ -403,6 +409,14 @@ async fn handle_connection(
                     }),
                     None => build_descriptor_frame(&descriptor),
                 };
+                if let Some(sink) = &xr_state_sink {
+                    sink.stats.clear_error();
+                    sink.stats.set_connected(true);
+                    if let Some(observer) = &sink.observer {
+                        observer.connection(true);
+                        observer.blueprint_support(blueprint_enabled);
+                    }
+                }
                 framed.send(resp).await?;
                 tracing::info!("Sent DeviceDescriptor to {addr}");
                 if blueprint_enabled {
@@ -455,10 +469,6 @@ async fn handle_connection(
                         negotiated_blueprint_rx = Some(blueprint_rx);
                         negotiated_state_rx = Some(state_rx);
                     }
-                }
-                if let Some(sink) = &xr_state_sink {
-                    sink.stats.clear_error();
-                    sink.stats.set_connected(true);
                 }
             } else {
                 if let Some(sink) = &xr_state_sink {
@@ -558,7 +568,11 @@ async fn handle_connection(
                     match serde_json::from_slice::<XrStateFrame>(&frame.data) {
                         Ok(state) if state.schema_version == XR_STATE_SCHEMA_VERSION => {
                             sink.stats.record_frame(&state);
-                            sink.frame_tx.send_replace(Some(Arc::new(state)));
+                            let state = Arc::new(state);
+                            if let Some(observer) = &sink.observer {
+                                observer.frame(state.clone());
+                            }
+                            sink.frame_tx.send_replace(Some(state));
                         }
                         Ok(state) => {
                             let error = format!(
@@ -631,7 +645,12 @@ async fn handle_connection(
                             };
                             match active_blueprint.validate_event(&event) {
                                 Ok(()) => {
-                                    if let Err(error) = streams.event_tx.try_send(event) {
+                                    if let Some(observer) = xr_state_sink
+                                        .as_ref()
+                                        .and_then(|sink| sink.observer.as_ref())
+                                    {
+                                        observer.blueprint_event(event);
+                                    } else if let Err(error) = streams.event_tx.try_send(event) {
                                         tracing::warn!(
                                         "Dropping BlueprintEvent because the Python event queue is unavailable: {error}"
                                     );

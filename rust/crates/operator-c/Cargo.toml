@@ -10,3 +10,5 @@ crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
 operator-core = { package = "operator", path = "../operator" }
+serde_json = "1"
+serde = "1"

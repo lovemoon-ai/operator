@@ -44,3 +44,29 @@ if(LIBOPERATOR_BUILD_TESTS)
   target_link_libraries(liboperator-blueprint-docs-examples PRIVATE operator::operator)
   add_test(NAME liboperator-blueprint-docs-examples COMMAND liboperator-blueprint-docs-examples)
 endif()
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+get_filename_component(OPERATOR_LIBRARY_FILENAME "${LIBOPERATOR_LIBRARY}" NAME)
+install(FILES "${LIBOPERATOR_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/operator DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+configure_package_config_file(cmake/OperatorConfig.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/OperatorConfig.cmake"
+  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Operator")
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/OperatorConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OperatorConfig.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/OperatorConfigVersion.cmake"
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Operator")
+
+if(LIBOPERATOR_BUILD_TESTS)
+  add_executable(liboperator-session-driver tests/session_driver.cpp)
+  target_compile_features(liboperator-session-driver PRIVATE cxx_std_17)
+  target_link_libraries(liboperator-session-driver PRIVATE operator::operator)
+endif()
+if(LIBOPERATOR_BUILD_TESTS)
+  add_executable(liboperator-session-test tests/session_test.cpp)
+  target_compile_features(liboperator-session-test PRIVATE cxx_std_17)
+  target_link_libraries(liboperator-session-test PRIVATE operator::operator)
+  add_test(NAME liboperator-session COMMAND liboperator-session-test)
+endif()

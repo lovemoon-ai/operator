@@ -80,10 +80,20 @@ impl XrStateStats {
     }
 }
 
+/// Internal synchronous ingress hook. Implementations must not block on consumers
+/// or reenter the bridge. Called before latest-wins frame publication.
+pub trait XrStateObserver: Send + Sync {
+    fn connection(&self, connected: bool);
+    fn blueprint_support(&self, supported: bool);
+    fn frame(&self, frame: Arc<XrStateFrame>);
+    fn blueprint_event(&self, event: BlueprintEvent);
+}
+
 #[derive(Clone)]
 pub struct XrStateSink {
     pub(crate) frame_tx: watch::Sender<Option<Arc<XrStateFrame>>>,
     pub stats: Arc<XrStateStats>,
+    pub observer: Option<Arc<dyn XrStateObserver>>,
 }
 
 #[derive(Clone)]
@@ -317,6 +327,7 @@ pub fn state_channel() -> (XrStateSink, watch::Receiver<Option<Arc<XrStateFrame>
     (
         XrStateSink {
             frame_tx,
+            observer: None,
             stats: Arc::new(XrStateStats::default()),
         },
         frame_rx,

@@ -1147,6 +1147,14 @@ class BlueprintClient:
             return sequence
 
     def poll_event(self, timeout: float | None = None) -> BlueprintEvent | None:
+        """Consume one received event from the shared SDK queue (capacity 256).
+
+        Overflow drops oldest and increments stats.blueprint_events_dropped.
+        Non-increasing wire sequences are deduplicated per connection and
+        Blueprint revision. Replacement clears pending events; reconnect resets
+        deduplication and does not request replay. Network loss is not recovered.
+        Use XrSession.poll_blueprint_event_envelope for receive-generation metadata.
+        """
         payload = self._native.poll_blueprint_event_json(timeout)
         if payload is None:
             return None
