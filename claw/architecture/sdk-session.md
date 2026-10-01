@@ -136,7 +136,7 @@ JSON follow the same schemas, with no compulsory third-party C++ JSON library.
 | H264/HEVC video source, TCP/UDP/auto config | supported | supported | supported | existing feed descriptor; configured transport, no blanket codec/device claim |
 | Python offline replay/IK/service plugins | not ported | existing | not ported | outside shared session scope |
 | Linux x86_64 | host validation | host validation | host validation | see verification report for exact build and test results |
-| Linux aarch64 / development Thor | native build required | wheel build required | native link required | results recorded separately; no x86 result implies ARM PASS |
+| Linux aarch64 / development Thor | native build + loopback validated | wheel + loopback validated | native link + loopback validated | see verification report; physical headset/robot acceptance remains open |
 | Quest/Pico + robot Thor end-to-end | not certified | not certified | not certified | requires physical devices and same-baseline APK |
 | Other platforms | unverified | existing platform support unchanged | unverified | not part of this candidate's validated platform matrix |
 
@@ -213,3 +213,10 @@ Rust-public-API and C++-public-API drivers. It explicitly supplies synthetic
 wire data and is not evidence of physical headset/decoder/robot coverage.
 Release installation, upstream/tag publication and APK builds remain governed
 by `claw/sop/release.md`; missing device results must not be upgraded to PASS.
+
+
+Candidate source pin: `35ee3189cf6f68f524e739177728d6ce2ff5aaae`. See the
+[verification report](sdk-session-verification.md) for actual results and the
+[artifact manifest](sdk-session-manifest.json) for hashes. The source archive
+contains that exact candidate; these companion verification documents were
+committed afterwards and do not change its implementation baseline.
