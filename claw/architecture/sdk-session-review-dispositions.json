@@ -20,7 +20,8 @@
     },
     "R5": {
       "status": "deferred",
-      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs",
+      "reason": "Snapshot acceptance scope; event/Blueprint domains suggested by review R5/R9 and retained 862b94 draft; separate owner aligned read-only and stopped parallel API maintenance; no draft merge or alternate symbols."
     },
     "R6": {
       "status": "fixed",
@@ -44,5 +45,12 @@
       "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
     }
   },
-  "independent_final_review": "REQUESTED; not yet a PASS"
+  "independent_final_review": "REQUESTED; not yet a PASS",
+  "documentation_commit": "2a9452048fe4c663ab70da0a153495fe7daaec13",
+  "clock_limits": {
+    "snapshot_fields": "sampled values; call snapshot_age_ns to recompute cached age",
+    "linux_suspend": "Instant/CLOCK_MONOTONIC excludes machine suspend; age alone cannot certify cross-suspend robot freshness; consumer owns resume gating/re-subscription",
+    "suspend_test": "NOT RUN",
+    "os_wall_clock_modified": false
+  }
 }

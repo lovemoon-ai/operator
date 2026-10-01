@@ -1,6 +1,6 @@
 {
   "apk_status": "NOT BUILT: release QA gate not passed",
-  "artifact_storage": "ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery",
+  "artifact_storage": "ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery-docs-v2",
   "artifacts": {
     "consumer-lock": {
       "bytes": 28712,
@@ -9,10 +9,10 @@
       "sha256": "1c6b1816e546c0f32978d3cfc937fa69b415a781eacbb3f9a50b7055c81339b7"
     },
     "contract": {
-      "bytes": 14029,
+      "bytes": 15713,
       "file": "CONTRACT.md",
       "path": "CONTRACT.md",
-      "sha256": "9e0f3dd2ce6a9908d38ce5f86b59c7eef63fa4347d97a8a810fdc7ec6f5f41f5"
+      "sha256": "3b2113a87d4ce7999b81ef7a3fe6d29b553da4bdc8fdab478a89a582a03691c2"
     },
     "coverage": {
       "bytes": 42919,
@@ -57,10 +57,10 @@
       "sha256": "10dcad3b46643f74b6d928a4f448111ff73deece65c7d68c406af86f03f28e58"
     },
     "review-dispositions": {
-      "bytes": 1481,
+      "bytes": 2135,
       "file": "review-dispositions.json",
       "path": "review-dispositions.json",
-      "sha256": "282ce08b6cad7d9ea8ffb15bfa090c4077a229ad2572c8468922c0d6aec83926"
+      "sha256": "fbf8432e99d3b5ef69b6da27e9fec516b41e83d59d5778eed384f2571f38ef40"
     },
     "rust-aarch64": {
       "bytes": 1905552,
@@ -99,10 +99,10 @@
       "sha256": "f324ef8711080c64998d87bcad7b4a1b3126006435d14ad11131cf386cb45b7f"
     },
     "verification": {
-      "bytes": 10460,
+      "bytes": 40245,
       "file": "VERIFICATION.md",
       "path": "VERIFICATION.md",
-      "sha256": "3c7b6ab9a952d1d8bb5bc59a3305e3b8310148679200316d7927115c208bc8e0"
+      "sha256": "59d47767d9273fed5887039d7df458b81e995d6765b64d7a2fdf64009d8cc46d"
     },
     "wheel-aarch64": {
       "bytes": 1365270,
@@ -119,6 +119,12 @@
   },
   "blueprint_spec_sha256": "0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09",
   "channel": "candidate",
+  "clock_limits": {
+    "linux_suspend": "Instant/CLOCK_MONOTONIC excludes machine suspend; age alone cannot certify cross-suspend robot freshness; consumer owns resume gating/re-subscription",
+    "os_wall_clock_modified": false,
+    "snapshot_fields": "sampled values; call snapshot_age_ns to recompute cached age",
+    "suspend_test": "NOT RUN"
+  },
   "distributions": {
     "cpp": {
       "c_abi_package": "operator-xr-c",
@@ -136,9 +142,25 @@
       "package": "operator-xr"
     }
   },
+  "documentation_commit": "2a9452048fe4c663ab70da0a153495fe7daaec13",
+  "documentation_source_files": {
+    "contract": {
+      "path": "claw/architecture/sdk-session-input-clock.md",
+      "sha256": "3b2113a87d4ce7999b81ef7a3fe6d29b553da4bdc8fdab478a89a582a03691c2"
+    },
+    "verification": {
+      "path": "claw/architecture/sdk-session-verification.md",
+      "sha256": "59d47767d9273fed5887039d7df458b81e995d6765b64d7a2fdf64009d8cc46d"
+    }
+  },
+  "documentation_supplement": "Sampled snapshot fields, Linux suspend boundary and R5 provenance; implementation/build/coverage source unchanged.",
   "independent_final_review": "requested on existing reviewer task; not claimed as PASS",
   "integration_baseline": "f09c4ee710474ae098d21ffb2627c559a14eb2fe",
   "media_protocol": "OLCP v1",
+  "preserved_previous_bundle": {
+    "file": "operator-sdk-candidate-b971ba2.tar.gz",
+    "sha256": "faa89228450e072b9cc60ed19480331ad1e96daae8d0e3f871a309ceaa58da8a"
+  },
   "protocol_and_spec_files": {
     "rust/crates/teleop-protocol/src/adapter.rs": "046c1260e56352cc1e64ad7f58018d7ec08f9d63c4b2c1873e31a0cb5748de9f",
     "rust/crates/teleop-protocol/src/blueprint.rs": "03a9aae0a89e6a2ebbfc9bda460ee660444a34cfd2836132ad0c61a2825b1c3e",
@@ -166,7 +188,7 @@
     "R2": "fixed; see VERIFICATION.md",
     "R3": "fixed; see VERIFICATION.md",
     "R4": "fixed; see VERIFICATION.md",
-    "R5": "deferred; snapshot acceptance scope",
+    "R5": "deferred: snapshot scope; review R5/R9 + retained 862b94 draft; no merge/alternate API; see contract/report",
     "R6": "fixed; see VERIFICATION.md",
     "R7": "fixed; see VERIFICATION.md",
     "R8": "fixed semantics/test; atomic batch API deferred",
