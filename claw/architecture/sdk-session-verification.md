@@ -16,7 +16,7 @@ thin binding and C ABI/C++ JSON facade. VERSION 1.0.0 and wire schema are unchan
 | R2 | FIXED | Same-connection missing controller/input/key is unknown and preserves last known level. Same true recovery cannot replay press; observed false releases, then true presses. Retained baseline capped at 1024 entries/64KiB UTF-8 key bytes. Exhaustion rejects the incomplete current frame batch, keeps previous complete queued batches, suppresses inference until new connection/start; stats expose input_baseline_exhausted/input_baseline_overflows in Rust/Python/C++ JSON. Queue and baseline stress tests rotate keys over 10,000 frames for both count/byte limits; current-batch rejection is separately tested. Three-language missing/recovery/cap/reconnect/restart tests pass. |
 | R3 | FIXED contract/test; flush retained | A polled press followed by received/unpolled release then disconnect loses that release visibly (drop+1). Connection change/disconnected state/drop/exhaustion makes consumer held state unknown and requires invalidation/re-arm policy; no synthetic reliable release or replay is created. Shared three-language test covers reconnect neutral then new press. |
 | R4 | FIXED | Source b971ba2 committed first. Original numerical/test coverage gate run afterward with clean tracked source; runner guards HEAD/dirty source before and after. Coverage JSON and manifest record full source_commit and actual artifact directory. All thresholds remain 95%, with no new exclusions. |
-| R5 | DEFERRED, non-blocking | P1 acceptance is snapshot age. Event/Blueprint age/domain expansion would add an unaccepted API surface and overlap the other authorized owner; no second clock is added. Event receive timestamps remain per-start origin-relative and cannot be subtracted from arbitrary clocks. Use snapshot/HostClock domain-checked receipts for age. |
+| R5 | DEFERRED, non-blocking | P1 acceptance is snapshot age. Event/Blueprint domain expansion was suggested in independent review R5/R9 and the separate 862b94 draft. That owner has read-only aligned with snapshot acceptance and voluntarily ceased parallel API maintenance; the draft is retained, not merged. Extension still needs explicit three-language/reviewer acceptance beyond this scope. No second clock, alternate names or -5 errors are introduced. Event receive timestamps remain per-start origin-relative; use snapshot/domain-checked receipt APIs for age. |
 | R6 | FIXED compatibility/documentation | Original ControllerInput two-field literal compiles in unit and clean consumer. Additive SDK fields are explicit source changes in an unreleased candidate. InputEvent/FrameSnapshot now derive Default, with ..Default::default() guidance; defaults make no valid context/domain/presence claim. No blanket non_exhaustive change. Python original 9/6 positional constructors remain valid. |
 | R7 | FIXED comment only | xr_state_sink.gd describes native PICO/Godot zero-flag omission and sparse arrays; consumers use explicit joint IDs. No runtime/Blueprint behavior changed; static checks run, no headset export/runtime claim. |
 | R8 | FIXED contract/test; batch API deferred | dropped_before retains its name and is cumulative drops sampled at dequeue, possibly including a later rejected oversized batch. Shared fixture holds sequence1 event, rejects 300-edge sequence2, then observes dropped_before=300 on sequence1. index/count + loss + coordinated pollers remain required; atomic poll_input_batch deferred. |
@@ -62,11 +62,39 @@ only operator_xr wheels from the final directories are in the manifest. Failed
 attempt diagnostics are kept separately. No source code changed during this
 packaging correction; all validation above still pins b971ba2.
 
+## Sampled clock values and Linux suspend boundary
+
+FrameSnapshot.age_ns and host_now_ns describe the snapshot read/return instant;
+the values in a cached snapshot never update automatically. Call
+snapshot_age_ns(snapshot) again to re-age its cached receipt, or the equivalent
+Rust frame_age_ns(snapshot.age_token()) / C/C++ receipt-token API. Returned
+HostClock.host_now_ns is likewise sampled rather than a live clock reference.
+
+These Linux builds use Rust Instant / CLOCK_MONOTONIC, which does not include
+machine suspend time. On resume, a recomputed age can underestimate real elapsed
+time; domain/generation checks are not suspend detection and do not reset on
+resume. This age alone cannot certify robot freshness across suspend. Resume
+gating, held-state invalidation and re-subscription/re-arm policy belong to the
+consumer. See the platform sources linked in CONTRACT.md. No machine
+suspend/resume validation was run; test sleeps are process/thread sleeps.
+The wall-clock fixture only patches Python time.time in the test process;
+Rust/driver OS clocks were not changed. Existing wall-clock test claims remain
+limited to that construction and patch scope.
+
+This documentation supplement changes no implementation or test code. Source
+pin and all recorded builds/gate results remain b971ba2; refreshed documentation
+and artifact metadata have separate hashes. Older bundles/manifests are retained.
+
 ## Artifact provenance and boundaries
 
-New delivery directory: **ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery/**.
+New documentation-supplement delivery directory:
+**ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery-docs-v2/**.
+Original revision delivery remains untouched at the sibling delivery/ directory.
 The bundle and sidecar are stored next to the original candidate as
-operator-sdk-candidate-b971ba2.tar.gz and .sha256. Manifest pins full source,
+operator-sdk-candidate-b971ba2.tar.gz and .sha256. That original revision bundle
+is retained. This documentation supplement uses the separate
+operator-sdk-candidate-b971ba2-docs-v2.tar.gz and .sha256, with delivery-docs-v2
+under the same source-pin directory. Its manifest pins the same full source,
 protocol/spec hashes, source/vendor archives, exact source inventory, consumer
 lock, two architectures' Rust examples/drivers/C++ installed packages/wheels,
 coverage summary and verification evidence. Source inventories byte/target

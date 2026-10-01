@@ -114,6 +114,26 @@ Receive timestamps retain their previous private per-start monotonic-origin
 meaning, measured at host ingress. Headset timestamps and host wall clocks are
 not operands. Start/handshake time before receive is excluded from frame age.
 
+`FrameSnapshot.age_ns` and `host_now_ns` are values sampled when that snapshot
+is returned; caching the object does not update either field. Recompute a cached
+receipt's age with Rust/Python `snapshot_age_ns(snapshot)` (or the equivalent
+Rust `frame_age_ns(snapshot.age_token())` / C/C++ receipt-token API). A previously
+returned HostClock.host_now_ns is also a sampled value, not a live clock handle.
+
+For these Linux host builds Rust Instant uses CLOCK_MONOTONIC, which excludes
+machine suspend time. After resume, even a newly computed receipt age can
+underestimate elapsed real time by the suspended interval. Domain/generation
+identity does not by itself detect suspend or automatically change on resume.
+Do not use this age alone to certify robot freshness across suspend: the
+consumer owns resume gating, invalidation and re-subscription/re-arm policy.
+This is a platform limit, not a new safety threshold or SDK business policy.
+Rust does not guarantee identical suspend behavior across platforms/versions;
+see [Rust Instant](https://doc.rust-lang.org/std/time/struct.Instant.html) and
+[Linux CLOCK_MONOTONIC](https://man7.org/linux/man-pages/man2/clock_gettime.2.html).
+No host-suspend/resume test was run; thread sleep in the age fixture is not
+machine suspend. Tests patched the test process's Python wall-clock API only;
+no OS wall clock was changed.
+
 A new random 128-bit `time_domain_id` is created on every start, including failed
 starts that initialized state. A no-op start while running keeps it. Generation
 alone is not a domain: two objects may both have generation 1. Randomness failure
@@ -181,9 +201,13 @@ R5 event/Blueprint age/domain expansion is deferred: this acceptance is scoped
 to snapshots, whose domain token is already supplied. Event timestamps retain
 per-start host origin semantics and must never be subtracted from an arbitrary
 wall/monotonic clock; use snapshot/HostClock domain-checked receipts for age.
-Adding event domains without the same three-language/reviewer acceptance would
-expand this correction and compete with another authorized task; no second
-clock is introduced. R6 restores the wire literal and gives SDK Default guidance.
+This suggestion originated in independent review R5/R9 and the separate
+862b94 clock draft. The other owner has since read-only aligned with snapshot
+acceptance and voluntarily stopped maintaining the parallel API; its draft is
+retained and not merged. Event/Blueprint domain/token coverage remains outside
+this snapshot acceptance and would need an explicitly reviewed three-language
+extension, so it is deferred rather than merging alternate names or -5 errors.
+No second clock is introduced. R6 restores the wire literal and gives SDK Default guidance.
 R7 corrects the sparse PICO joint comment only, with no runtime behavior change.
 R8 keeps the old field name but explicitly tests loss in a later oversized batch
 before an earlier event is dequeued; atomic poll_input_batch remains deferred.
