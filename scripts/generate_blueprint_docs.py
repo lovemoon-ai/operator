@@ -556,7 +556,20 @@ def highlight_python(source: str) -> str:
     out: list[str] = []
     position = 0
     previous_name = ""
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+    tokens = iter(tokenize.generate_tokens(io.StringIO(source).readline))
+    for token in tokens:
+        # Python 3.12 splits f-strings into START/MIDDLE/END tokens. Collapse
+        # the complete (possibly nested) string to the pre-3.12 STRING span so
+        # generated references are byte-identical across supported hosts.
+        if token.type == getattr(tokenize, "FSTRING_START", -1):
+            depth = 1
+            while depth:
+                end_token = next(tokens)
+                if end_token.type == tokenize.FSTRING_START:
+                    depth += 1
+                elif end_token.type == tokenize.FSTRING_END:
+                    depth -= 1
+            token = token._replace(type=tokenize.STRING, end=end_token.end)
         if token.type in (tokenize.ENDMARKER, tokenize.DEDENT, tokenize.INDENT):
             continue
         start = offsets[token.start[0] - 1] + token.start[1]

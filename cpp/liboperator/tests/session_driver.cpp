@@ -22,6 +22,10 @@ int main(int argc, char** argv) {
       try {
         if (method == "start") session.start();
         else if (method == "close") session.close();
+        else if (method == "is_running") value = session.is_running() ? "true" : "false";
+        else if (method == "spec_hash") value = std::string(BlueprintPublisher::spec_sha256());
+        else if (method == "spec_version") value = std::to_string(BlueprintPublisher::spec_version());
+        else if (method == "poll_blueprint_event_envelope_json") value = session.poll_blueprint_event_envelope(ms);
         else if (method == "latest_json") { auto f = session.latest(); value = f ? std::optional<std::string>(f->json) : std::nullopt; }
         else if (method == "wait_next_json") { auto f = session.wait_next(a,ms); value = f ? std::optional<std::string>(f->json) : std::nullopt; }
         else if (method == "wait_snapshot_json") value = session.wait_snapshot(a,ms);

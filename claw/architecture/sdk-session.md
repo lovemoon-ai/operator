@@ -70,6 +70,13 @@ JSON follow the same schemas, with no compulsory third-party C++ JSON library.
   video source children, stops discovery, releases sockets and wakes readers.
   No user callbacks run inside network tasks. Unexpected worker failure sets
   `last_error` and wakes readers.
+  Startup retains the worker and shutdown sender locally until readiness;
+  rollback signals and joins those same owned handles. Blueprint ingress events
+  use the observer queue before latest-state replacement (the unused legacy
+  event receiver is not another delivery path).
+  TCP framing uses non-vectored socket writes so a disconnected peer returns an
+  I/O error even when a C/C++ host retains the default SIGPIPE disposition. The
+  SDK does not change the host's signal handlers or thread signal masks.
 - Rust is a blocking API usable independently of any caller runtime; use the
   caller's blocking executor for long waits in async code. Python releases the
   GIL for start/close/waits/media, and exposes async frame waits via to_thread.

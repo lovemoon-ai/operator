@@ -225,12 +225,14 @@ impl XrSession {
                 return Err(SessionError::runtime(message));
             }
         };
-        *thread_slot = Some(thread);
-        *shutdown_slot = Some(shutdown_tx);
-        drop(shutdown_slot);
-
+        // Publish owned handles only after readiness. A failed startup keeps
+        // both local so rollback cannot lose a sender or join handle.
         match startup_rx.recv() {
-            Ok(Ok(())) => Ok(()),
+            Ok(Ok(())) => {
+                *thread_slot = Some(thread);
+                *shutdown_slot = Some(shutdown_tx);
+                Ok(())
+            }
             startup => {
                 let message = match startup {
                     Ok(Err(error)) => error,
@@ -239,15 +241,8 @@ impl XrSession {
                     }
                     Ok(Ok(())) => unreachable!(),
                 };
-                let thread = thread_slot.take();
-                if let Ok(mut shutdown) = self.shutdown.lock() {
-                    if let Some(sender) = shutdown.take() {
-                        let _ = sender.send(true);
-                    }
-                }
-                if let Some(thread) = thread {
-                    let _ = thread.join();
-                }
+                let _ = shutdown_tx.send(true);
+                let _ = thread.join();
                 finish_with_error(&self.shared, message.clone());
                 Err(SessionError::runtime(format!(
                     "starting pyoperator: {message}"
@@ -625,8 +620,9 @@ fn run_background(
     }
 
     let result = runtime.block_on(async {
-        let (blueprint_event_tx, mut blueprint_event_rx) =
-            mpsc::channel(MAX_PENDING_BLUEPRINT_EVENTS);
+        // This session always installs an ingress observer. The bridge's
+        // legacy event channel is only used by consumers without an observer.
+        let (blueprint_event_tx, _legacy_event_rx) = mpsc::channel(MAX_PENDING_BLUEPRINT_EVENTS);
         let (ready_tx, ready_rx) = oneshot::channel();
         let mut ready_rx = Some(ready_rx);
         let service = run_sdk_mode_with_startup_blueprint_and_streams(
@@ -655,16 +651,6 @@ fn run_background(
                     }
                     break result;
                 },
-                event = blueprint_event_rx.recv() => {
-                    let Some(event) = event else {
-                        continue;
-                    };
-                    if let Ok(mut state) = shared.blueprint_events.lock() {
-                        if state.push_if_current(event) {
-                            shared.blueprint_event_changed.notify_all();
-                        }
-                    }
-                }
 
             }
         }
@@ -703,6 +689,10 @@ fn reset_for_start(
         .latest
         .lock()
         .map_err(|_| SessionError::runtime("native session state lock poisoned"))?;
+    let mut blueprint = shared
+        .blueprint_events
+        .lock()
+        .map_err(|_| SessionError::runtime("native blueprint event lock poisoned"))?;
     latest.frame = None;
     latest.generation += 1;
     latest.connection_generation = 0;
@@ -714,10 +704,6 @@ fn reset_for_start(
     latest.input_events_dropped = 0;
     latest.running = true;
     latest.error = None;
-    let mut blueprint = shared
-        .blueprint_events
-        .lock()
-        .map_err(|_| SessionError::runtime("native blueprint event lock poisoned"))?;
     blueprint.events.clear();
     blueprint.last_sequence = None;
     blueprint.dropped = 0;
@@ -829,45 +815,8 @@ fn serialize_frame(frame: &Arc<XrStateFrame>) -> SessionResult<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn event(blueprint_id: &str, blueprint_revision: u64) -> BlueprintEvent {
-        BlueprintEvent {
-            schema: teleop_protocol::BLUEPRINT_EVENT_SCHEMA.to_string(),
-            blueprint_id: blueprint_id.to_string(),
-            blueprint_revision,
-            sequence: 1,
-            timestamp_ns: 1,
-            component_id: "control".to_string(),
-            action: "toggle".to_string(),
-            value: serde_json::Value::Bool(true),
-        }
-    }
-
-    #[test]
-    fn blueprint_event_state_drops_events_from_replaced_blueprints() {
-        let old = Blueprint {
-            schema: teleop_protocol::BLUEPRINT_SCHEMA.to_string(),
-            blueprint_id: "old".to_string(),
-            revision: 1,
-            components: Vec::new(),
-        };
-        let new = Blueprint {
-            schema: teleop_protocol::BLUEPRINT_SCHEMA.to_string(),
-            blueprint_id: "new".to_string(),
-            revision: 1,
-            components: Vec::new(),
-        };
-        let mut state = BlueprintEventState::default();
-        state.replace_blueprint(Some(&old));
-        assert!(state.push_if_current(event("old", 1)));
-        state.replace_blueprint(Some(&new));
-        assert!(state.events.is_empty());
-        assert!(!state.push_if_current(event("old", 1)));
-        assert!(state.push_if_current(event("new", 1)));
-    }
-}
+#[path = "../tests/unit/event_state.rs"]
+mod tests;
 
 /// A received controller boolean transition. No synthetic release is generated
 /// for missing input; first observed true generates a press. Threshold is 0.5.
@@ -1159,3 +1108,7 @@ impl XrSession {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/session_faults.rs"]
+mod fault_tests;

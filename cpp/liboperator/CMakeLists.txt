@@ -82,3 +82,30 @@ if(OPERATOR_XR_BUILD_TESTS)
   target_link_libraries(liboperator-session-test PRIVATE OperatorXR::operator_xr)
   add_test(NAME liboperator-session COMMAND liboperator-session-test)
 endif()
+
+if(OPERATOR_XR_BUILD_TESTS)
+  add_executable(operator-xr-surface-test tests/surface_test.cpp)
+  target_compile_features(operator-xr-surface-test PRIVATE cxx_std_17)
+  target_link_libraries(operator-xr-surface-test PRIVATE OperatorXR::operator_xr)
+  add_test(NAME operator-xr-surface COMMAND operator-xr-surface-test)
+endif()
+
+if(OPERATOR_XR_BUILD_TESTS)
+  # Isolated ABI failure injection; intentionally does not link the Rust ABI.
+  add_executable(operator-xr-abi-fault-test tests/abi_fault_test.cpp)
+  target_compile_features(operator-xr-abi-fault-test PRIVATE cxx_std_17)
+  target_include_directories(operator-xr-abi-fault-test PRIVATE include)
+  add_test(NAME operator-xr-abi-fault COMMAND operator-xr-abi-fault-test)
+endif()
+
+if(OPERATOR_XR_BUILD_TESTS)
+  # These executables use assert for contract checks; Release must not erase them.
+  foreach(test_target liboperator-blueprint-test liboperator-blueprint-docs-examples
+      liboperator-session-test operator-xr-surface-test operator-xr-abi-fault-test)
+    if(MSVC)
+      target_compile_options(${test_target} PRIVATE /UNDEBUG)
+    else()
+      target_compile_options(${test_target} PRIVATE -UNDEBUG)
+    endif()
+  endforeach()
+endif()

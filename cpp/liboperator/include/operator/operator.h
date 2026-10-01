@@ -31,6 +31,7 @@ bool operator_blueprint_parse_event_message_json(operator_blueprint_publisher_t*
  * free requires exclusive ownership and joins shutdown. No callbacks.
  * All output/error buffers must be empty, distinct, and freed exactly once
  * with operator_bytes_free. Returned bytes remain valid after close/free.
+ * Scalar output slots are reset to zero/false before a fallible operation.
  * Input bytes are borrowed only until return. timeout_ms: -1=infinite, 0=poll.
  * Any other negative timeout is invalid. Config is BridgeConfig JSON.
  */

@@ -25,6 +25,13 @@ fn run(s: &XrSession, fields: &[&str]) -> Result<Option<String>, SessionError> {
             s.close()?;
             Ok(Some(String::new()))
         }
+        "is_running" => Ok(Some(s.is_running().to_string())),
+        "spec_hash" => Ok(Some(s.blueprint_spec_sha256().into())),
+        "spec_version" => Ok(Some(s.blueprint_spec_version().to_string())),
+        "latest_snapshot_json" => s
+            .latest_snapshot()?
+            .map(|f| serialize(serde_json::to_value(f).unwrap()))
+            .unwrap_or(Ok(None)),
         "latest_json" => s.latest_json(),
         "stats_json" => s.stats_json().map(Some),
         "wait_next_json" => s
@@ -43,8 +50,14 @@ fn run(s: &XrSession, fields: &[&str]) -> Result<Option<String>, SessionError> {
             .poll_blueprint_event(timeout)?
             .map(|e| serialize(serde_json::to_value(e).unwrap()))
             .unwrap_or(Ok(None)),
+        "poll_blueprint_event_envelope_json" => s
+            .poll_blueprint_event_envelope(timeout)?
+            .map(|e| serialize(serde_json::to_value(e).unwrap()))
+            .unwrap_or(Ok(None)),
         "set_blueprint_json" => {
-            s.set_blueprint_json(body)?;
+            s.set_blueprint(
+                &serde_json::from_str(body).map_err(|e| SessionError::Invalid(e.to_string()))?,
+            )?;
             Ok(Some(String::new()))
         }
         "clear_blueprint" => {
@@ -52,15 +65,22 @@ fn run(s: &XrSession, fields: &[&str]) -> Result<Option<String>, SessionError> {
             Ok(Some(String::new()))
         }
         "publish_blueprint_state_json" => {
-            s.publish_blueprint_state_json(body)?;
+            s.publish_blueprint_state(
+                &serde_json::from_str(body).map_err(|e| SessionError::Invalid(e.to_string()))?,
+            )?;
             Ok(Some(String::new()))
         }
         "update_blueprint_values_json" => s
             .update_blueprint_values_json(body, a)
             .map(|n| Some(n.to_string())),
-        "streams_status_json" => s.streams_status_json(),
+        "streams_status_json" => s
+            .streams_status()?
+            .map(|v| serialize(serde_json::to_value(v).unwrap()))
+            .unwrap_or(Ok(None)),
         "send_streams_control_json" => {
-            s.send_streams_control_json(body)?;
+            s.streams_control(
+                &serde_json::from_str(body).map_err(|e| SessionError::Invalid(e.to_string()))?,
+            )?;
             Ok(Some(String::new()))
         }
         "poll_media_frame" => s

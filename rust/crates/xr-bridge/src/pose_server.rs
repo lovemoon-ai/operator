@@ -325,7 +325,7 @@ async fn handle_connection(
         blueprint,
         streams,
     } = context;
-    let mut framed = Framed::new(socket, CommandCodec);
+    let mut framed = Framed::new(crate::socket_io::SocketIo(socket), CommandCodec);
     let mut blueprint_enabled = false;
     let mut negotiated_blueprint_rx = None;
     let mut negotiated_state_rx = None;
@@ -700,7 +700,7 @@ fn hello_supports_capability(data: &[u8], expected: &str) -> bool {
 
 async fn write_outbound(
     mut writer: futures::stream::SplitSink<
-        Framed<tokio::net::TcpStream, CommandCodec>,
+        Framed<crate::socket_io::SocketIo<tokio::net::TcpStream>, CommandCodec>,
         CommandFrame,
     >,
     mut direct_rx: mpsc::Receiver<CommandFrame>,
@@ -950,7 +950,7 @@ mod tests {
         let client = tokio::spawn(TcpStream::connect(address));
         let (server_socket, _) = listener.accept().await.unwrap();
         let client_socket = client.await.unwrap().unwrap();
-        let (writer, _) = Framed::new(server_socket, CommandCodec).split();
+        let (writer, _) = Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
         let mut client = Framed::new(client_socket, CommandCodec);
         let (_direct_tx, direct_rx) = mpsc::channel(1);
         let (_telemetry_tx, telemetry_rx) = watch::channel(DeviceTelemetry::default());
@@ -982,7 +982,7 @@ mod tests {
         let client = tokio::spawn(TcpStream::connect(address));
         let (server_socket, _) = listener.accept().await.unwrap();
         let client_socket = client.await.unwrap().unwrap();
-        let (writer, _) = Framed::new(server_socket, CommandCodec).split();
+        let (writer, _) = Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
         let mut client = Framed::new(client_socket, CommandCodec);
         let (direct_tx, direct_rx) = mpsc::channel(1);
         let (_telemetry_tx, telemetry_rx) = watch::channel(DeviceTelemetry::default());

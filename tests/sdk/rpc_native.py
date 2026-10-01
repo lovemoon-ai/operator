@@ -30,10 +30,23 @@ class RpcNative:
         self.lock = threading.Lock()
         self.pending = {}
         self.seq = 0
+        self.reader_error = None
         def reader():
-            for line in self.process.stdout:
-                seq, code, value = line.rstrip('\n').split('\t', 2)
-                self.pending[int(seq)].put((int(code), value))
+            try:
+                for line in self.process.stdout:
+                    seq, code, value = line.rstrip('\n').split('\t', 2)
+                    with self.lock:
+                        response = self.pending.get(int(seq))
+                    if response is not None:
+                        response.put((int(code), value))
+                reason = 'driver exited before replying'
+            except Exception as error:
+                reason = f'driver response failed: {error}'
+            finally:
+                with self.lock:
+                    self.reader_error = reason
+                    for response in self.pending.values():
+                        response.put((-2, reason))
         self.reader = threading.Thread(target=reader, daemon=True)
         self.reader.start()
 
@@ -42,28 +55,44 @@ class RpcNative:
             raise ValueError('timeout_seconds must be finite and non-negative')
         ms = -1 if timeout is None else int(timeout * 1000)
         with self.lock:
+            if self.reader_error is not None:
+                raise RuntimeError(self.reader_error)
             self.seq += 1
             seq = self.seq
             response = queue.Queue()
             self.pending[seq] = response
             self.process.stdin.write(f'{seq}\t{method}\t{after}\t{ms}\t{body}\n')
             self.process.stdin.flush()
-        code, value = response.get(timeout=30)
-        del self.pending[seq]
+        try:
+            code, value = response.get(timeout=30)
+        finally:
+            with self.lock:
+                self.pending.pop(seq, None)
         if code < 0:
             raise (ValueError if code == -1 else RuntimeError)(value)
         return value if code == 0 else None
 
     def dispose(self):
-        self.close()
-        self.process.stdin.close()
-        self.process.wait(timeout=10)
-        self.reader.join(timeout=2)
-        self.process.stdout.close()
+        try:
+            if self.process.poll() is None:
+                self.close()
+        finally:
+            self.process.stdin.close()
+            try:
+                self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+                raise
+            finally:
+                self.reader.join(timeout=2)
+                self.process.stdout.close()
+        if self.process.returncode:
+            raise RuntimeError(f'driver exited with status {self.process.returncode}')
 
     def start(self): self.call('start')
     def close(self): self.call('close')
-    def is_running(self): return json.loads(self.stats_json())['running']
+    def is_running(self): return json.loads(self.call('is_running'))
     def stats_json(self): return self.call('stats_json')
     def latest_json(self): return self.call('latest_json')
     def wait_next_json(self, after_frame_id=0, timeout_seconds=None): return self.call('wait_next_json', after_frame_id, timeout_seconds)
@@ -83,9 +112,7 @@ class RpcNative:
         return (*value[:4], bytes(value[4]))
     def send_media_down_frame(self, frame_type, flags, pts_ns, duration_ns, payload):
         self.call('send_media_down_frame', body=json.dumps([frame_type, flags, pts_ns, duration_ns, list(payload)]))
-    def blueprint_spec_sha256(self):
-        from operator_xr._native import BLUEPRINT_SPEC_SHA256
-        return BLUEPRINT_SPEC_SHA256
-    def blueprint_spec_version(self):
-        from operator_xr._native import BLUEPRINT_SPEC_VERSION
-        return BLUEPRINT_SPEC_VERSION
+    def poll_blueprint_event_envelope_json(self, timeout_seconds=None):
+        return self.call('poll_blueprint_event_envelope_json', timeout=timeout_seconds)
+    def blueprint_spec_sha256(self): return self.call('spec_hash')
+    def blueprint_spec_version(self): return int(self.call('spec_version'))

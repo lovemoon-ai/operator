@@ -34,7 +34,7 @@ def binding(request, monkeypatch):
     selected = getattr(request.cls, 'binding', None) or getattr(request, 'param', 'python')
     created = []
     if selected != 'python':
-        executable = str(ROOT / 'rust/target/debug/examples/session_driver') if selected == 'rust' else os.environ['OPERATOR_CPP_DRIVER']
+        executable = os.environ.get('OPERATOR_RUST_DRIVER', str(ROOT / 'rust/target/debug/examples/session_driver')) if selected == 'rust' else os.environ['OPERATOR_CPP_DRIVER']
         class Native(RpcNative):
             def __init__(self, **config):
                 super().__init__(**config)
@@ -156,6 +156,8 @@ def test_media_up_down_payload_and_shutdown(binding):
             payload = bytes(range(256))
             up.sendall(pack_frame(3,1,123456789,15,payload))
             assert session.poll_media_frame(1) == MediaFrame(3,1,123456789,15,payload)
+            up.sendall(pack_frame(3,0,123456790,0,b''))
+            assert session.poll_media_frame(1) == MediaFrame(3,0,123456790,0,b'')
             down.sendall(pack_frame(100,0,0,0,json.dumps({'schema':'operator.result_hello.v1','auth_token':token}).encode()))
             assert read_frame(down).frame_type == 102
             session.send_media_down_frame(MediaFrame(110,2,42,43,payload))
@@ -190,3 +192,32 @@ def test_video_source_relay_and_cleanup(binding, tmp_path):
         finally: video.close()
     pid = int(pidfile.read_text())
     assert _wait_until(lambda: not Path(f'/proc/{pid}').exists()), 'source process leaked after close'
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_event_envelope_metadata_and_async_snapshot(binding):
+    import asyncio
+    config = _config()
+    with XrSession(config) as session:
+        assert session.poll_blueprint_event_envelope(0) is None
+        bp = Blueprint(blueprint_id='envelope', components=(BlueprintComponent.palm_menu('button', title='Button', action='press', value_binding='pressed'),))
+        session.blueprint.set_blueprint(bp)
+        peer, _ = _connect_fake_headset(config.pose_port, ['xr_state_v1', 'blueprint_v1', SPEC_CAPABILITY])
+        try:
+            _recv_named(peer, 'Blueprint')
+            event = {'schema':'operator.blueprint_event.v1','blueprint_id':'envelope','blueprint_revision':1,
+                     'sequence':7,'timestamp_ns':91,'component_id':'button','action':'press','value':True}
+            _send_frame(peer, 'BlueprintEvent', event)
+            envelope = session.poll_blueprint_event_envelope(1)
+            assert envelope['event'] == event
+            assert envelope['generation'] == 1 and envelope['connection_generation'] == 1
+            assert envelope['received_timestamp_ns'] > 0
+            assert session.poll_blueprint_event_envelope(0) is None
+            _send_frame(peer, 'XrStateFrame', _frame(42))
+            snap = asyncio.run(session.wait_snapshot_async(0, 1))
+            assert snap.frame.frame_id == 42 and snap.connected
+            assert asyncio.run(session.wait_snapshot_async(snap.receive_sequence, 0)) is None
+        finally:
+            peer.close()
+    assert session.poll_blueprint_event_envelope(None) is None
+    with pytest.raises(ValueError): session.poll_blueprint_event_envelope(-2)

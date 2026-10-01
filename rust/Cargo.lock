@@ -1395,6 +1395,7 @@ dependencies = [
  "get_if_addrs",
  "getrandom",
  "hostname",
+ "libc",
  "mdns-sd",
  "serde",
  "serde_json",

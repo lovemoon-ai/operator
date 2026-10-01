@@ -189,7 +189,7 @@ pub async fn serve_video_clients_on(
         let params = params.clone();
 
         tokio::spawn(async move {
-            let mut framed = Framed::new(socket, TimedVideoFrameCodec);
+            let mut framed = Framed::new(crate::socket_io::SocketIo(socket), TimedVideoFrameCodec);
             let mut primer = JoinPrimer::with_codec(params.codec());
             let mut dropping_stale = false;
 
@@ -250,7 +250,7 @@ fn packet_is_stale(packet: &TimedVideoFrame, now: u64, max_age: Duration) -> boo
 }
 
 async fn send_tcp_frame(
-    framed: &mut Framed<tokio::net::TcpStream, TimedVideoFrameCodec>,
+    framed: &mut Framed<crate::socket_io::SocketIo<tokio::net::TcpStream>, TimedVideoFrameCodec>,
     frame: TimedVideoFrame,
     addr: SocketAddr,
 ) -> bool {
@@ -265,7 +265,7 @@ async fn send_tcp_frame(
                 "Video client {addr} write blocked for {:?}; dropping stale video and reconnecting",
                 TCP_WRITE_TIMEOUT,
             );
-            abort_tcp_client(framed.get_ref());
+            abort_tcp_client(&framed.get_ref().0);
             false
         }
     }
