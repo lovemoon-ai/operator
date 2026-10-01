@@ -1,5 +1,137 @@
 # Operator shared session candidate verification
 
+## Current input/clock candidate — 2026-10-01
+
+Implementation/source pin: **ff3a477e762c313e4464e4f305ffee73c05e4d08**, branch
+`bc58ca`, based on ubuntu main **f09c4ee710474ae098d21ffb2627c559a14eb2fe**.
+This new commit implements the P0/P1 additions; f09c4ee is only the baseline.
+A later documentation-only commit records this report/manifest. Older pins and
+archives in the following sections are not artifacts of this implementation.
+
+[Contract/compatibility](sdk-session-input-clock.md),
+[device contract and executable QA preparation](sdk-session-device-contract.md),
+[candidate manifest](sdk-session-input-clock-manifest.json), and the refreshed
+[coverage inventory](sdk-session-coverage.json) accompany this candidate.
+Rust package `operator-xr` imports as `operator_xr`; Python and C/C++ use the
+same Rust session core. No VERSION, Blueprint or producer-wire schema changes.
+
+| Current validation | Result and scope |
+|---|---|
+| x86_64 Rust workspace, pinned source, --locked | 311 passed, 0 failed, 2 existing external-environment tests ignored |
+| x86_64 SDK/C ABI tests and bridge unit tests, common gate | 43 + 103 passed, 0 failed/ignored; separate binaries |
+| Development Thor .237 pinned SDK/C ABI + bridge tests, --locked --offline | 43 + 103 passed, 0 failed/ignored; 167 in an earlier combined log includes 21 repeated unit cases, not an additive total |
+| x86_64 and aarch64 release SDK/C ABI/Python extension and Rust examples | PASS; native builds, standalone ELF dependencies resolved without libpython |
+| Pinned three-language common wire/models/Blueprint/capture/replay suite | 212 passed, 0 failed, 0 skipped on EACH architecture |
+| CMake Release + CTest, assertions enabled | 5/5 PASS on EACH architecture |
+| Relocated installed C/C++ package, separate new consumer | compile/link/run PASS on EACH architecture, including new clock/age symbols |
+| Built wheels, fresh venv install, import/start/clock/close/restart | PASS on EACH architecture; abi3 >=3.9, manylinux_2_34_x86_64 and manylinux_2_39_aarch64; only the two build hosts were installation-tested |
+| Clean source-archive Rust consumer | PASS on EACH architecture: relative candidate SDK + exact vendor archive, isolated Cargo home, generated lockfile followed by two --locked --offline runs; identical consumer Cargo.lock on both architectures |
+| Public Git/registry consumer at the candidate pin | NOT AVAILABLE; not substituted with a private Git server or developer absolute-path dependency |
+| x86_64 full Python functional host suite | 439 passed, 32 optional-dependency skips, 2 device tests deselected; --no-cov, no all-distribution coverage claim |
+| Common SDK coverage gate | PASS on x86_64: 146 Rust tests, 212 SDK cases, two CTest sets 5/5 and second ABI wire run 90/90; no skipped cases |
+| SDK/C ABI clippy --no-deps --all-targets -D warnings | PASS |
+| Broader strict clippy including Python/bridge | NOT GREEN: inherited bridge redundant_field_names/too_many_arguments and Python constructor too_many_arguments/media tuple type_complexity; these unchanged baseline definitions were not suppressed |
+| Version, Blueprint generated reference --check, XR features/test manifests, whitespace | PASS; no Blueprint changes requiring regeneration |
+| Same-baseline PICO/Quest APK, real headset trace, robot .64, release QA | NOT RUN / NOT BUILT; formal release gate remains unsatisfied |
+
+P0 common fixtures deliver all neutral → grip+A/B press → release frames before
+poll. Each chord is emitted once using its press-frame grip, despite latest=0.
+Complete ABXY levels are present; the downstream test policy resolves ABXY first
+and produces identical results after reversing edge enumeration. The SDK itself
+assigns no business priority. Fixture checks include repeated frame IDs,
+reconnect/restart generations and host receive cursors; missing controller versus
+missing/empty input; independent timestamps/pose validity; immutable returned
+maps; whole-batch overflow (300 four-edge frames => 944 lost, 256 retained edges);
+and disconnect queue flushing. A 10,000-frame Rust stress test verifies the queue
+bound, partial-consumption detection metadata, oversized-batch rejection and
+Weak-reference release after eviction. This proves bounded retention, not a tight
+resident-memory byte budget or unconditional exactly-once network delivery.
+
+P1 fixtures wait 80 ms after start and 80 ms before the first wire frame, then
+measure receipt age against independent `time.monotonic_ns()` send/observation
+bounds. Cached age after a 40 ms sleep must grow by at least 30 ms and agree with
+the outer monotonic interval within 30 ms (includes RPC/scheduler overhead; not a
+nanosecond-precision synchronization claim). A delayed latest read must age by
+at least 25 ms after a 30 ms sleep. Concurrent snapshots obey exact
+`age_ns = host_now_ns - received_timestamp_ns`. Huge headset-clock offset followed
+by reset, patched Python wall-clock API, disconnect, concurrent close/read,
+post-close aging, foreign generation=1 instances, restart, no-frame and malformed/
+future/invalid-domain receipts are checked. No OS wall clock was changed. Thor's
+wall clock reports September 24 while ubuntu reports October 1; monotonic tests
+still pass on each host. The tests do not compare those hosts' time domains.
+
+The common facade coverage gate is refreshed, with unchanged denominators/rules:
+Python lines/branches 99.51%/98.28%; Rust 97.47%/97.95%; C ABI 100%/100%; native
+binding lines 97.85% (no branches); C++ 100%/95.16%; all public callable groups
+100%. Raw per-object LLVM/Clang/Python data and test XML are retained. Coverage
+was collected immediately before pinning with identical measured implementation
+files; the final fixture ordering assertion and formatting changes were rerun
+against the pinned source on both architectures. This is common SDK coverage,
+not all Python tools/bridge/protocol/repository coverage or release/device QA.
+
+### Artifacts and availability
+
+Candidate files/logs live at **ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/ff3a477/**.
+The manifest pins source ff3a477, all spec/protocol source hashes, source/vendor
+archives, exact source inventory, consumer lockfile, two architectures' Rust
+binaries/C++ installed packages/wheels, and verification logs. Every archived
+source file/symlink was byte/target compared on Thor and in the clean consumer
+against the pinned inventory. Artifact hashes are rechecked before delivery.
+Build/install scripts are included in the logs archive. `operator-session-*` is
+a public Rust example; `operator-session-driver-*` is a host conformance driver,
+not a humanoid-deploy robot application. Neither was deployed to robot .64.
+
+The source archive consumer uses `tests/sdk/consumer` outside the developer
+checkout, dependency `sdk/rust/crates/operator` relative to that directory, and
+vendored-source directory `vendor`. No private Git service or developer absolute
+source path appears in its manifest/lockfile. This is candidate packaging proof;
+a clean install FROM THE PUBLIC SOURCE remains unavailable and was not claimed.
+
+Direct public checks from ubuntu on 2026-10-01: origin/main still
+f955dbd92ea771eb3ef067e0beb0d0607ed342a6, no v1* tag; GitHub releases contain only
+0.x-era tags; PyPI latest 0.2.0 with no 1.x; crates.io operator-xr returns HTTP 404;
+GitHub candidate-commit query returns HTTP 422. URLs/responses are archived in
+public-sources.json and public-pin logs. The web connector could not retrieve the
+API endpoints, so direct primary endpoint queries are the recorded evidence.
+No push, tag, release APK, registry upload or formal install promise was made.
+
+Before downstream migration, publish the exact pin only after QA passes, then
+verify on BOTH architectures a fresh public consumer with:
+
+```toml
+operator-xr = { git = "https://github.com/lovemoon-ai/operator.git", rev = "ff3a477e762c313e4464e4f305ffee73c05e4d08" }
+```
+
+That example is a future verified-public-source step, not a currently usable
+GitHub pin. Use candidate archives/hashes for review now. The original 35ee318,
+5251080 and c304250 manifests remain historical and do not establish these APIs.
+
+### Device and release boundaries
+
+Ubuntu `adb devices` lists no headset and claw/qa-artifacts is absent. No device
+runtime was run headlessly. No .64 command/deployment/actuation or fresh route
+probe was performed. Development Thor .237 is host build/loopback evidence only.
+User main remains f09c4ee and clean; no other checkout was switched, reset or
+cleaned. The required worktree-only .venv symlink is untracked and is not part of
+the commit/archive. Shared test venvs and the previous Thor vendor cache were
+read, while new builds/venvs/consumers stayed in task-specific directories.
+
+The PICO source audit exposes unresolved device acceptance requirements:
+20/21 are WRIST and 22/23 HAND in the local BD enum (downstream calls 22/23
+wrists); the sampler skips zero-flag joints; the body locate reference space
+needs physical alignment checks against the container's godot_world label; wire
+valid/tracked convenience booleans are flags!=0; per-bone and per-controller
+independent hardware sample clocks/frozen-runtime detection are unsupported in
+v1; no explicit wire recenter epoch exists. The device contract document gives
+complete indices, timestamp provenance and real raw-trace/install/harness steps.
+No physical/model/firmware/local-bone-axis support certification or APK hash is
+invented. P0/P1 API/loopback candidates are deliverable; same-source device QA,
+robot runtime/deployment compatibility and a formal immutable public dependency
+remain open under the main issue. Downstream DDS/IPC regression failures remain
+unattributed to this SDK.
+
+---
+
 Latest SDK test/coverage source: `c304250ec41aed7f3adddd0934f6654d71d2bc4d`;
 see **Common SDK coverage acceptance** below. Formal release remains gated.
 
