@@ -677,7 +677,7 @@ async fn handle_down(socket: TcpStream, addr: SocketAddr, channels: MediaChannel
     let mut changes = channels.inner.changed.subscribe();
     let (read_half, write_half) = socket.into_split();
     let mut reader = FramedRead::new(read_half, OlcpCodec::new(MAX_RESULT_HELLO_PAYLOAD));
-    let mut writer = FramedWrite::new(write_half, OlcpCodec::default());
+    let mut writer = FramedWrite::new(crate::socket_io::SocketIo(write_half), OlcpCodec::default());
     let hello = read_handshake(&mut reader, "result_hello").await?;
     ensure!(
         hello.frame_type == TYPE_RESULT_HELLO,

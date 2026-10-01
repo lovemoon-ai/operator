@@ -21,10 +21,21 @@ use mdns_sd::{ServiceDaemon, ServiceInfo};
 use crate::config::BridgeConfig;
 
 pub(crate) struct PreparedDiscovery {
-    _mdns: ServiceDaemon,
+    _mdns: MdnsGuard,
     udp_socket: tokio::net::UdpSocket,
     broadcast_msg: String,
     discovery_addrs: Vec<SocketAddr>,
+}
+
+// mdns-sd spawns an OS thread; dropping its command handle alone does not
+// terminate it. Keep a guard through partial startup and normal shutdown.
+struct MdnsGuard(ServiceDaemon);
+impl Drop for MdnsGuard {
+    fn drop(&mut self) {
+        if let Ok(done) = self.0.shutdown() {
+            let _ = done.recv_timeout(std::time::Duration::from_secs(2));
+        }
+    }
 }
 
 /// Run the discovery subsystem. Never returns under normal operation.
@@ -44,7 +55,8 @@ pub(crate) async fn prepare(
     device_name: &str,
 ) -> Result<PreparedDiscovery> {
     // --- mDNS registration ---
-    let mdns = ServiceDaemon::new().map_err(|e| anyhow::anyhow!("mDNS daemon error: {e}"))?;
+    let mdns =
+        MdnsGuard(ServiceDaemon::new().map_err(|e| anyhow::anyhow!("mDNS daemon error: {e}"))?);
 
     let service_type = "_xrobo._tcp.local.";
     let host_name = hostname::get()
@@ -76,7 +88,8 @@ pub(crate) async fn prepare(
     )
     .map_err(|e| anyhow::anyhow!("mDNS service info error: {e}"))?;
 
-    mdns.register(service)
+    mdns.0
+        .register(service)
         .map_err(|e| anyhow::anyhow!("mDNS register error: {e}"))?;
 
     tracing::info!(

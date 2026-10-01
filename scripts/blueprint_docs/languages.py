@@ -136,7 +136,7 @@ def _raw_cpp(text: str) -> str:
 
 def rust_example(wire: dict, state: dict) -> str:
     lines = [
-        "use operator::BlueprintPublisher;",
+        "use operator_xr::BlueprintPublisher;",
         "use serde_json::json;",
         *(["use std::time::{SystemTime, UNIX_EPOCH};"] if state else []),
         "",
@@ -201,11 +201,11 @@ def rust_interface(name: str, primitive: dict, anchors: list[str]) -> str:
     bindings = ", ".join(primitive["bindings"]) or "none"
     anchor_list = " | ".join(primitive["anchors"])
     return "\n".join([
-        "// operator::BlueprintPublisher",
+        "// operator_xr::BlueprintPublisher",
         "pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;",
         "pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;",
         "",
-        "// Each \"components\" entry deserializes into operator::BlueprintComponent:",
+        "// Each \"components\" entry deserializes into operator_xr::BlueprintComponent:",
         "pub struct BlueprintComponent {",
         "    pub id: String,",
         f'    pub component_type: String,             // JSON "type": {_json(name)}',

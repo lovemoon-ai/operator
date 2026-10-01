@@ -2,7 +2,7 @@
 //! Every Rust snippet on the Blueprint docs site, compiled and run.
 
 mod quickstart {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::{json, Value};
 
 /// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.
@@ -41,7 +41,7 @@ pub fn run(send: impl Fn(String), incoming: &str) -> Result<(), Box<dyn std::err
 }
 
 mod ground_grid {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod model_lighting {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -116,7 +116,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod robot_model {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -163,7 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod label {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -201,7 +201,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod status_lamp {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -243,7 +243,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod path {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -279,7 +279,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod marker {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -320,7 +320,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod menu_item {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -362,7 +362,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod controller_menu {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -404,7 +404,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod input_binding {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -452,7 +452,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod palm_menu {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -489,7 +489,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod fingertip_tactile {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -536,7 +536,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod video_panel {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -578,7 +578,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod controller_help {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -614,7 +614,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod control_frame {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -643,7 +643,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod operation_trajectory {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -679,7 +679,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod dense_map {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 

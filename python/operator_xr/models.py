@@ -126,6 +126,15 @@ class BridgeStats:
     #: back-pressure, or discarded with a session whose headset was replaced.
     media_up_frames: int = 0
     media_up_dropped: int = 0
+    #: New diagnostics follow all legacy positional fields.
+    blueprint_supported: bool = False
+    generation: int = 0
+    connection_generation: int = 0
+    receive_sequence: int = 0
+    received_timestamp_ns: int = 0
+    input_events_dropped: int = 0
+    blueprint_events_dropped: int = 0
+    blueprint_events_duplicates: int = 0
 
 
 def _pose(data: Mapping[str, Any] | None) -> Pose | None:
@@ -311,3 +320,38 @@ def frame_to_dict(frame: XrFrame) -> dict[str, Any]:
 
 def frame_to_json(frame: XrFrame) -> str:
     return json.dumps(frame_to_dict(frame), separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class InputEvent:
+    """Received boolean transition, extracted before latest-frame replacement."""
+    generation: int
+    connection_generation: int
+    receive_sequence: int
+    frame_id: int
+    timestamp_ns: int
+    received_timestamp_ns: int
+    hand: str
+    action: str
+    pressed: bool
+
+
+@dataclass(frozen=True)
+class FrameSnapshot:
+    """Atomic XR sample and host cursor; connected=False means stale data."""
+    generation: int
+    connection_generation: int
+    receive_sequence: int
+    received_timestamp_ns: int
+    connected: bool
+    frame: XrFrame
+
+
+@dataclass(frozen=True)
+class MediaFrame:
+    """Owned OLCP media payload; timestamps retain the headset clock domain."""
+    frame_type: int
+    flags: int
+    pts_ns: int
+    duration_ns: int
+    payload: bytes

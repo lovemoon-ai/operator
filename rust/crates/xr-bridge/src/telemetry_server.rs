@@ -67,7 +67,7 @@ async fn serve_one(
     socket: tokio::net::TcpStream,
     mut telemetry_rx: watch::Receiver<DeviceTelemetry>,
 ) -> Result<()> {
-    let mut framed = Framed::new(socket, CommandCodec);
+    let mut framed = Framed::new(crate::socket_io::SocketIo(socket), CommandCodec);
     let mut interval = tokio::time::interval(TELEMETRY_PERIOD);
 
     loop {

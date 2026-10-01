@@ -41,7 +41,7 @@ state = {"rec.state": "error", "rec.text": "REC 00:42", "perf.text": "72 fps · 
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -138,11 +138,11 @@ BlueprintComponent.video_panel(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "video_panel"

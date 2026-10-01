@@ -32,6 +32,13 @@ class BlueprintDocsTest(unittest.TestCase):
         cls.generator = _load_generator()
         cls.data = cls.generator.collect()
 
+    def test_fstring_highlighting_is_stable_across_python_versions(self) -> None:
+        import html
+        for source in ['f"hello {name}"', 'f"outer {f\'inner {name}\'}"', 'f"{{escaped}} {value!r:>10}"']:
+            with self.subTest(source=source):
+                self.assertEqual(self.generator.highlight_python(source),
+                                 '<span class="s">' + html.escape(source) + '</span>')
+
     def test_generated_site_is_current(self) -> None:
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--check"],
