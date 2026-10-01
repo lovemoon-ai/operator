@@ -142,3 +142,12 @@ class ModelTests(unittest.TestCase):
         data["schema_version"] = 99
         with self.assertRaises(ValueError):
             frame_from_dict(data)
+
+
+def test_bridge_stats_preserves_legacy_positional_fields():
+    from operator_xr.models import BridgeStats
+    stats = BridgeStats(True, True, 3, 4, 5, 6, "error", True, True, True, 11, 12)
+    assert stats.capture_streams_supported
+    assert stats.media_up_connected and stats.media_down_connected
+    assert (stats.media_up_frames, stats.media_up_dropped) == (11, 12)
+    assert not stats.blueprint_supported

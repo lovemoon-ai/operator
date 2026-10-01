@@ -118,7 +118,6 @@ class BridgeStats:
     last_timestamp_ns: int = 0
     last_error: str | None = None
     #: The connected headset advertised ``capture_streams_v1``.
-    blueprint_supported: bool = False
     capture_streams_supported: bool = False
     #: Session media connections (only served with ``capture_streams``).
     media_up_connected: bool = False
@@ -127,6 +126,8 @@ class BridgeStats:
     #: back-pressure, or discarded with a session whose headset was replaced.
     media_up_frames: int = 0
     media_up_dropped: int = 0
+    #: New diagnostics follow all legacy positional fields.
+    blueprint_supported: bool = False
     generation: int = 0
     connection_generation: int = 0
     receive_sequence: int = 0
