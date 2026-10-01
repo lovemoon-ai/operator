@@ -99,6 +99,17 @@ A connection_generation change, disconnected status, increased drop counter,
 or exhausted baseline means input state is unknown to a consumer. Consumers
 must invalidate held/chord state and decide how to re-arm; they must not wait
 forever for a flushed release or treat loss as a reliable synthetic release.
+Unknown input can persist indefinitely within one connection while the retained
+comparison baseline remains held; no edge or loss counter change need occur.
+Consumers needing input liveness must also monitor the latest snapshot: if that
+hand's `input_present=false` persists beyond a consumer-defined time limit,
+invalidate held/chord state and decide how to re-arm. Track the unknown interval
+separately: new packets, frame timestamps and low receipt age do not establish
+known input and must not reset that interval. Legacy `input_present=None/null`
+provides no presence evidence; even present input can have missing action keys,
+which remain unknown. Check the needed keys rather than treating defaults as
+observed neutral. SDK supplies neither a timeout threshold nor a synthetic release.
+
 The shared fixture polls press, receives release without polling it, disconnects,
 observes loss, and reconnects neutral without a release replay. SDK supplies
 identity/loss rather than choosing a recording or robot business policy.
@@ -186,6 +197,19 @@ No C structs change layout; only JSON fields and new exported functions are adde
 Existing C++ session methods remain available. Wire samples/APKs need no protocol
 change for P0/P1, but device/body contract limitations remain separate.
 
+Python raw-wire/offline parser migration (including humanoid-deploy consumers):
+`frame_from_dict` / `frame_from_json` previously treated a side's empty controller
+object `{}` as None. It now produces a present ControllerState with default pose
+and input, matching Rust. An absent controller key or explicit null controller
+still produces None. A controller being non-None therefore does not prove valid
+tracking or an input sample: use pose.valid and the SDK snapshot's input_present
+or event's context_input_present as appropriate. These plain frame parsers return
+canonical wire models without SDK receipt metadata; when parsing raw/recorded
+JSON directly, preserve the original per-side `input` object membership before
+defaults, rather than inferring it from empty values or timestamp 0. Wire ingress
+still rejects input:null. This migration note does not claim downstream code was
+changed or its integration/device tests were rerun.
+
 Rust distribution is `operator-xr`, import `operator_xr`, without Python. Candidate
 artifacts and clean locked consumer validation do not establish public git/registry
 availability. Use the new candidate source archive/manifest for review; migrate
@@ -220,3 +244,9 @@ None rather than consuming the new run's first edge. A deterministic Rust test
 models the captured old generation and a complete new-run queue; the shared
 post-wait dequeue keeps that queue intact. Snapshot waits remain observational
 and may return a new-run snapshot, whose generation identifies it.
+
+Independent review of b971ba2 closed R1–R10, including R4 artifact/coverage
+provenance; R5 remains an accepted deferral. Documentation follow-ups D and G
+make sampled age and Linux suspend limits explicit. N1 adds prolonged unknown
+input to consumer invalidation conditions; N2 records Python empty-controller
+parser migration. These follow-ups change no implementation or wire schema.

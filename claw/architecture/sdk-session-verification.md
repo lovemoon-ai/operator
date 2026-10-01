@@ -26,8 +26,28 @@ thin binding and C ABI/C++ JSON facade. VERSION 1.0.0 and wire schema are unchan
 Reviewer-provided R1/R2/R3 three-binding regressions are retained unchanged in
 `tests/sdk/test_review_repros.py`: all 9 PASS. Reviewer originals remain untouched
 in /tmp/rv-ff3a477. Broader new regressions are in tests/sdk/test_conformance.py
-and Rust operator/tests/unit/event_state.rs. This is an implementation revision;
-independent final review is requested separately and is not claimed as completed.
+and Rust operator/tests/unit/event_state.rs.
+
+Independent reviewer task 5e090f2b-275f-4954-a7b6-964ac6cd0067 rebuilt b971ba2
+Rust/Python/C++ in an isolated archive and reported 9/9 reviewer repros and
+141 focused cases PASS. The final report closes R1–R10 (R5 accepted deferral),
+with no remaining P0/P1. R4 was independently verified against the original
+revision bundle/manifest, exact source archive/inventory, coverage summary/raw
+logs and aarch64 build/install logs. The reviewer did not rerun the full coverage
+gate or aarch64 suite; those remain execution-owner results checked for provenance.
+The original reports are /tmp/rv-b971/rv-b971-final.md and rv-r4-close.md;
+unchanged copies are included in this supplement's independent-review/ directory.
+This closes review findings, not issues, device QA or release gates. The new
+G/D/N1/N2 documentation supplement awaits the reviewer's text/hash check.
+
+## Documentation follow-ups G/D/N1/N2
+
+| Finding | Disposition and boundary |
+|---|---|
+| G | FIXED documentation: Linux Instant/CLOCK_MONOTONIC excludes suspend; recomputed age may understate elapsed real time. Consumer owns resume gating/invalidation/re-subscription. Machine suspend validation NOT RUN. |
+| D | FIXED documentation: snapshot age_ns/host_now_ns are sampled values; cached receipts must be re-aged with snapshot_age_ns or the equivalent token API. Names and implementation unchanged. |
+| N1 | FIXED documentation: missing input can remain unknown while the comparison baseline stays held indefinitely, without an event or drop. Monitor latest per-hand input_present=false; if it persists beyond a consumer-defined limit, invalidate held/chord state and decide how to re-arm. New packets/low receipt age do not reset the unknown interval. Missing keys also remain unknown. No SDK threshold or synthetic release. Existing b971 missing/restoration tests establish silent unknown behavior; no new runtime test is claimed for this documentation change. |
+| N2 | FIXED migration note: Python raw-wire/offline frame_from_dict/json now maps a side's {} to present ControllerState(default pose/input), rather than None, matching Rust. Absent/null controllers remain None. Presence/tracking consumers must use SDK metadata/pose.valid, or retain original input object membership when parsing raw JSON. No humanoid-deploy edit or downstream revalidation. |
 
 ## Validation against this exact source
 
@@ -88,12 +108,13 @@ and artifact metadata have separate hashes. Older bundles/manifests are retained
 ## Artifact provenance and boundaries
 
 New documentation-supplement delivery directory:
-**ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery-docs-v2/**.
+**ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery-docs-v3/**.
 Original revision delivery remains untouched at the sibling delivery/ directory.
+The previous delivery-docs-v2 supplement and its bundle also remain untouched.
 The bundle and sidecar are stored next to the original candidate as
 operator-sdk-candidate-b971ba2.tar.gz and .sha256. That original revision bundle
 is retained. This documentation supplement uses the separate
-operator-sdk-candidate-b971ba2-docs-v2.tar.gz and .sha256, with delivery-docs-v2
+operator-sdk-candidate-b971ba2-docs-v3.tar.gz and .sha256, with delivery-docs-v3
 under the same source-pin directory. Its manifest pins the same full source,
 protocol/spec hashes, source/vendor archives, exact source inventory, consumer
 lock, two architectures' Rust examples/drivers/C++ installed packages/wheels,
