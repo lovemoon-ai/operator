@@ -1,6 +1,113 @@
+# Operator SDK review revision verification
+
+Implementation/source pin: **b971ba224a44a7beb58b0e425254f8c0425186b7**.
+Branch bc58ca, based on ubuntu main **f09c4ee710474ae098d21ffb2627c559a14eb2fe**;
+parent b5bf17d007bf328e89562dff50d34a8ed8692e36 records the original candidate.
+This source commit fixes review findings in ff3a477e762c313e4464e4f305ffee73c05e4d08.
+A subsequent report/manifest-only commit is not an artifact source pin.
+Package operator-xr / import operator_xr; one public Rust session core, Python
+thin binding and C ABI/C++ JSON facade. VERSION 1.0.0 and wire schema are unchanged.
+
+## R1–R10 dispositions
+
+| Finding | Disposition | Concrete change and regression evidence |
+|---|---|---|
+| R1 | FIXED | Wire ControllerInput restored byte-for-byte to f09c4ee (SHA256 69b533555ccad1a769326d63f28357a37bd60674eca3a778c8e7995a34b45f48). SDK ingress uses a small IgnoredAny presence probe over the same raw JSON, outside wire structs; metadata-aware observer retains [left,right]. Event context_input_present remains; snapshot input_present is Option/None/null when legacy unknown, Some(pair)/tuple/array for received wire membership. Missing false, explicit input={} true. Typed Rust snapshot/event Serde roundtrips, three-language latest/wait snapshot and event JSON/models, input:null rejection and old ControllerInput literal all tested. Canonical wire values still have default input; retain the SDK presence envelope rather than infer raw membership from that default. |
+| R2 | FIXED | Same-connection missing controller/input/key is unknown and preserves last known level. Same true recovery cannot replay press; observed false releases, then true presses. Retained baseline capped at 1024 entries/64KiB UTF-8 key bytes. Exhaustion rejects the incomplete current frame batch, keeps previous complete queued batches, suppresses inference until new connection/start; stats expose input_baseline_exhausted/input_baseline_overflows in Rust/Python/C++ JSON. Queue and baseline stress tests rotate keys over 10,000 frames for both count/byte limits; current-batch rejection is separately tested. Three-language missing/recovery/cap/reconnect/restart tests pass. |
+| R3 | FIXED contract/test; flush retained | A polled press followed by received/unpolled release then disconnect loses that release visibly (drop+1). Connection change/disconnected state/drop/exhaustion makes consumer held state unknown and requires invalidation/re-arm policy; no synthetic reliable release or replay is created. Shared three-language test covers reconnect neutral then new press. |
+| R4 | FIXED | Source b971ba2 committed first. Original numerical/test coverage gate run afterward with clean tracked source; runner guards HEAD/dirty source before and after. Coverage JSON and manifest record full source_commit and actual artifact directory. All thresholds remain 95%, with no new exclusions. |
+| R5 | DEFERRED, non-blocking | P1 acceptance is snapshot age. Event/Blueprint age/domain expansion would add an unaccepted API surface and overlap the other authorized owner; no second clock is added. Event receive timestamps remain per-start origin-relative and cannot be subtracted from arbitrary clocks. Use snapshot/HostClock domain-checked receipts for age. |
+| R6 | FIXED compatibility/documentation | Original ControllerInput two-field literal compiles in unit and clean consumer. Additive SDK fields are explicit source changes in an unreleased candidate. InputEvent/FrameSnapshot now derive Default, with ..Default::default() guidance; defaults make no valid context/domain/presence claim. No blanket non_exhaustive change. Python original 9/6 positional constructors remain valid. |
+| R7 | FIXED comment only | xr_state_sink.gd describes native PICO/Godot zero-flag omission and sparse arrays; consumers use explicit joint IDs. No runtime/Blueprint behavior changed; static checks run, no headset export/runtime claim. |
+| R8 | FIXED contract/test; batch API deferred | dropped_before retains its name and is cumulative drops sampled at dequeue, possibly including a later rejected oversized batch. Shared fixture holds sequence1 event, rejects 300-edge sequence2, then observes dropped_before=300 on sequence1. index/count + loss + coordinated pollers remain required; atomic poll_input_batch deferred. |
+| R9 | FIXED by retaining sole API | Existing random128-bit string time_domain_id, Option host_clock, Invalid errors and C ABI names retained. No u64 clock/-5 error or conflicting implementation cherry-picked; other owner's worktree untouched. |
+| R10 | FIXED | Post-wait dequeue rejects a changed generation before popping. Deterministic Rust test models a captured old-generation waiter and a complete new-run queue; old dequeue returns None, new queue remains complete/drop unchanged. Observational snapshot waits may return new-run snapshots with identity. |
+
+Reviewer-provided R1/R2/R3 three-binding regressions are retained unchanged in
+`tests/sdk/test_review_repros.py`: all 9 PASS. Reviewer originals remain untouched
+in /tmp/rv-ff3a477. Broader new regressions are in tests/sdk/test_conformance.py
+and Rust operator/tests/unit/event_state.rs. This is an implementation revision;
+independent final review is requested separately and is not claimed as completed.
+
+## Validation against this exact source
+
+| Check | Result |
+|---|---|
+| x86_64 cargo test --workspace --locked --offline | 319 passed, 0 failed, 2 existing external-environment tests ignored |
+| SDK/C ABI unit/integration tests | 51 PASS on EACH architecture |
+| Bridge unit tests | 103 PASS on EACH architecture |
+| Common Rust/Python/C++ wire/models/Blueprint/capture/replay/collector/review tests | 256 PASS, 0 failed, 0 skipped on EACH architecture |
+| Release CMake/CTest, assertions enabled | 5/5 PASS on EACH architecture |
+| Relocated installed shared C/C++ independent consumer | compile/link/run PASS on EACH architecture |
+| Native Rust SDK/C ABI/Python libraries + standalone Rust examples | Release builds PASS on EACH architecture; ELF dependencies resolved, no libpython dependency in Rust driver |
+| Correct operator_xr 1.0.0 abi3 wheels | Fresh venv install/import/start/clock/close/restart PASS on EACH host; tags manylinux_2_34_x86_64 and manylinux_2_39_aarch64; no broader system installation claim |
+| Clean archive Rust consumer outside developer checkout | Relative SDK archive + exact vendor, isolated Cargo home, generated lock then two --locked --offline runs PASS on EACH architecture; identical Cargo.lock (also unchanged from old candidate). Old ControllerInput literal compiled. |
+| Full x86_64 Python functional host suite | 440 PASS, 32 optional-dependency skips, 2 device tests deselected; --no-cov, not whole-distribution coverage |
+| Common SDK final-pin 95% gate | PASS on x86_64 only: 154 Rust, 256 SDK, two CTest sets 5/5, second ABI-wire 133/133, no skips |
+| SDK/C ABI clippy --locked --offline --all-targets --no-deps -D warnings | PASS; broader strict clippy was not rerun, its previous inherited failures are not reclassified |
+| VERSION, Blueprint generated docs --check, XR feature/test manifests, diff whitespace | PASS; Blueprint unchanged |
+
+Gate source_commit is b971ba224a44a7beb58b0e425254f8c0425186b7;
+artifact_directory is /home/duino/operator-sdk-artifacts/bc58ca/b971ba2/coverage.
+Python facade lines/branches 99.52%/97.82%; Rust 97.55%/98.08%; C ABI
+100%/100%; native lines 97.85% (no branches); C++ 100%/95.16%; each public
+callable group 100%. Denominators/rules remain the original common SDK scope,
+not all Python tools/bridge/protocol/repository. Raw per-object LLVM JSON/LCOV,
+Clang/Python reports, logs and test XML are archived and hash checked.
+
+An initial packaging command from repo root produced the wrong distribution
+name pyoperator-native; that attempt FAILED installation and is excluded from
+candidate artifacts/PASS. Corrected packaging runs from python/pyproject.toml;
+only operator_xr wheels from the final directories are in the manifest. Failed
+attempt diagnostics are kept separately. No source code changed during this
+packaging correction; all validation above still pins b971ba2.
+
+## Artifact provenance and boundaries
+
+New delivery directory: **ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery/**.
+The bundle and sidecar are stored next to the original candidate as
+operator-sdk-candidate-b971ba2.tar.gz and .sha256. Manifest pins full source,
+protocol/spec hashes, source/vendor archives, exact source inventory, consumer
+lock, two architectures' Rust examples/drivers/C++ installed packages/wheels,
+coverage summary and verification evidence. Source inventories byte/target
+match on Thor, x86_64 and clean consumers. Source archive intentionally contains
+source-pin historical reports; this VERIFICATION/manifest is delivered separately
+and committed afterward, never used as an artifact source pin.
+
+Original ff3a477 archive is unchanged; SHA256 remains
+192fc3907864435dbbd583846172901e8cca4bf9a39d67dc2d0d0dc479e6fad3.
+The untracked python/.venv and previous artifacts remain. User main stays clean
+at f09c4ee; no reset/rebase/merge/push/tag/publication, no changes to another
+worktree or humanoid-deploy, no issue closure. Thor .237 builds/tests use the new
+isolated /tmp/operator-bc58ca-review-arm-1 directory and read prior dependency
+caches/test tooling only; old build/venv/consumer directories were not modified.
+
+Public-source checks on 2026-10-01: origin main remains
+f955dbd92ea771eb3ef067e0beb0d0607ed342a6, no v1 tag; GitHub b971ba2 commit query
+HTTP422, crates.io operator-xr HTTP404, PyPI latest 0.2.0 and releases only old
+0.x. Exact queries/responses are in public-sources.json. Candidate archive
+consumer/installation proof is separate from PUBLIC source availability, which
+is NOT AVAILABLE. No formal installable dependency promise is made.
+
+Physical headset/robot .64, same-source QA APK, real wire traces, device axes/
+firmware support and formal release remain **NOT RUN / NOT BUILT**. No fresh
+ADB/robot route probe was made in this correction; the previously recorded
+absence of devices/QA artifacts was not upgraded to a current PASS. R7 changes
+only a comment. The device contract/QA preparation remains valid static evidence,
+not hardware certification. Thor .237 is build/loopback evidence. Downstream
+DDS/IPC failures remain unattributed; SMPL/business Blueprint/camera integration
+is outside this SDK revision. All three issues remain DOING.
+
+
+---
+
+## Preserved original candidate evidence
+
+The following sections describe older source pins and do not establish validation of b971ba2.
+
 # Operator shared session candidate verification
 
-## Current input/clock candidate — 2026-10-01
+## Original input/clock candidate ff3a477 — 2026-10-01
 
 Implementation/source pin: **ff3a477e762c313e4464e4f305ffee73c05e4d08**, branch
 `bc58ca`, based on ubuntu main **f09c4ee710474ae098d21ffb2627c559a14eb2fe**.

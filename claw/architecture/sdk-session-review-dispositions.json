@@ -1,0 +1,48 @@
+{
+  "source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "reviewed_source_commit": "ff3a477e762c313e4464e4f305ffee73c05e4d08",
+  "findings": {
+    "R1": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R2": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R3": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R4": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R5": {
+      "status": "deferred",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R6": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R7": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R8": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs",
+      "atomic_batch_api": "deferred: existing indexed-group contract retained"
+    },
+    "R9": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R10": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    }
+  },
+  "independent_final_review": "REQUESTED; not yet a PASS"
+}

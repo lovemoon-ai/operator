@@ -4,26 +4,26 @@
   "groups": {
     "Python facade": {
       "lines": {
-        "covered": 1230,
-        "total": 1236,
-        "percent": 99.51456310679612
+        "covered": 1237,
+        "total": 1243,
+        "percent": 99.5172968624296
       },
       "branches": {
-        "covered": 401,
-        "total": 408,
-        "percent": 98.2843137254902
+        "covered": 403,
+        "total": 412,
+        "percent": 97.81553398058253
       }
     },
     "Rust facade": {
       "lines": {
-        "covered": 1118,
-        "total": 1147,
-        "percent": 97.4716652136007
+        "covered": 1154,
+        "total": 1183,
+        "percent": 97.54860524091293
       },
       "branches": {
-        "covered": 143,
-        "total": 146,
-        "percent": 97.94520547945206
+        "covered": 153,
+        "total": 156,
+        "percent": 98.07692307692308
       }
     },
     "C ABI": {
@@ -205,105 +205,105 @@
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 280,
+      "line": 282,
       "symbol": "XrSession.poll_media_frame",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 285,
+      "line": 287,
       "symbol": "XrSession.send_media_down_frame",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 289,
+      "line": 291,
       "symbol": "XrSession.poll_blueprint_event_envelope",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 294,
+      "line": 296,
       "symbol": "XrSession.poll_input_event",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 307,
+      "line": 309,
       "symbol": "XrSession.wait_snapshot",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 316,
+      "line": 320,
       "symbol": "XrSession.latest_snapshot",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 325,
+      "line": 331,
       "symbol": "XrSession.host_clock",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 330,
+      "line": 336,
       "symbol": "XrSession.snapshot_age_ns",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 339,
+      "line": 345,
       "symbol": "XrSession.wait_snapshot_async",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 342,
+      "line": 348,
       "symbol": "XrSession.streams_status",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/session.py",
-      "line": 360,
+      "line": 366,
       "symbol": "XrSession.streams_control",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/models.py",
-      "line": 191,
+      "line": 193,
       "symbol": "module.frame_from_dict",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/models.py",
-      "line": 236,
+      "line": 238,
       "symbol": "module.frame_from_json",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/models.py",
-      "line": 240,
+      "line": 242,
       "symbol": "module.frame_to_dict",
       "covered": true
     },
     {
       "language": "Python",
       "file": "python/operator_xr/models.py",
-      "line": 321,
+      "line": 323,
       "symbol": "module.frame_to_json",
       "covered": true
     },
@@ -863,273 +863,273 @@
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 38,
+      "line": 40,
       "symbol": "timeout_duration",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 158,
+      "line": 164,
       "symbol": "new",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 169,
+      "line": 175,
       "symbol": "start",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 255,
+      "line": 261,
       "symbol": "close",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 276,
+      "line": 282,
       "symbol": "is_running",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 284,
+      "line": 290,
       "symbol": "blueprint_spec_sha256",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 288,
+      "line": 294,
       "symbol": "blueprint_spec_version",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 294,
+      "line": 300,
       "symbol": "streams_status_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 334,
+      "line": 340,
       "symbol": "send_streams_control_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 375,
+      "line": 381,
       "symbol": "poll_media_frame",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 380,
+      "line": 386,
       "symbol": "send_media_down_frame",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 391,
+      "line": 397,
       "symbol": "latest",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 401,
+      "line": 407,
       "symbol": "wait_next",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 410,
+      "line": 416,
       "symbol": "poll_blueprint_event",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 418,
+      "line": 424,
       "symbol": "latest_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 427,
+      "line": 433,
       "symbol": "wait_next_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 438,
+      "line": 444,
       "symbol": "set_blueprint_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 456,
+      "line": 462,
       "symbol": "clear_blueprint",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 469,
+      "line": 475,
       "symbol": "publish_blueprint_state_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 476,
+      "line": 482,
       "symbol": "update_blueprint_values_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 486,
+      "line": 492,
       "symbol": "poll_blueprint_event_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 497,
+      "line": 503,
       "symbol": "stats_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 883,
+      "line": 900,
       "symbol": "age_token",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1078,
+      "line": 1125,
       "symbol": "stats",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1081,
+      "line": 1128,
       "symbol": "latest_snapshot",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1090,
+      "line": 1137,
       "symbol": "host_clock",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1106,
+      "line": 1153,
       "symbol": "snapshot_age_ns",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1109,
+      "line": 1156,
       "symbol": "frame_age_ns",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1130,
+      "line": 1177,
       "symbol": "frame_age_ns_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1135,
+      "line": 1182,
       "symbol": "host_clock_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1142,
+      "line": 1189,
       "symbol": "latest_snapshot_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1149,
+      "line": 1196,
       "symbol": "wait_snapshot",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1182,
+      "line": 1229,
       "symbol": "poll_input_event",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1213,
+      "line": 1256,
       "symbol": "poll_input_event_json",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1234,
+      "line": 1289,
       "symbol": "poll_blueprint_event_envelope",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1244,
+      "line": 1299,
       "symbol": "streams_status",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1251,
+      "line": 1306,
       "symbol": "streams_control",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1256,
+      "line": 1311,
       "symbol": "set_blueprint",
       "covered": true
     },
     {
       "language": "Rust",
       "file": "rust/crates/operator/src/session.rs",
-      "line": 1261,
+      "line": 1316,
       "symbol": "publish_blueprint_state",
       "covered": true
     },
@@ -1703,13 +1703,13 @@
   ],
   "test_runs": {
     "rust-tests.log": {
-      "covered": 146,
-      "total": 146,
+      "covered": 154,
+      "total": 154,
       "percent": 100.0
     },
     "sdk-tests.xml": {
-      "covered": 212,
-      "total": 212,
+      "covered": 256,
+      "total": 256,
       "percent": 100.0
     },
     "cpp-tests.xml": {
@@ -1723,11 +1723,13 @@
       "percent": 100.0
     },
     "abi-wire-tests.xml": {
-      "covered": 90,
-      "total": 90,
+      "covered": 133,
+      "total": 133,
       "percent": 100.0
     }
   },
   "passed": true,
-  "failures": []
+  "failures": [],
+  "source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "artifact_directory": "/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/coverage"
 }
