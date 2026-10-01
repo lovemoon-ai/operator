@@ -129,6 +129,30 @@ macro_rules! read {
     };
 }
 read!(operator_session_latest_json, latest_json);
+read!(operator_session_latest_snapshot_json, latest_snapshot_json);
+read!(operator_session_host_clock_json, host_clock_json);
+/// # Safety
+/// Live handle, readable token JSON, writable age and empty error buffer.
+#[no_mangle]
+pub unsafe extern "C" fn operator_session_frame_age_ns_json(
+    p: *const operator_session_t,
+    data: *const u8,
+    len: usize,
+    age: *mut u64,
+    error: *mut operator_bytes_t,
+) -> i32 {
+    if let Some(age) = age.as_mut() {
+        *age = 0;
+    }
+    result(std::ptr::null_mut(), error, || {
+        let age = age
+            .as_mut()
+            .ok_or_else(|| SessionError::Invalid("null age output".into()))?;
+        let payload = input(data, len).map_err(SessionError::Invalid)?;
+        *age = session(p)?.frame_age_ns_json(payload)?;
+        Ok(Some(String::new()))
+    })
+}
 read!(operator_session_streams_status_json, streams_status_json);
 /// # Safety
 /// Live handle and distinct empty writable buffers.

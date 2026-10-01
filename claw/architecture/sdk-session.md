@@ -1,6 +1,16 @@
 # Shared session SDK
 
-## Integration and release baseline (2026-10-01)
+## Current input/clock candidate
+
+Branch `bc58ca` starts at ubuntu main
+`f09c4ee710474ae098d21ffb2627c559a14eb2fe`. Its input-context and host-age
+contract is [sdk-session-input-clock.md](sdk-session-input-clock.md), with the
+current device limitations in [sdk-session-device-contract.md](sdk-session-device-contract.md).
+The older pins/artifacts below remain historical evidence and do not contain
+these additions. See the verification report and candidate manifest for the new
+immutable source pin; no public installation or device certification is implied.
+
+## Original integration and release baseline (2026-10-01)
 
 The integration baseline is ubuntu main
 `005b4ce864bcecb35e93604c8222ae2b084d2b8e`. Branch `632022` starts there.
@@ -107,7 +117,13 @@ JSON follow the same schemas, with no compulsory third-party C++ JSON library.
   0.5 before publishing latest. First observed true emits press; missing input
   clears its comparison baseline without inventing a release. Events order by
   received frame, left before right, then lexical action name. Input queue is
-  256 entries, drop-oldest with `input_events_dropped`. It is independent of
+  256 edges. Each edge carries immutable same-wire left/right `context`, input
+  presence, batch index/count and cumulative drops at dequeue. Overflow evicts
+  whole remaining frame groups; a frame with over 256 edges is wholly dropped.
+  Disconnect/reconnect flushes pending input edges and counts them as drops;
+  restart clears queues/counters. Consumers must assemble all indices before
+  making chord decisions; concurrently polled/evicted partial groups are
+  detectable. See the input/clock contract. It is independent of
   latest and Blueprint. Received frame IDs are not deduplicated; unchanged
   input values do not create edges. Network-lost samples cannot be recovered.
 - Blueprint has a separate 256-entry queue, drop-oldest with
@@ -136,7 +152,8 @@ JSON follow the same schemas, with no compulsory third-party C++ JSON library.
 | Capability | Rust | Python | C/C++ | Peer negotiation / failure |
 |---|---|---|---|---|
 | Lifecycle, atomic XR frames, host cursor, stats | supported | supported | supported (owned JSON) | Hello requires xr_state_v1; reject older peer with last_error |
-| Controller edges before latest overwrite | supported | supported | supported | from received XR boolean actions; observable bounded loss |
+| Controller edges + same-wire input context + complete-group detection | supported | supported | supported (owned JSON) | preserves both analog/digital maps, timestamps/presence; bounded loss |
+| Atomic snapshot now/age + cached receipt aging | supported | supported | supported | private monotonic domain per start; foreign/restarted domain rejected; retained after close |
 | Blueprint definition/state/events | supported | supported | supported | blueprint_v1; stats.blueprint_supported; spec hash diagnostic |
 | Capture declaration/status/control | supported | supported | supported (JSON) | capture_streams_v1; unsupported status/error for old peers |
 | Media up/down | supported | supported | supported | declared capture + peer capability + per-connection auth token |

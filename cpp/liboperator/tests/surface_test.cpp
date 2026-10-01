@@ -14,6 +14,8 @@ int main() {
   config.name = "quote\"slash\\control\n\t\x01";
   config.discovery_unicast_targets = {"127.0.0.1", "::1"};
   XrSession a(config), b(config);
+  assert(!a.host_clock()); assert(!a.latest_snapshot());
+  rejects([&]{a.frame_age_ns("{}");});
   assert(!a.is_running()); a.start(); assert(a.is_running());
   b.start(); b = std::move(a); // assignment must close b's previous runtime
   b = std::move(b); // self-move retains ownership

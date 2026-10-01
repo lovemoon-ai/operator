@@ -116,3 +116,7 @@ class RpcNative:
         return self.call('poll_blueprint_event_envelope_json', timeout=timeout_seconds)
     def blueprint_spec_sha256(self): return self.call('spec_hash')
     def blueprint_spec_version(self): return int(self.call('spec_version'))
+
+    def latest_snapshot_json(self): return self.call('latest_snapshot_json')
+    def host_clock_json(self): return self.call('host_clock_json')
+    def frame_age_ns_json(self, payload): return int(self.call('frame_age_ns_json', body=payload))

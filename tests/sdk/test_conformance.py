@@ -221,3 +221,184 @@ def test_event_envelope_metadata_and_async_snapshot(binding):
             peer.close()
     assert session.poll_blueprint_event_envelope(None) is None
     with pytest.raises(ValueError): session.poll_blueprint_event_envelope(-2)
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_input_context_chords_and_whole_batch_loss(binding):
+    from collections import defaultdict
+    config = _config()
+    def sample(number, grip, buttons):
+        frame = _frame(number)
+        frame['controllers'] = {
+            'left': {'pose': {'valid': False}, 'input': {'sample_timestamp_ns': 101 + number,
+                'values': {'grip': grip, 'trigger': .3, 'primary_x': -.2, 'primary_y': .7,
+                           'ax_button': int('x' in buttons), 'by_button': int('y' in buttons)}}},
+            'right': {'pose': {'valid': True}, 'input': {'sample_timestamp_ns': 201 + number,
+                'values': {'ax_button': int('a' in buttons), 'by_button': int('b' in buttons)}}}}
+        return frame
+    def drain(session):
+        edges = []
+        while (event := session.poll_input_event(0)) is not None:
+            edges.append(event)
+        return edges
+    # This is consumer policy: group before assigning ABXY priority. SDK does not
+    # pick business actions. Reverse enumeration to demonstrate order independence.
+    def operations(edges):
+        groups = defaultdict(list)
+        for e in edges:
+            groups[e.generation, e.connection_generation, e.receive_sequence].append(e)
+        out = []
+        for key in sorted(groups):
+            group = groups[key]
+            assert {e.event_index for e in group} == set(range(group[0].event_count))
+            e = group[0]
+            left, right = e.context.left, e.context.right
+            levels = [left.input.value('ax_button'), left.input.value('by_button'),
+                      right.input.value('ax_button'), right.input.value('by_button')]
+            if not any(x.pressed for x in group):
+                continue
+            if all(levels): out.append('calibrate')
+            elif left.input.value('grip') > .5 and levels[3]: out.append('discard')
+            elif left.input.value('grip') > .5 and levels[2]: out.append('record')
+        return out
+    with XrSession(config) as session:
+        peer, _ = _connect_fake_headset(config.pose_port)
+        try:
+            for n, grip, keys in [(1,0,''),(2,.9,'a'),(3,0,''),(4,.8,'b'),(5,0,''),(6,1,'abxy'),(7,0,'')]:
+                _send_frame(peer, 'XrStateFrame', sample(n,grip,keys))
+            assert _wait_until(lambda: session.stats().frames_received == 7)
+            assert session.latest().controllers.left.input.value('grip') == 0
+            edges = drain(session)
+            assert operations(edges) == ['record','discard','calibrate']
+            assert operations(list(reversed(edges))) == ['record','discard','calibrate']
+            press = edges[0]
+            assert press.context.left.input.sample_timestamp_ns == 103
+            assert press.context.right.input.sample_timestamp_ns == 203
+            assert not press.context.left.pose.valid and press.context.right.pose.valid
+            assert press.context_input_present == (True, True)
+            with pytest.raises(TypeError): press.context.left.input.values['grip'] = 0
+            assert press.context.left.input.value('trigger') == .3
+            # Four edges/frame: capacity cannot cut a retained frame into pieces.
+            for n in range(8, 308):
+                _send_frame(peer, 'XrStateFrame', sample(n,0,'abxy' if n % 2 == 0 else ''))
+            assert _wait_until(lambda: session.stats().frames_received == 307)
+            overflow = drain(session)
+            assert len(overflow) == 256 and session.stats().input_events_dropped == 944
+            assert all(e.event_count == 4 and e.dropped_before == 944 for e in overflow)
+            operations(overflow)
+            # Missing controller is preserved, no invented release or old input.
+            frame = sample(7,0,'a'); frame['controllers']['left'] = None
+            _send_frame(peer,'XrStateFrame',frame)
+            assert _wait_until(lambda: session.stats().frames_received == 308)
+            missing = drain(session)
+            assert missing and missing[0].context.left is None
+            assert missing[0].context_input_present == (False, True)
+            # A present controller with an absent input object stays distinguishable
+            # from input={} and never borrows an earlier left input.
+            frame = sample(7,0,'b'); del frame['controllers']['left']['input']
+            _send_frame(peer,'XrStateFrame',frame)
+            assert _wait_until(lambda: session.stats().frames_received == 309)
+            absent = drain(session)
+            assert absent[0].context.left is not None
+            assert absent[0].context_input_present == (False, True)
+            assert dict(absent[0].context.left.input.values) == {}
+            frame = sample(7,0,'a'); frame['controllers']['left']['input'] = {}
+            _send_frame(peer,'XrStateFrame',frame)
+            assert _wait_until(lambda: session.stats().frames_received == 310)
+            assert drain(session)[0].context_input_present == (True, True)
+            assert press.context.left.input.value('grip') == .9  # survives later frames
+            _send_frame(peer,'XrStateFrame',sample(7,1,'abxy'))
+            assert _wait_until(lambda: session.stats().frames_received == 311)
+            peer.close()
+            assert _wait_until(lambda: not session.stats().connected)
+            assert drain(session) == []
+            peer, _ = _connect_fake_headset(config.pose_port)
+            _send_frame(peer,'XrStateFrame',sample(7,1,'abxy'))
+            assert _wait_until(lambda: session.stats().frames_received == 312)
+            new = drain(session)
+            assert len(new) == 4 and all(e.connection_generation == 2 for e in new)
+            assert all(e.receive_sequence > missing[0].receive_sequence for e in new)
+        finally:
+            peer.close()
+        session.close(); session.start()
+        assert session.poll_input_event(0) is None
+        assert session.stats().generation == 2
+
+
+def test_input_event_legacy_constructor():
+    from operator_xr import InputEvent
+    event = InputEvent(1,1,1,1,1,1,'right','ax_button',True)
+    assert event.context is None and event.event_count == 0
+
+
+@pytest.mark.parametrize('binding', ['python', 'rust', 'cpp'], indirect=True)
+def test_same_domain_age_cache_restart_close_and_foreign(binding, monkeypatch):
+    import time
+    from dataclasses import replace
+    config = _config()
+    session = XrSession(config)
+    assert session.host_clock() is None and session.latest_snapshot() is None
+    session.start()
+    # Delay before Hello/sample is intentionally excluded from receive age.
+    time.sleep(.08)
+    peer, _ = _connect_fake_headset(config.pose_port)
+    try:
+        time.sleep(.08)
+        begin = time.monotonic_ns()
+        frame = _frame(1); frame['timestamp_ns'] = 9_000_000_000_000_000_000
+        _send_frame(peer, 'XrStateFrame', frame)
+        snap = session.wait_snapshot(0,1)
+        observed = time.monotonic_ns()
+        assert 0 <= snap.age_ns <= observed - begin
+        assert snap.age_ns == snap.host_now_ns - snap.received_timestamp_ns
+        assert snap.received_timestamp_ns >= 150_000_000
+        assert snap.time_domain_id == session.host_clock().time_domain_id
+        age1 = session.snapshot_age_ns(snap)
+        before = time.monotonic_ns(); time.sleep(.04)
+        age2 = session.snapshot_age_ns(snap); after = time.monotonic_ns()
+        # RPC scheduling/transport bounded tolerance, using independent host monotonic.
+        assert abs((age2 - age1) - (after - before)) < 30_000_000
+        assert age2 > age1 + 30_000_000
+        with XrSession(_config()) as other:
+            assert other.stats().generation == snap.generation == 1
+            with pytest.raises(ValueError, match='stale host time domain'):
+                other.snapshot_age_ns(snap)
+        for invalid in [replace(snap, received_timestamp_ns=2**64-1),
+                        replace(snap, receive_sequence=0), replace(snap, receive_sequence=2**64-1),
+                        replace(snap, time_domain_id=''), replace(snap, generation=0)]:
+            with pytest.raises(ValueError): session.snapshot_age_ns(invalid)
+        # Wall time and headset clock are not operands in the age calculation.
+        monkeypatch.setattr(time,'time',lambda: -1e20)
+        frame['timestamp_ns'] = 1; _send_frame(peer,'XrStateFrame',frame)
+        new = session.wait_snapshot(snap.receive_sequence,1)
+        assert new.frame.timestamp_ns == 1 and new.age_ns >= 0
+        assert session.snapshot_age_ns(snap) >= age2
+        time.sleep(.03)  # delayed consumption must count from actual receive
+        delayed = session.latest_snapshot()
+        assert delayed.age_ns >= 25_000_000
+        # Clock/snapshot sampled concurrently never produce an unsigned wrap.
+        errors = []
+        def reader():
+            try:
+                for _ in range(20):
+                    value = session.latest_snapshot()
+                    assert value.age_ns == value.host_now_ns - value.received_timestamp_ns >= 0
+                    assert session.snapshot_age_ns(value) >= value.age_ns
+            except BaseException as e: errors.append(e)
+        workers = [threading.Thread(target=reader) for _ in range(3)]
+        for worker in workers: worker.start()
+        peer.close()
+        assert _wait_until(lambda: not session.stats().connected)
+        session.close()
+        for worker in workers: worker.join(5); assert not worker.is_alive()
+        assert errors == []
+        assert not session.latest_snapshot().connected
+        assert not session.host_clock().running
+        age3 = session.snapshot_age_ns(snap); time.sleep(.02)
+        assert session.snapshot_age_ns(snap) > age3 + 15_000_000
+        session.start()
+        assert session.latest_snapshot() is None
+        assert session.host_clock().time_domain_id != snap.time_domain_id
+        with pytest.raises(ValueError, match='stale host time domain'): session.snapshot_age_ns(snap)
+    finally:
+        peer.close(); session.close()

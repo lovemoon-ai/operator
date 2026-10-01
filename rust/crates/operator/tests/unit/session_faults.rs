@@ -17,6 +17,17 @@ fn poisoned_frame_storage_reports_errors_instead_of_panicking() {
     assert!(s.latest().is_err());
     assert!(s.latest_json().is_err());
     assert!(s.latest_snapshot().is_err());
+    assert!(s.latest_snapshot_json().is_err());
+    assert!(s.host_clock().is_err());
+    assert!(s.host_clock_json().is_err());
+    assert!(s
+        .frame_age_ns(&FrameAgeToken {
+            time_domain_id: "test".into(),
+            generation: 1,
+            receive_sequence: 1,
+            received_timestamp_ns: 0,
+        })
+        .is_err());
     assert!(s.wait_snapshot(0, Some(Duration::ZERO)).is_err());
     assert!(s.wait_next(0, None).is_err());
     assert!(s.poll_input_event(None).is_err());

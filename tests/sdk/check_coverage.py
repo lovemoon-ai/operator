@@ -26,6 +26,7 @@ CPP_PUBLIC_NAMES = {
                     'descriptor_message_json', 'parse_event_message_json'},
     'session.hpp': {'SessionError', 'code', 'json', 'XrSession', '~XrSession', 'operator=',
                    'is_running', 'start', 'close', 'latest', 'wait_next', 'wait_snapshot',
+                   'latest_snapshot', 'host_clock', 'frame_age_ns',
                    'stats_json', 'streams_status_json', 'set_blueprint_json', 'clear_blueprint',
                    'publish_blueprint_state_json', 'update_blueprint_values_json',
                    'streams_control_json', 'poll_blueprint_event', 'poll_blueprint_event_envelope',

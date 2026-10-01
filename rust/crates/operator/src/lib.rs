@@ -262,7 +262,7 @@ pub use xr_bridge::config as bridge_config;
 pub use xr_bridge::config::{VideoConfig, VideoFeedConfig};
 pub use xr_bridge::media::MediaFrame;
 
-pub use session::{FrameSnapshot, InputEvent, SessionStats};
+pub use session::{FrameAgeToken, FrameSnapshot, HostClock, InputEvent, SessionStats};
 
 pub use session::BlueprintEventEnvelope;
 pub use teleop_protocol::{streams, xr_state};

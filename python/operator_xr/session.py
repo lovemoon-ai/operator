@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import json
 from typing import Any, Callable, Iterator, Mapping
 
-from .models import BridgeStats, XrFrame, frame_from_json, frame_from_dict, InputEvent, FrameSnapshot, MediaFrame
+from .models import BridgeStats, XrFrame, frame_from_json, frame_from_dict, InputEvent, FrameSnapshot, MediaFrame, ControllerPair, HostClock, _controller
 from .blueprint import BlueprintClient
 from .capture import CaptureStreamsConfig, StreamsControl, StreamsStatus, XrCapture
 
@@ -294,7 +294,15 @@ class XrSession:
     def poll_input_event(self, timeout: float | None = None) -> InputEvent | None:
         """Poll the independent bounded controller-edge queue; see stats for drops."""
         payload = self._native.poll_input_event_json(timeout)
-        return InputEvent(**json.loads(payload)) if payload is not None else None
+        if payload is None:
+            return None
+        value = json.loads(payload)
+        if value.get("context") is not None:
+            context = value["context"]
+            value["context"] = ControllerPair(_controller(context.get("left")), _controller(context.get("right")))
+        if "context_input_present" in value:
+            value["context_input_present"] = tuple(value["context_input_present"])
+        return InputEvent(**value)
 
     def wait_snapshot(self, after_sequence: int = 0, timeout: float | None = None) -> FrameSnapshot | None:
         """Wait using the host cursor, including across headset frame-id resets."""
@@ -304,6 +312,29 @@ class XrSession:
         value = json.loads(payload)
         value["frame"] = frame_from_dict(value["frame"])
         return FrameSnapshot(**value)
+
+    def latest_snapshot(self) -> FrameSnapshot | None:
+        """Atomically read the latest frame with same-domain now and age (ns)."""
+        payload = self._native.latest_snapshot_json()
+        if payload is None:
+            return None
+        value = json.loads(payload)
+        value["frame"] = frame_from_dict(value["frame"])
+        return FrameSnapshot(**value)
+
+    def host_clock(self) -> HostClock | None:
+        """Current start's monotonic clock; retained after close until restart."""
+        payload = self._native.host_clock_json()
+        return HostClock(**json.loads(payload)) if payload is not None else None
+
+    def snapshot_age_ns(self, snapshot: FrameSnapshot) -> int:
+        """Age a cached receipt; foreign or restarted domains raise ValueError."""
+        return self._native.frame_age_ns_json(json.dumps({
+            "time_domain_id": snapshot.time_domain_id,
+            "generation": snapshot.generation,
+            "receive_sequence": snapshot.receive_sequence,
+            "received_timestamp_ns": snapshot.received_timestamp_ns,
+        }))
 
     async def wait_snapshot_async(self, after_sequence: int = 0, timeout: float | None = None) -> FrameSnapshot | None:
         return await asyncio.to_thread(self.wait_snapshot, after_sequence, timeout)

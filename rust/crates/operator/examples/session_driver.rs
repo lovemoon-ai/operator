@@ -28,6 +28,8 @@ fn run(s: &XrSession, fields: &[&str]) -> Result<Option<String>, SessionError> {
         "is_running" => Ok(Some(s.is_running().to_string())),
         "spec_hash" => Ok(Some(s.blueprint_spec_sha256().into())),
         "spec_version" => Ok(Some(s.blueprint_spec_version().to_string())),
+        "host_clock_json" => s.host_clock_json(),
+        "frame_age_ns_json" => s.frame_age_ns_json(body).map(|age| Some(age.to_string())),
         "latest_snapshot_json" => s
             .latest_snapshot()?
             .map(|f| serialize(serde_json::to_value(f).unwrap()))

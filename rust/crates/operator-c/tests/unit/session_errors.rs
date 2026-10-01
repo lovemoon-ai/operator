@@ -19,6 +19,8 @@ fn every_session_abi_family_rejects_invalid_handles_and_arguments() {
         }
         for f in [
             operator_session_latest_json,
+            operator_session_latest_snapshot_json,
+            operator_session_host_clock_json,
             operator_session_stats_json,
             operator_session_streams_status_json,
         ] {
@@ -69,6 +71,29 @@ fn every_session_abi_family_rejects_invalid_handles_and_arguments() {
             operator_session_new(b"{}".as_ptr(), 2, &mut handle, &mut e),
             0
         );
+        let mut age = 99;
+        for (data, len, output) in [
+            (null(), 1, &mut age as *mut u64),
+            (b"\xff".as_ptr(), 1, &mut age as *mut u64),
+            (b"{}".as_ptr(), 2, null_mut()),
+            (b"{}".as_ptr(), 2, &mut age as *mut u64),
+        ] {
+            age = 99;
+            assert_eq!(
+                operator_session_frame_age_ns_json(handle, data, len, output, &mut e),
+                -1
+            );
+            if !output.is_null() {
+                assert_eq!(age, 0);
+            }
+            discard(&mut e);
+        }
+        assert_eq!(
+            operator_session_frame_age_ns_json(null(), b"{}".as_ptr(), 2, &mut age, &mut e),
+            -1
+        );
+        assert_eq!(age, 0);
+        discard(&mut e);
         let mut running = true;
         assert_eq!(operator_session_is_running(handle, &mut running, &mut e), 0);
         assert!(!running);

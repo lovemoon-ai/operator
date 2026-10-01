@@ -103,6 +103,14 @@ class XrSession {
     auto v = wait(operator_session_wait_next_json, after, timeout_ms); return v ? std::optional<XrFrame>{{std::move(*v)}} : std::nullopt;
   }
   std::optional<std::string> wait_snapshot(uint64_t after = 0, int64_t timeout_ms = -1) const { return wait(operator_session_wait_snapshot_json, after, timeout_ms); }
+  std::optional<std::string> latest_snapshot() const { return read(operator_session_latest_snapshot_json); }
+  std::optional<std::string> host_clock() const { return read(operator_session_host_clock_json); }
+  // Token fields may be taken from an owned snapshot JSON; no frame copy needed.
+  uint64_t frame_age_ns(std::string_view token_json) const {
+    detail::Bytes error; uint64_t age = 0;
+    check(operator_session_frame_age_ns_json(handle_, detail::bytes(token_json), token_json.size(), &age, &error.value), error);
+    return age;
+  }
   std::string stats_json() const { return *read(operator_session_stats_json); }
   std::optional<std::string> streams_status_json() const { return read(operator_session_streams_status_json); }
   void set_blueprint_json(std::string_view json) const { write(operator_session_set_blueprint_json, json); }

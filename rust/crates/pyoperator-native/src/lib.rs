@@ -190,6 +190,15 @@ impl NativeSession {
     fn latest_json(&self) -> PyResult<Option<String>> {
         self.inner.latest_json().map_err(session_error)
     }
+    fn host_clock_json(&self) -> PyResult<Option<String>> {
+        self.inner.host_clock_json().map_err(session_error)
+    }
+    fn latest_snapshot_json(&self) -> PyResult<Option<String>> {
+        self.inner.latest_snapshot_json().map_err(session_error)
+    }
+    fn frame_age_ns_json(&self, payload: &str) -> PyResult<u64> {
+        self.inner.frame_age_ns_json(payload).map_err(session_error)
+    }
     fn stats_json(&self) -> PyResult<String> {
         self.inner.stats_json().map_err(session_error)
     }

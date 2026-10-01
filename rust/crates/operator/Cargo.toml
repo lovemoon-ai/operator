@@ -11,3 +11,4 @@ thiserror = "2"
 tokio = { version = "1", features = ["sync", "rt-multi-thread"] }
 xr-bridge = { path = "../xr-bridge" }
 serde = { version = "1", features = ["derive", "rc"] }
+getrandom = "0.2"

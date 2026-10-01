@@ -334,6 +334,11 @@ class InputEvent:
     hand: str
     action: str
     pressed: bool
+    context: ControllerPair | None = None
+    context_input_present: tuple[bool, bool] = (False, False)
+    event_index: int = 0
+    event_count: int = 0
+    dropped_before: int = 0
 
 
 @dataclass(frozen=True)
@@ -345,6 +350,18 @@ class FrameSnapshot:
     received_timestamp_ns: int
     connected: bool
     frame: XrFrame
+    time_domain_id: str = ""
+    host_now_ns: int = 0
+    age_ns: int = 0
+
+
+@dataclass(frozen=True)
+class HostClock:
+    time_domain_id: str
+    generation: int
+    host_now_ns: int
+    running: bool
+    connected: bool
 
 
 @dataclass(frozen=True)

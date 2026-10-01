@@ -51,6 +51,13 @@ int32_t operator_session_start(const operator_session_t*, operator_bytes_t*);
 int32_t operator_session_close(const operator_session_t*, operator_bytes_t*);
 int32_t operator_session_clear_blueprint(const operator_session_t*, operator_bytes_t*);
 int32_t operator_session_latest_json(const operator_session_t*, operator_bytes_t*, operator_bytes_t*);
+/* Additive JSON fields/symbols; existing C struct layouts stay unchanged.
+ * Clock/token domains survive close and disconnect, and expire on restart.
+ * Age output is zero on error. Invalid/foreign/future tokens: OPERATOR_INVALID.
+ */
+int32_t operator_session_latest_snapshot_json(const operator_session_t*, operator_bytes_t*, operator_bytes_t*);
+int32_t operator_session_host_clock_json(const operator_session_t*, operator_bytes_t*, operator_bytes_t*);
+int32_t operator_session_frame_age_ns_json(const operator_session_t*, const uint8_t*, size_t, uint64_t*, operator_bytes_t*);
 int32_t operator_session_stats_json(const operator_session_t*, operator_bytes_t*, operator_bytes_t*);
 int32_t operator_session_streams_status_json(const operator_session_t*, operator_bytes_t*, operator_bytes_t*);
 int32_t operator_session_wait_next_json(const operator_session_t*, uint64_t, int64_t, operator_bytes_t*, operator_bytes_t*);

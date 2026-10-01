@@ -29,6 +29,9 @@ int main(int argc, char** argv) {
         else if (method == "latest_json") { auto f = session.latest(); value = f ? std::optional<std::string>(f->json) : std::nullopt; }
         else if (method == "wait_next_json") { auto f = session.wait_next(a,ms); value = f ? std::optional<std::string>(f->json) : std::nullopt; }
         else if (method == "wait_snapshot_json") value = session.wait_snapshot(a,ms);
+        else if (method == "latest_snapshot_json") value = session.latest_snapshot();
+        else if (method == "host_clock_json") value = session.host_clock();
+        else if (method == "frame_age_ns_json") value = std::to_string(session.frame_age_ns(body));
         else if (method == "stats_json") value = session.stats_json();
         else if (method == "poll_input_event_json") value = session.poll_input_event(ms);
         else if (method == "poll_blueprint_event_json") value = session.poll_blueprint_event(ms);

@@ -22,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifact', action='append', default=[], metavar='NAME=FILE')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--integration-baseline', default='005b4ce864bcecb35e93604c8222ae2b084d2b8e')
     args = parser.parse_args()
     if git('diff', 'HEAD', '--name-only'):
         raise SystemExit('Commit tracked source changes before producing an immutable manifest')
@@ -45,7 +46,7 @@ def main():
                     'c_abi_package': 'operator-xr-c'},
         },
         'source_commit': git('rev-parse', 'HEAD'),
-        'integration_baseline': '005b4ce864bcecb35e93604c8222ae2b084d2b8e',
+        'integration_baseline': args.integration_baseline,
         'repository': 'https://github.com/lovemoon-ai/operator',
         'protocol_and_spec_files': protocols,
         'blueprint_spec_sha256': re.search(r'SPEC_SHA256: &str = "([a-f0-9]+)"', (ROOT / 'rust/crates/teleop-protocol/src/blueprint_spec.rs').read_text()).group(1),

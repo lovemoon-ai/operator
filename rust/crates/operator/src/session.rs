@@ -70,6 +70,7 @@ struct LatestState {
     receive_sequence: u64,
     received_timestamp_ns: u64,
     origin: Option<std::time::Instant>,
+    time_domain_id: String,
     inputs: BTreeMap<(String, String), bool>,
     input_events: VecDeque<InputEvent>,
     input_events_dropped: u64,
@@ -693,6 +694,10 @@ fn reset_for_start(
         .blueprint_events
         .lock()
         .map_err(|_| SessionError::runtime("native blueprint event lock poisoned"))?;
+    let mut domain = [0u8; 16];
+    getrandom::getrandom(&mut domain)
+        .map_err(|e| SessionError::runtime(format!("creating host time domain: {e}")))?;
+    latest.time_domain_id = domain.iter().map(|byte| format!("{byte:02x}")).collect();
     latest.frame = None;
     latest.generation += 1;
     latest.connection_generation = 0;
@@ -831,11 +836,26 @@ pub struct InputEvent {
     pub hand: String,
     pub action: String,
     pub pressed: bool,
+    /// Same wire container, not a claim of simultaneous hardware sampling.
+    /// None only for legacy deserialization. No history lookup or latest fallback.
+    #[serde(default)]
+    pub context: Option<Arc<crate::xr_state::ControllerPair>>,
+    /// Left/right input-object presence from the wire, independent of pose validity.
+    #[serde(default)]
+    pub context_input_present: [bool; 2],
+    /// Zero-based position and total edges extracted from this wire frame.
+    #[serde(default)]
+    pub event_index: usize,
+    #[serde(default)]
+    pub event_count: usize,
+    /// Cumulative discarded edges at dequeue, including connection flushes.
+    #[serde(default)]
+    pub dropped_before: u64,
 }
 
 /// Host metadata and one complete headset sample. `receive_sequence` is a
 /// cursor monotonic over this XrSession object's lifetime, even across restart.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrameSnapshot {
     pub generation: u64,
     pub connection_generation: u64,
@@ -843,6 +863,41 @@ pub struct FrameSnapshot {
     pub received_timestamp_ns: u64,
     pub connected: bool,
     pub frame: Arc<XrStateFrame>,
+    #[serde(default)]
+    pub time_domain_id: String,
+    #[serde(default)]
+    pub host_now_ns: u64,
+    #[serde(default)]
+    pub age_ns: u64,
+}
+
+/// A portable clock-domain receipt token, not an authenticated history lookup.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrameAgeToken {
+    pub time_domain_id: String,
+    pub generation: u64,
+    pub receive_sequence: u64,
+    pub received_timestamp_ns: u64,
+}
+impl FrameSnapshot {
+    pub fn age_token(&self) -> FrameAgeToken {
+        FrameAgeToken {
+            time_domain_id: self.time_domain_id.clone(),
+            generation: self.generation,
+            receive_sequence: self.receive_sequence,
+            received_timestamp_ns: self.received_timestamp_ns,
+        }
+    }
+}
+
+/// Nanoseconds since this start's private monotonic origin. Retained on close.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostClock {
+    pub time_domain_id: String,
+    pub generation: u64,
+    pub host_now_ns: u64,
+    pub running: bool,
+    pub connected: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -870,7 +925,13 @@ pub struct SessionStats {
 }
 
 impl LatestState {
+    fn host_now_ns(&self) -> u64 {
+        self.origin
+            .map(|t| u64::try_from(t.elapsed().as_nanos()).unwrap_or(u64::MAX))
+            .unwrap_or(0)
+    }
     fn snapshot(&self) -> Option<FrameSnapshot> {
+        let host_now_ns = self.host_now_ns();
         self.frame.clone().map(|frame| FrameSnapshot {
             generation: self.generation,
             connection_generation: self.frame_connection_generation,
@@ -880,6 +941,9 @@ impl LatestState {
                 && self.running
                 && self.frame_connection_generation == self.connection_generation,
             frame,
+            time_domain_id: self.time_domain_id.clone(),
+            host_now_ns,
+            age_ns: host_now_ns.saturating_sub(self.received_timestamp_ns),
         })
     }
 }
@@ -893,6 +957,9 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
         if let Ok(mut state) = self.latest.lock() {
             state.connected = connected;
             state.inputs.clear();
+            // Never deliver old-connection edges as new-session work.
+            state.input_events_dropped += state.input_events.len() as u64;
+            state.input_events.clear();
             if connected {
                 state.connection_generation += 1;
             }
@@ -909,10 +976,9 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
         if let Ok(mut state) = self.latest.lock() {
             state.frame_connection_generation = state.connection_generation;
             state.receive_sequence += 1;
-            state.received_timestamp_ns = state
-                .origin
-                .map(|t| t.elapsed().as_nanos() as u64)
-                .unwrap_or(0);
+            state.received_timestamp_ns = state.host_now_ns();
+            let context = Arc::new(frame.controllers.clone());
+            let mut batch = Vec::new();
             for (hand, controller) in [
                 ("left", &frame.controllers.left),
                 ("right", &frame.controllers.right),
@@ -954,11 +1020,37 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
                         hand: hand.into(),
                         action: action.clone(),
                         pressed,
+                        context: Some(context.clone()),
+                        context_input_present: [
+                            context.left.as_ref().is_some_and(|c| c.input.present),
+                            context.right.as_ref().is_some_and(|c| c.input.present),
+                        ],
+                        event_index: batch.len(),
+                        event_count: 0,
+                        dropped_before: 0,
                     };
-                    if state.input_events.len() == MAX_PENDING_BLUEPRINT_EVENTS {
+                    batch.push(event);
+                }
+            }
+            let count = batch.len();
+            if count > MAX_PENDING_BLUEPRINT_EVENTS {
+                // Oversized batches are wholly rejected; the comparison baseline
+                // still advances. Consumers must recover after observed loss.
+                state.input_events_dropped += count as u64;
+            } else {
+                while state.input_events.len() + count > MAX_PENDING_BLUEPRINT_EVENTS {
+                    let sequence = state.input_events.front().unwrap().receive_sequence;
+                    while state
+                        .input_events
+                        .front()
+                        .is_some_and(|e| e.receive_sequence == sequence)
+                    {
                         state.input_events.pop_front();
                         state.input_events_dropped += 1;
                     }
+                }
+                for mut event in batch {
+                    event.event_count = count;
                     state.input_events.push_back(event);
                 }
             }
@@ -993,6 +1085,66 @@ impl XrSession {
             .lock()
             .map_err(|_| SessionError::runtime("state lock poisoned"))?
             .snapshot())
+    }
+    /// Before start: None. Disconnect/close retain the domain; restart replaces it.
+    pub fn host_clock(&self) -> SessionResult<Option<HostClock>> {
+        let state = self
+            .shared
+            .latest
+            .lock()
+            .map_err(|_| SessionError::runtime("state lock poisoned"))?;
+        Ok(state.origin.map(|_| HostClock {
+            time_domain_id: state.time_domain_id.clone(),
+            generation: state.generation,
+            host_now_ns: state.host_now_ns(),
+            running: state.running,
+            connected: state.running && state.connected,
+        }))
+    }
+    /// Recompute the age of a cached receipt in the current start's domain.
+    /// A closed session can still age receipts; this does not imply freshness.
+    pub fn snapshot_age_ns(&self, snapshot: &FrameSnapshot) -> SessionResult<u64> {
+        self.frame_age_ns(&snapshot.age_token())
+    }
+    pub fn frame_age_ns(&self, token: &FrameAgeToken) -> SessionResult<u64> {
+        let state = self
+            .shared
+            .latest
+            .lock()
+            .map_err(|_| SessionError::runtime("state lock poisoned"))?;
+        if state.origin.is_none()
+            || token.time_domain_id.is_empty()
+            || token.time_domain_id != state.time_domain_id
+            || token.generation != state.generation
+        {
+            return Err(SessionError::invalid("stale host time domain"));
+        }
+        if token.receive_sequence == 0 || token.receive_sequence > state.receive_sequence {
+            return Err(SessionError::invalid("invalid receipt sequence"));
+        }
+        state
+            .host_now_ns()
+            .checked_sub(token.received_timestamp_ns)
+            .ok_or_else(|| SessionError::invalid("receipt timestamp is in the future"))
+    }
+    pub fn frame_age_ns_json(&self, payload: &str) -> SessionResult<u64> {
+        let token = serde_json::from_str(payload)
+            .map_err(|e| SessionError::invalid(format!("invalid age token: {e}")))?;
+        self.frame_age_ns(&token)
+    }
+    pub fn host_clock_json(&self) -> SessionResult<Option<String>> {
+        self.host_clock()?
+            .map(|clock| {
+                serde_json::to_string(&clock).map_err(|e| SessionError::runtime(e.to_string()))
+            })
+            .transpose()
+    }
+    pub fn latest_snapshot_json(&self) -> SessionResult<Option<String>> {
+        self.latest_snapshot()?
+            .map(|snapshot| {
+                serde_json::to_string(&snapshot).map_err(|e| SessionError::runtime(e.to_string()))
+            })
+            .transpose()
     }
     pub fn wait_snapshot(
         &self,
@@ -1052,7 +1204,11 @@ impl XrSession {
                 .wait_while(state, pending)
                 .map_err(|_| SessionError::runtime("state lock poisoned"))?,
         };
-        Ok(state.input_events.pop_front())
+        let dropped = state.input_events_dropped;
+        Ok(state.input_events.pop_front().map(|mut event| {
+            event.dropped_before = dropped;
+            event
+        }))
     }
     pub fn poll_input_event_json(
         &self,
