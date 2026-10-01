@@ -200,8 +200,8 @@ renaming the facade alone does not make path-only dependencies publishable.
 ## Build, install and pin
 
 Use an immutable **source commit containing the naming migration**, not the
-checkout's version string or the earlier pre-rename artifact pin. The verification
-report records the migration pin. There is currently no published 1.x registry package.
+checkout's version string or the earlier pre-rename artifact pin. The migration pin is `525108070c3a68e5c91e5b2d639f29b738528cdf`; see the
+[renamed artifact manifest](sdk-session-operator-xr-manifest.json). There is currently no published 1.x registry package.
 After upstream synchronization makes that commit fetchable, the intended Cargo
 entry is (replace the marker with the exact 40-character manifest commit):
 

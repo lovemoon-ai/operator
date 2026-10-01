@@ -144,3 +144,59 @@ headset and robot access, perform the real QA process, then synchronize the
 candidate ancestry upstream and publish a single immutable baseline manifest
 including APKs and official artifact locations. Offline apex/l20-yy source
 inventories also remain unverified; no universal absence claim was made.
+
+
+## Unified distribution naming validation (2026-10-01)
+
+Naming migration source: `525108070c3a68e5c91e5b2d639f29b738528cdf`, on branch
+`632022`. This supersedes the earlier source pin for consumers of the renamed
+SDK. Documentation/verification commits can follow without changing this pin.
+The distribution name is `operator-xr` for all three languages. Rust imports
+`operator_xr`; C++ uses `OperatorXR::operator_xr` and `liboperator_xr`.
+
+| Validation of the renamed source | Result |
+|---|---|
+| x86_64 Rust workspace tests, locked/offline | 293 passed, 2 existing external-dependency tests ignored |
+| x86_64 release Rust examples, C ABI and Python extension | PASS |
+| Independent Cargo Git checkout at the full source SHA | PASS: public package, transitive monorepo dependencies, locked rebuild, start/close |
+| Rust legacy `operator` dependency alias for package `operator-xr` | PASS: locked build/run using `operator::XrSession` |
+| Generated Blueprint reference tests | 10 passed, 102 subtests passed; generated Rust and C++ examples compile |
+| Version, generated docs, XR features/test manifest checks | PASS |
+| x86_64 CMake/CTest | 3/3 PASS |
+| Relocated x86_64 installed CMake static package | PASS: independent new consumer; old/new package lookup in both orders |
+| x86_64 installed shared library and old CMake cache argument | PASS: linked and ran against `liboperator_xr.so` |
+| x86_64 fresh-venv wheel install | PASS: `operator-xr` metadata, import, start/close |
+| x86_64 common wire suite + model tests | 87 passed, 18 subtests passed |
+| Development Thor source compared against migration archive | PASS: every archived file and symlink matches the source commit |
+| Development Thor aarch64 Rust SDK/C ABI tests | 26 passed |
+| Development Thor aarch64 release libraries/examples | PASS |
+| Development Thor CMake/CTest | 3/3 PASS; relocated static package consumer built and ran |
+| Development Thor shared library and legacy CMake target | PASS: independent consumer linked and ran |
+| Development Thor wheel rebuild/install | PASS: import and start/close |
+| Development Thor common wire suite + model tests | 87 passed, 18 subtests passed |
+| Physical headset / robot / APK / release QA | Not rerun; existing formal release gate remains unsatisfied |
+
+New candidate artifacts and logs live on ubuntu at
+`/home/duino/operator-sdk-artifacts/632022/5251080/`. The
+[renamed artifact manifest](sdk-session-operator-xr-manifest.json) records this
+source SHA, package names, protocol/spec hashes and all artifact hashes. The
+wheels produced by maturin are tagged `manylinux_2_34_x86_64` and
+`manylinux_2_39_aarch64`; installation was tested on these two build hosts,
+not on every system allowed by those tags. The prior `35ee318` archives and
+manifest remain unchanged and contain the old package names.
+
+The Git-consumer test used an isolated local Git transport, not a path
+dependency. This SHA has **not been pushed** to GitHub; neither registry
+publication nor a formally installable upstream dependency is claimed.
+Once the exact commit is published, use:
+
+```toml
+[dependencies]
+operator-xr = { git = "https://github.com/lovemoon-ai/operator.git", rev = "525108070c3a68e5c91e5b2d639f29b738528cdf" }
+```
+
+C++ source/C ABI compatibility is retained through existing headers,
+`operator_sdk`, `operator_*` symbols, `find_package(Operator)` and
+`operator::operator`. Direct linker users migrate from `-loperator` to
+`-loperator_xr`; already-linked shared-library binaries still require their
+original library. Runtime defaults, protocols and VERSION are unchanged.
