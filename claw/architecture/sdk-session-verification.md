@@ -1,5 +1,8 @@
 # Operator shared session candidate verification
 
+Latest SDK test/coverage source: `c304250ec41aed7f3adddd0934f6654d71d2bc4d`;
+see **Common SDK coverage acceptance** below. Formal release remains gated.
+
 Status: **candidate validated on Linux x86_64 and development Thor aarch64;
 full issue remains DOING, formal release NOT APPROVED**.
 
@@ -200,3 +203,79 @@ C++ source/C ABI compatibility is retained through existing headers,
 `operator::operator`. Direct linker users migrate from `-loperator` to
 `-loperator_xr`; already-linked shared-library binaries still require their
 original library. Runtime defaults, protocols and VERSION are unchanged.
+
+
+## Common SDK coverage acceptance (2026-10-01)
+
+Source commit: **`c304250ec41aed7f3adddd0934f6654d71d2bc4d`**, branch `632022`.
+The public package name remains `operator-xr`; version `1.0.0` is still a
+candidate. Nothing was pushed, tagged or published. This section supersedes the
+older SDK test counts above without relabeling those older binary artifacts.
+
+The **common public SDK facade and binding** gate passes. This does not claim
+95% coverage of the entire repository, every transitive bridge implementation,
+or Python-only offline/IK/hosting/integration tools. The exact file scopes,
+behavior matrix, collector method and reproduction command are maintained in
+[`tests/sdk/README.md`](../../tests/sdk/README.md). Public entry coverage records
+actual callable execution, not exhaustive input/concurrency combinations.
+
+| Measured component, Linux x86_64 | Executable source lines | Branch outcomes | Public callable entries |
+|---|---:|---:|---:|
+| Python common facade | 1195/1201 (99.50%) | 395/400 (98.75%) | 93/93 (100%) |
+| Rust public facade/shared session | 1017/1046 (97.23%) | 125/128 (97.66%) | 45/45 (100%) |
+| C ABI | 461/461 (100%) | 52/52 (100%) | 33/33 (100%) |
+| C++ public headers | 158/158 (100%) | 59/62 (95.16%) | 41/41 (100%) |
+| Python native binding | 264/270 (97.78%) | N/A: no instrumented source branches | private binding, not an extra public API |
+| Socket I/O adapter fix | 20/20 (100%) | N/A: no source branches | private implementation |
+
+Rust numbers union source locations across independently exported unit-test,
+example and FFI-library objects; raw per-object JSON/LCOV and LLVM's ordinary
+aggregate are retained. This avoids LLVM losing test-build counters for exported
+C names when a shared-library mapping uses a different function hash. C++ uses
+Clang source coverage with project-header instrumentation enabled. No production
+coverage exclusions or ignored branches were introduced to reach the threshold.
+
+| Final verification | Result |
+|---|---|
+| x86_64 common SDK + models/builders/generated docs + collector tests | **205 passed, 0 failed, 0 skipped** |
+| x86_64 Rust SDK/C ABI + bridge unit tests in coverage gate | **144 passed, 0 failed, 0 ignored** |
+| x86_64 Clang C++ CTest | **5/5 passed** |
+| x86_64 second C++ consumer linked to instrumented Rust C ABI | **5/5 CTest passed; 83/83 common-wire/collector cases passed** |
+| x86_64 full Rust workspace regression | **309 passed, 2 existing external-environment tests ignored** |
+| Full Python host regression | **439 passed, 32 optional-dependency skips, 2 device tests deselected** |
+| Development Thor `.237` aarch64 Rust SDK/C ABI + bridge unit tests | **144 passed, 0 failed, 0 ignored** |
+| Development Thor native aarch64 release libraries and standalone Rust examples | **build passed** |
+| Development Thor C++ Release CTest, assertions enabled | **5/5 passed** |
+| Development Thor three-language common SDK suite | **205 passed, 0 failed, 0 skipped** |
+| Coverage gate negative checks | Rejects an unmet threshold and a skipped SDK case |
+| Version / generated Blueprint reference / XR feature and test manifests / diff whitespace | **passed** |
+| Headset / robot / APK / formal release gate | **not run or satisfied by these host tests** |
+
+The common gate is 100% pass with no skips; broader-suite skips are explicitly
+outside that result. Full Python distribution coverage remains **83.64% lines /
+76.00% branches** including the reference server. Applying the existing server
+exclusion gives **88.24% lines / 81.44% branches / 86.65% combined**. That broader
+coverage has **not** reached 95% (or the existing combined 90% gate). The full host
+run collected coverage with the reporting threshold disabled only to disclose
+these measurements; `run_coverage.sh` independently enforces 95% for every common
+SDK group and callable inventory. Do not describe this as an all-package PASS.
+
+Tests found and fixed a Python result welcome/connection-promotion race, C ABI
+scalar outputs left stale on error, failed startup publishing a running flag,
+and C++ host termination by SIGPIPE during disconnected TCP vectored writes.
+TCP framing now uses scalar socket writes without changing process signal
+handlers/masks. An isolated subprocess with default SIGPIPE verifies real broken
+socket writes return errors. The unused legacy Blueprint receive path was
+removed because the shared session already installs the ingress observer.
+Python 3.12 on Thor also exposed nondeterministic generated f-string highlighting;
+the generator now emits the same reference as Python 3.10, with a cross-version
+regression. C++ Release tests explicitly retain assertions.
+
+Evidence is archived on ubuntu at
+`/home/duino/operator-sdk-artifacts/632022/c304250-tests/`, with source/archive
+hashes, exact source inventory, raw coverage, callable inventory, host and Thor
+logs. The Thor SDK/source inputs were compared byte-for-byte (including symlink
+targets) with the pinned source inventory. These are test evidence and candidate
+source artifacts, **not release QA artifacts or newly published wheels/crates**.
+Full issue status remains DOING until the previously documented device, APK,
+formal QA and synchronized-publication requirements are satisfied.
