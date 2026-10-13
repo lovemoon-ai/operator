@@ -175,7 +175,7 @@ xr_bridge.stop()
 ```
 
 Available components include `robot_model`, `ground_grid`, `model_lighting`,
-`input_binding`, `menu_item`, `label`, `status_lamp`, legacy `palm_menu` and
+`input_binding`, `menu_item`, `menu_select`, `label`, `status_lamp`, legacy `palm_menu` and
 `controller_menu`, `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`, and
 `operation_trajectory`; anchors are world, head, either controller, or either palm.
 `fingertip_tactile` binds five-element normal, tangential, direction, proximity,
@@ -202,6 +202,8 @@ declaring Blueprint/component identity and return only to the robot. Legacy
 panels. Optional `item_key` merges identical declarations within one Blueprint;
 conflicting shared keys are rejected. Disconnect removes the robot's items but
 does not remove the system menu. Menu placement is controlled by the headset.
+`menu_select` adds a row that opens a choose-one dialog over a bound
+`options` string array; Confirm emits the chosen string as the event value.
 
 Runnable examples:
 

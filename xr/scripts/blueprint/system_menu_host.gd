@@ -10,8 +10,11 @@ const Runtime := preload("res://scripts/blueprint/blueprint_runtime.gd")
 const SystemBlueprint := preload("res://scripts/blueprint/system_menu_blueprint.gd")
 const Composer := preload("res://scripts/blueprint/menu_composer.gd")
 const MenuView := preload("res://scripts/ui/system_menu_view.gd")
+const SelectDialog := preload("res://scripts/ui/menu_select_dialog.gd")
 const HandMapper := preload("res://scripts/input/hand_gesture_mapper.gd")
 var menu: Node3D
+## Opened by a robot menu_select row; closes whenever that row goes away.
+var select_dialog: Node3D
 var _camera: XRCamera3D
 var _origin: XROrigin3D
 var _tracking: Node
@@ -48,6 +51,11 @@ func configure(origin: XROrigin3D, camera: XRCamera3D, left: XRController3D, rig
 	origin.add_child(menu)
 	menu.call("configure_controller", left, right.tracker if right != null else &"right_hand", camera)
 	menu.connect("item_activated", _on_menu_item)
+	select_dialog = SelectDialog.new()
+	select_dialog.name = "SystemMenuSelectDialog"
+	origin.add_child(select_dialog)
+	select_dialog.connect("confirmed", _on_select_confirmed)
+	select_dialog.connect("cancelled", _close_select_dialog)
 	runtime.menu_changed.connect(_refresh_menu)
 	if robot_runtime != null:
 		robot_runtime.menu_changed.connect(_refresh_menu)
@@ -62,6 +70,8 @@ func update_context(connected: bool, connecting: bool, enabled: bool) -> void:
 	if runtime == null:
 		return
 	_connected = connected
+	if not connected or not enabled:
+		_close_select_dialog()
 	if _enabled != enabled:
 		_enabled = enabled
 		runtime.set_suspended(not enabled)
@@ -115,6 +125,34 @@ func _refresh_menu() -> void:
 		return
 	var remote: Array[Dictionary] = robot_runtime.menu_entries() if _connected and robot_runtime != null else []
 	menu.call("set_content", Composer.compose(runtime.menu_entries(), remote), _detail)
+	_sync_select_dialog(remote)
+
+
+## Follow the row the dialog was opened from. A disconnect, suspension,
+## replacement, removal, hiding or `available` turning false closes it.
+func _sync_select_dialog(rows: Array[Dictionary]) -> void:
+	if not is_instance_valid(select_dialog) or not bool(select_dialog.call("is_open")):
+		return
+	var token: Dictionary = select_dialog.call("token")
+	for row in rows:
+		if row["token"] == token:
+			if bool(row["visible"]) and bool(row["available"]) and _enabled:
+				select_dialog.call("update_row", row)
+				return
+			break
+	_close_select_dialog()
+
+
+func _close_select_dialog() -> void:
+	if is_instance_valid(select_dialog) and bool(select_dialog.call("is_open")):
+		select_dialog.call("close")
+
+
+func _on_select_confirmed(choice: String) -> void:
+	var token: Dictionary = select_dialog.call("token")
+	_close_select_dialog()
+	if _enabled and _connected and robot_runtime != null:
+		robot_runtime.dispatch_menu_select(token, choice)
 
 
 func _process(delta: float) -> void:
@@ -123,9 +161,13 @@ func _process(delta: float) -> void:
 	var interaction := get_node_or_null("/root/OperatorInteraction")
 	var mode := str(interaction.get("current_mode")) if interaction != null else "head"
 	var enabled := _enabled and _camera != null
+	if not enabled:
+		_close_select_dialog()
 	# Do not allow a reset chord to become a menu click through either source.
 	if interaction != null and bool(interaction.call("_blueprint_input_reserved")):
 		menu.call("cancel_interaction")
+		if is_instance_valid(select_dialog):
+			select_dialog.call("clear_pointer")
 		return
 	var palm: Dictionary = {}
 	var tip: Variant = null
@@ -142,6 +184,12 @@ func _on_menu_item(item: Dictionary) -> void:
 	if not _enabled:
 		return
 	var token: Dictionary = item.get("token", {})
+	if bool(item.get("select", false)):
+		# Only robot Blueprints declare choose-one rows.
+		if item.get("owner") == "robot" and _connected and robot_runtime != null and _camera != null:
+			menu.call("close_menu")
+			select_dialog.call("open", item, _camera.global_transform)
+		return
 	if item.get("owner") == "system":
 		runtime.dispatch_menu(token, bool(item.get("value", false)))
 	elif item.get("owner") == "robot" and _connected and robot_runtime != null:
@@ -196,5 +244,7 @@ func _on_local_action(event: Dictionary) -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(menu):
 		menu.queue_free()
+	if is_instance_valid(select_dialog):
+		select_dialog.queue_free()
 	if is_instance_valid(runtime):
 		runtime.queue_free()

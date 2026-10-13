@@ -184,14 +184,16 @@ def _menu_contracts(component):
             continue
         yield properties.get("secondary_item_key" if secondary else "item_key", ""), dict(
             action=action, title=properties["title"],
-            off=properties["secondary_text"] if secondary else properties["locked_text"],
-            on=properties["secondary_text"] if secondary else properties["unlocked_text"],
+            off=properties["secondary_text"] if secondary else properties.get("locked_text"),
+            on=properties["secondary_text"] if secondary else properties.get("unlocked_text"),
             unavailable=properties["secondary_text"] if secondary else properties["unavailable_text"],
             value_binding="" if secondary else bindings.get("value", ""),
             available_binding=bindings.get("secondary_available" if secondary else "available", ""),
             available_default=not secondary, visible_binding=bindings.get("visible", ""),
             visible_default=properties["visible"], detail_binding=bindings.get("detail", ""),
-            user_overridable=component.user_overridable,
+            options_binding=bindings.get("options", ""), empty=properties.get("empty_text"),
+            dialog_title=properties.get("dialog_title"), confirm=properties.get("confirm_text"),
+            cancel=properties.get("cancel_text"), user_overridable=component.user_overridable,
         )
 
 
@@ -572,6 +574,38 @@ class BlueprintComponent:
             item_key=item_key, locked_text=locked_text, unlocked_text=unlocked_text,
             unavailable_text=unavailable_text)
         return cls(id=id, type="menu_item", properties=component_properties,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
+    def menu_select(
+        cls, id: str, *, title: str, action: str, options_binding: str, value_binding: str,
+        available_binding: str | None = None, visible_binding: str | None = None,
+        item_key: str = "", dialog_title: str = "", confirm_text: str = "Confirm",
+        cancel_text: str = "Cancel", empty_text: str = "Not set",
+        unavailable_text: str = "Unavailable", user_overridable: bool | None = None,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Contribute a choose-one row to the system-owned hand/controller menu.
+
+        The row shows ``title`` and the bound ``value`` (``empty_text`` when it
+        is ``""``). Clicking it opens a dialog in front of the wearer listing
+        the bound ``options`` (a string array), with the current value
+        preselected, titled ``dialog_title`` (``title`` when empty). Confirm
+        emits ``action`` with the chosen option string, even when it equals
+        the current value; Cancel, disconnect, a Blueprint replacement or
+        ``available`` turning false closes the dialog without an event. The
+        headset never changes ``value`` itself: publish the accepted choice.
+        """
+        bindings = {"options": options_binding, "value": value_binding}
+        if available_binding:
+            bindings["available"] = available_binding
+        if visible_binding:
+            bindings["visible"] = visible_binding
+        component_properties = dict(properties or {})
+        component_properties.update(title=title, action=action, item_key=item_key,
+            dialog_title=dialog_title, confirm_text=confirm_text, cancel_text=cancel_text,
+            empty_text=empty_text, unavailable_text=unavailable_text)
+        return cls(id=id, type="menu_select", properties=component_properties,
                    bindings=bindings, user_overridable=user_overridable)
 
     @classmethod

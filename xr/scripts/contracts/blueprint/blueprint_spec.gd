@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09"
+const SPEC_SHA256 := "5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -782,6 +782,82 @@ const PRIMITIVES := {
 			"action": {
 				"action_property": "action",
 				"value_type": "boolean",
+			},
+		},
+	},
+	"menu_select": {
+		"host": "system_menu",
+		"implementation": "menu_select",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": true,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"title": {
+				"type": "string",
+				"required": true,
+			},
+			"action": {
+				"type": "string",
+				"required": true,
+			},
+			"item_key": {
+				"type": "string",
+				"default": "",
+			},
+			"dialog_title": {
+				"type": "string",
+				"default": "",
+			},
+			"confirm_text": {
+				"type": "string",
+				"default": "Confirm",
+			},
+			"cancel_text": {
+				"type": "string",
+				"default": "Cancel",
+			},
+			"empty_text": {
+				"type": "string",
+				"default": "Not set",
+			},
+			"unavailable_text": {
+				"type": "string",
+				"default": "Unavailable",
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"options": {
+				"type": "string_array",
+				"required": true,
+			},
+			"value": {
+				"type": "string",
+				"required": true,
+			},
+			"available": {
+				"type": "boolean",
+				"required": false,
+			},
+		},
+		"events": {
+			"action": {
+				"action_property": "action",
+				"value_type": "string",
 			},
 		},
 	},
