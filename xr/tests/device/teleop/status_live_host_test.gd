@@ -76,7 +76,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await captures._capture(status, "live_disconnected", tree, t)
 	teleop.call("_connect_to_robot", "127.0.0.1", 34811)
 	deadline = Time.get_ticks_msec() + 30000
-	while Time.get_ticks_msec() < deadline and status._status_state != "recording":
+	while Time.get_ticks_msec() < deadline and (status._status_state != "recording" \
+			or not status._performance_text.begins_with("Host loop ")):
 		await tree.process_frame
 	t.eq(status._status_state, "recording", "a different real host sends fresh recording state")
 	t.is_true(status._performance_text.begins_with("Host loop "), "new host supplies its own measured rate")
