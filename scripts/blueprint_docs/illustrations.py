@@ -520,23 +520,29 @@ def draw_fingertip_tactile():
 
 def draw_video_panel():
     body = (
-        panel(110, 26, 340, 196)
-        + f'<rect x="122" y="38" width="316" height="172" rx="8" fill="#dbeafe"/>'
-        + f'<path d="M122 150 L438 150 L438 210 L122 210 Z" fill="#c08457"/>'
-        + f'<path d="M122 150 L438 150" stroke="{INK}" stroke-width="2"/>'
-        + f'<rect x="300" y="122" width="34" height="34" rx="4" fill="{RED}" stroke="{INK}" stroke-width="2.2"/>'
-        + f'<path d="M230 38 L248 108 L236 124 M248 108 L262 124" stroke="{INK}" stroke-width="10" fill="none" stroke-linecap="round"/>'
-        + f'<path d="M230 38 L248 108 L236 124 M248 108 L262 124" stroke="#e2e8f0" stroke-width="6" fill="none" stroke-linecap="round"/>'
-        + f'<rect x="132" y="48" width="104" height="24" rx="12" fill="{INK}" opacity="0.85"/>'
-        + f'<circle cx="146" cy="60" r="5" fill="{RED}"/>' + text(193, 64.5, "REC 00:42", size=12, fill=WHITE, weight="700")
-        + f'<rect x="326" y="180" width="104" height="22" rx="11" fill="{INK}" opacity="0.8"/>'
-        + text(378, 195, "72 fps · 18 ms", size=11, fill=WHITE, mono=True)
-        + operator(80, 250, 0.9)
-        + f'<path d="M110 222 L130 196" stroke="{INK}" stroke-width="2" stroke-dasharray="4 3"/>'
-        + tag(290, 250, "follow_camera · distance 2.5 m", color=BLUE)
-        + tag(290, 280, "status ← rec.state / rec.text", color=RED)
+        text(130, 30, "Video visible", size=15, weight="700")
+        + text(380, 30, "Video hidden or absent", size=15, weight="700")
+        + panel(30, 50, 205, 115)
+        + '<rect x="40" y="60" width="185" height="95" rx="6" fill="#dbeafe"/>'
+        + '<path d="M40 120 L225 120 L225 155 L40 155 Z" fill="#c08457"/>'
+        + '<rect x="138" y="100" width="20" height="20" rx="4" fill="#ef4444"/>'
+        + panel(30, 177, 205, 34)
+        + text(132, 199, "RECORDING · REC 00:42", size=11, fill=RED, weight="700")
+        + panel(30, 221, 205, 34)
+        + text(132, 243, "Host control loop 72 Hz", size=11, fill=BLUE)
+        + operator(305, 128, 0.85)
+        + text(407, 128, "Clear operating view", size=12, fill=MUTED)
+        + panel(270, 177, 200, 34)
+        + text(370, 199, "RECORDING · REC 00:42", size=11, fill=RED, weight="700")
+        + panel(270, 221, 200, 34)
+        + text(370, 243, "Host control loop 72 Hz", size=11, fill=BLUE)
+        + text(256, 202, "⇄", size=21, fill=INK)
+        + tag(240, 283, "One live status display · no video required", color=RED)
     )
-    return svg(body, "video_panel: first-person video", floor=False), "Shows the robot's camera feed on a panel that follows your gaze."
+    return (
+        svg(body, "video_panel: status remains visible without video", floor=False),
+        "One read-only host status display moves below the main view when video is hidden or absent.",
+    )
 
 
 def draw_controller_help():

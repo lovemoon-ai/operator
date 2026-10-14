@@ -427,6 +427,7 @@ int main() {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -437,9 +438,10 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "rec.state": "error",
+      "video.visible": false,
+      "rec.state": "recording",
       "rec.text": "REC 00:42",
-      "perf.text": "72 fps · 18 ms"
+      "perf.text": "Control loop 72 Hz · 18 ms"
   })", now_ns);
 
   // Forward publisher.definition_message_json() / state_message_json() to the bridge.
