@@ -96,6 +96,11 @@ func _run(_ctx: Dictionary, t: OperatorTestAssertions, manual: bool) -> void:
 	while Time.get_ticks_msec() < deadline and diagnostics.text != video.tr("UI_VIDEO_PERFORMANCE_NO_DATA"):
 		await tree.process_frame
 	t.eq(diagnostics.text, video.tr("UI_VIDEO_PERFORMANCE_NO_DATA"), "actual source stall marks video diagnostics unavailable")
+	# Blueprint state is published every 350 ms, independently of the video
+	# diagnostics timer. Observe a real subsequent update before asserting.
+	deadline = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline and status._status_text == before_stall:
+		await tree.process_frame
 	t.is_true(status._status_text != before_stall, "host recording keeps updating during actual video loss")
 	t.eq(status._status_state, "recording", "video loss does not reset recording state")
 	t.is_true(status._performance_text.begins_with("Host loop "), "host loop data remains live during video loss")
@@ -130,7 +135,8 @@ func _run(_ctx: Dictionary, t: OperatorTestAssertions, manual: bool) -> void:
 	await tree.process_frame
 	await tree.process_frame
 	t.is_false(is_instance_valid(status), "video test Teleop teardown releases all status components")
-	t.log_line("Live H.264, hide/minimize/reopen, stall/socket-reconnect/resume and independent host state verified.")
+	if t.passed():
+		t.log_line("Live H.264, hide/minimize/reopen, stall/socket-reconnect/resume and independent host state verified.")
 
 
 func _verify_manual_reconnects(

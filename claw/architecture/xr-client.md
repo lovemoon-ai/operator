@@ -486,6 +486,11 @@ Both live-video cases require launch extras `operator.teleop.host=127.0.0.1`,
 `operator.teleop.port=34811` and `operator.teleop.protocol=operator`; Android
 passes them as dashed key/value arguments. Forward TCP ports 34811, 34815
 and 34816 with `adb reverse` before running the device harness.
+On PICO, grant the test APK `com.picovr.permission.HAND_TRACKING` before
+launch and close system permission dialogs; these legitimately suspend the
+Blueprint picture. Complete Android exports before running device cases:
+Godot restarts the adb server during export, so re-establish the device
+connection and port reversals afterward.
 The Linux-only control pins the exact owned FFmpeg
 child with a pidfd; it never signals processes by name.
 The harness accepts repeatable `--intent-extra <key> <value>` arguments for
