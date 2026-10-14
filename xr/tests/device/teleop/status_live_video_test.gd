@@ -7,14 +7,14 @@ const ScreenshotTest = preload("res://tests/device/teleop/status_without_video_t
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
-	var args: Array = []
-	args.append_array(OS.get_cmdline_args())
-	args.append_array(OS.get_cmdline_user_args())
-	if not t.is_true(args.has("operator.teleop.host=127.0.0.1") and args.has("operator.teleop.port=34811"),
+	var teleop := TeleopScene.instantiate()
+	var host: String = str(teleop.call("_teleop_arg", "--operator-teleop-host", ""))
+	var port: String = str(teleop.call("_teleop_arg", "--operator-teleop-port", ""))
+	if not t.is_true(host == "127.0.0.1" and port == "34811",
 			"video case requires the explicit local SDK peer at 127.0.0.1:34811"):
+		teleop.free()
 		return
 	var tree := Engine.get_main_loop() as SceneTree
-	var teleop := TeleopScene.instantiate()
 	tree.root.add_child(teleop)
 	var status: TeleopStatusView
 	var video: LiveVideoView
