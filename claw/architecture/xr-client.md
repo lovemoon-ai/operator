@@ -468,8 +468,15 @@ lifecycle; and real Quest/PICO verification (XRoboToolkit on PICO only).
 coverage on the target device. `teleop.status_live_host`, driven by
 `cicd/status_live_host.py`, observes the production Teleop scene receiving
 status from two real SDK hosts that record actual XR frame IDs/timestamps.
+With `--with-video`, the second host supplies real FFmpeg H.264 at port
+34815 and loopback pause/resume control at 34816. The device case
+`teleop.status_live_video` checks actual decoding, hide/minimize/reopen,
+a stalled source, video-socket reconnect and resumed frames while host
+recording continues. The Linux-only control pins the exact owned FFmpeg
+child with a pidfd; it never signals processes by name.
 The harness accepts repeatable `--intent-extra <key> <value>` arguments for
-explicit test-peer endpoints. It explicitly separates supplied state/image
+explicit test-peer endpoints and rejects runtime GDScript errors even if
+the runner emitted a PASS marker. It explicitly separates supplied state/image
 tests from live-host/video/physical-input acceptance. Export checks must reject
 script parse errors; an APK alone does not establish runtime correctness.
 Record software checks and real-device screenshots/state transitions

@@ -287,6 +287,14 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/status_live_host_test.gd"
+    },
+    {
+      "id": "teleop.status_live_video",
+      "level": "device",
+      "suite": "teleop.status.video",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_live_video_test.gd"
     }
   ]
 }

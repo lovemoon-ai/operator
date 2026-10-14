@@ -131,6 +131,14 @@ if [[ -z "$DONE_LINE" ]]; then
   exit 1
 fi
 
+# A GDScript run() may abort before reaching its remaining assertions while
+# the runner still writes PASS. Runtime script errors invalidate that result.
+if grep -a -Eq 'SCRIPT ERROR:|Parse Error:|Could not resolve class|Failed to load script' "$LOG_FILE"; then
+  echo "ERROR: runtime GDScript errors invalidate the device result" >&2
+  grep -a -E 'SCRIPT ERROR:|Parse Error:|Could not resolve class|Failed to load script' "$LOG_FILE" >&2
+  exit 1
+fi
+
 echo "== pulling JSON results"
 mkdir -p "$RESULTS_LOCAL"
 "${ADB[@]}" pull "$RESULTS_REMOTE" "$RESULTS_LOCAL" >/dev/null 2>&1 \
