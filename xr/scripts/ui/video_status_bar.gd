@@ -13,7 +13,7 @@ var _blink_elapsed := 0.0
 func _init() -> void:
 	interaction_priority = 5
 	var viewport := _setup_viewport_layer(
-		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0
+		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0, true
 	)
 	_build_content(viewport)
 	visible = false

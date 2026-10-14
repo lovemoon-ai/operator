@@ -11,7 +11,7 @@ var _performance_label: Label
 func _init() -> void:
 	interaction_priority = 5
 	var viewport := _setup_viewport_layer(
-		"VideoPerformanceViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0
+		"VideoPerformanceViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0, true
 	)
 	_build_content(viewport)
 	visible = false

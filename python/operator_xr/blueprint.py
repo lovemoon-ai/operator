@@ -784,7 +784,9 @@ class BlueprintComponent:
 
         Blueprint controls visibility, ``follow_camera`` and ``distance``
         (metres); video transport is unaffected. Optional status and
-        performance bindings decorate the panel with host-supplied text.
+        performance bindings decorate the panel with host-supplied text. These decorations
+        and the video controls render in the scene projection, without consuming
+        additional OpenXR composition layers when the panel is restored.
         """
         component_properties = dict(properties or {})
         component_properties.setdefault("follow_camera", follow_camera)
