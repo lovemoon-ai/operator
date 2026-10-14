@@ -5,10 +5,9 @@ extends Node3D
 
 const StatusBarScript = preload("res://scripts/ui/video_status_bar.gd")
 const PerformancePanelScript = preload("res://scripts/ui/video_performance_panel.gd")
-const COMPACT_SCALE := 0.6
 const COMPACT_DISTANCE := 2.0
 const COMPACT_TOP := -0.68
-const COMPACT_GAP := 0.035
+const COMPACT_GAP := 0.018
 
 var _camera: XRCamera3D
 var _video_view: Node3D
@@ -112,8 +111,8 @@ func _refresh_presentation() -> void:
 		if layout_value is Dictionary:
 			layout = layout_value
 	var attached := bool(layout.get("visible", false))
-	_status_bar.quad_size = StatusBarScript.PANEL_SIZE * (1.0 if attached else COMPACT_SCALE)
-	_performance_panel.quad_size = PerformancePanelScript.PANEL_SIZE * (1.0 if attached else COMPACT_SCALE)
+	_status_bar.set_compact_layout(not attached)
+	_performance_panel.set_compact_layout(not attached)
 	if attached:
 		_status_bar.global_transform = layout["status_transform"]
 		_performance_panel.global_transform = layout["performance_transform"]

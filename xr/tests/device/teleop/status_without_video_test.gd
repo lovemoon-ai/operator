@@ -47,6 +47,30 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(status._status_bar.quad_size.x < 2.0, "compact strip is narrower than the video")
 	await _capture(status, "no_video", tree, t)
 
+	var compact_viewport: SubViewport = status._status_bar.get("_viewport")
+	t.is_true(compact_viewport.size.x <= 768, "short status no longer reserves full video width")
+	t.is_true(status._status_bar.quad_size.x < 1.0, "short recording card fits within one metre at two metre distance")
+	_assert_surface_bounds(status, t)
+	var old_size := compact_viewport.size
+	status._status_bar.set_status("recording", "REC 00:02")
+	t.eq(compact_viewport.size, old_size, "timer ticks reuse the same quantized swapchain size")
+	var long_message := "Recording writer cannot save the current episode. Check the host storage connection before retrying. 主机存储连接异常，请检查后重试。"
+	status._status_bar.set_status("error", long_message)
+	await tree.process_frame
+	await tree.process_frame
+	t.eq(compact_viewport.size.x, 768, "long messages have a bounded card width")
+	_assert_surface_bounds(status, t)
+	t.is_true(compact_viewport.size.y > 72, "long messages gain height for wrapping")
+	t.is_true(status._status_bar._label.get_line_count() > 1, "long mixed-language text actually wraps")
+	t.is_true(status._status_bar._label.size.y >= status._status_bar._label.get_minimum_size().y, "wrapped error text is not clipped vertically")
+	t.is_true(is_equal_approx(status._status_bar.quad_size.x / compact_viewport.size.x, 0.0015), "resizing preserves the physical text scale")
+	await _capture(status, "long_message", tree, t)
+	status._status_bar.set_status("recording", "REC 00:01")
+	t.eq(compact_viewport.size, old_size, "a short status shrinks again after a long message")
+	t.log_line("compact status viewport=%s quad=%s host viewport=%s" % [
+		compact_viewport.size, status._status_bar.quad_size, status._performance_panel.get("_viewport").size])
+
+
 	# A requested picture still has no first frame. State updates remain live.
 	_state(runtime, "device.status", 2, true, "finishing", "REC 00:02", "Control loop 68 Hz", t)
 	await tree.process_frame
@@ -62,6 +86,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await tree.process_frame
 	t.is_true(video.visible, "a presented image activates the video layout")
 	t.is_true(status._status_bar.quad_size.is_equal_approx(Vector2(3.2, 0.23)), "visible video restores the existing status size")
+	_assert_surface_bounds(status, t)
 	var layout := video.get_status_layout()
 	t.is_true(status._status_bar.global_transform.is_equal_approx(layout["status_transform"]), "status attaches to the visible video")
 	await tree.create_timer(2.2).timeout
@@ -133,6 +158,14 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.log_line("Scripted renderer/runtime checks complete; real network and physical-input acceptance remains separate.")
 
 
+func _assert_surface_bounds(status: TeleopStatusView, t: OperatorTestAssertions) -> void:
+	for panel in [status._status_bar, status._performance_panel]:
+		t.is_true(panel.layer_viewport == null, "status retains the projection surface without allocating an XR layer")
+		if t.is_true(panel._projection_mesh != null, "status has a visible projection surface"):
+			t.is_true((panel._projection_mesh.mesh as QuadMesh).size.is_equal_approx(panel.quad_size),
+				"actual rendered status size follows compact and attached bounds")
+
+
 func _definition(id: String) -> Dictionary:
 	return {"schema": BlueprintContract.BLUEPRINT_SCHEMA, "blueprint_id": id, "revision": 1,
 		"components": [{"id": "video", "type": "video_panel",
@@ -163,7 +196,13 @@ func _capture(status: TeleopStatusView, name: String, tree: SceneTree, t: Operat
 	# Composition-layer readback can be blank. Capture the same real Controls
 	# through an ordinary on-device viewport, like controller_menu_test.
 	var preview := SubViewport.new()
-	preview.size = Vector2i(1280, 300)
+	var capture_size := Vector2i(320, 0)
+	for surface in [status._status_bar, status._performance_panel]:
+		if surface.visible:
+			var source: SubViewport = surface.get("_viewport")
+			capture_size.x = maxi(capture_size.x, source.size.x)
+			capture_size.y += source.size.y + 12
+	preview.size = capture_size
 	preview.transparent_bg = true
 	preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var top := 0.0
@@ -176,13 +215,26 @@ func _capture(status: TeleopStatusView, name: String, tree: SceneTree, t: Operat
 				var panel := child.duplicate() as PanelContainer
 				preview.add_child(panel)
 				panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-				panel.position = Vector2(0.0, top)
+				panel.position = Vector2((capture_size.x - source.size.x) * 0.5, top)
 				panel.size = Vector2(source.size)
 				top += source.size.y + 12.0
+	var frame_seen := [false]
+	var on_draw := func() -> void: frame_seen[0] = true
+	RenderingServer.frame_post_draw.connect(on_draw, CONNECT_ONE_SHOT)
+	print("[TeleopStatusCapture] begin=%s frames=%d" % [name, Engine.get_frames_drawn()])
 	tree.root.add_child(preview)
-	await tree.process_frame
-	await RenderingServer.frame_post_draw
+	var deadline := Time.get_ticks_msec() + 5000
+	while not frame_seen[0] and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	if RenderingServer.frame_post_draw.is_connected(on_draw):
+		RenderingServer.frame_post_draw.disconnect(on_draw)
+	if not t.is_true(frame_seen[0], "device render frame is available for status capture"):
+		print("[TeleopStatusCapture] no-render-frame=%s frames=%d" % [name, Engine.get_frames_drawn()])
+		preview.free()
+		return
+	print("[TeleopStatusCapture] readback=%s" % name)
 	var picture := preview.get_texture().get_image()
+	print("[TeleopStatusCapture] readback-done=%s" % name)
 	if t.is_true(picture != null and not picture.is_empty(), "status renders on the target device GPU"):
 		var foreground := 0
 		for y in range(0, picture.get_height(), 4):

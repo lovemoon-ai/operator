@@ -415,9 +415,16 @@ only. When video is actually visible, status retains the old position below
 the video and host performance stays above its video-performance diagnostics.
 When the picture is hidden/minimized, waiting for a first frame, or absent,
 the same components become a compact head-relative strip below the main field
-of view. Compact panels use 60% of the original quad dimensions, a 2 m
-distance, and a top edge 0.68 m below the camera. They reserve only their
-visible content's height. Switching layout does not recreate components,
+of view. Compact cards measure the actual font and content, quantize width
+in 64 px steps between 320 and 768 px, and wrap long text rather than shrink
+the font. Their viewport and quad resize together at 0.0015 m/px (60% of the
+attached text scale). Their shared scene projection surfaces resize with the
+physical bounds before the viewport changes, retaining main's XR-layer budget
+fix. Ordinary compositor-backed menus still rebind resized viewports to
+refresh their OpenXR swapchains.
+They use a 2 m distance, a top edge 0.68 m below the camera, a 0.018 m gap,
+and reserve only visible content's height. A subtle one-pixel border and
+shared dark background replace the standalone full-width colored frames. Switching layout does not recreate components,
 subscribe again, send recording controls, or change video transport.
 
 Host control-loop/system performance follows the existing
@@ -501,14 +508,20 @@ script parse errors; an APK alone does not establish runtime correctness.
 Record software checks and real-device screenshots/state transitions
 separately, with unperformed device or physical-input checks marked pending.
 
-Current verification (2026-10-14): runtime source
-`cd91f8b61b6caf7fd30ac2705144ba0803076348` passes both full Test APK
-exports and their script-error gates, generated-doc checks, 11 Python doc
-tests plus 105 subtests, 45 Rust tests, and 5 C++ tests. PICO's scripted
-status regression passed on `76864d8`; its supplied state/image and GPU
-screenshots are not live-host or physical-input acceptance. Current-candidate
-PICO regression/live-host checks and Quest runtime acceptance remain pending:
-PICO currently exposes USB storage without ADB, and no Quest is connected.
+Current verification (2026-10-14): the content-sized-card implementation
+passes both full Test APK exports and their script-error gates, generated-doc
+checks, 11 Python doc tests plus 111 subtests, Rust and C++ tests.
+XR feature/manifest and version checks pass (91 registered cases). The earlier
+PICO scripted regression passed on both `76864d8` and `e9ce953`; those
+supplied-state/image checks do not validate the new card sizing or substitute
+for live-host, video, wearer-layout or physical-input acceptance. A subsequent
+real SDK run recorded 392 valid-head XR records but did not complete the
+device case, so it is not a PASS. The earlier standalone compact candidate (versionCode 451) could not replace
+the installed PICO versionCode 454. The integration with current main preserves
+its projection-surface and pinned-video reconnect fixes; compact sizing is
+applied before resizing the projection viewport. The integrated candidate
+still requires device captures and wearer/input acceptance. Quest runtime
+acceptance remains pending; no Quest is connected.
 The separate software/device report is
 `claw/qa-artifacts/teleop-status-885a03/test-report.html` (ignored generated
 artifacts, overall PARTIAL). The requirement remains open until the full A–F

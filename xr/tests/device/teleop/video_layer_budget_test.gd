@@ -4,6 +4,7 @@ extends RefCounted
 const CASE_ID := "teleop.video_layer_budget"
 const Surface := preload("res://scripts/ui/composition_viewport_ui.gd")
 const Video := preload("res://addons/live_video/live_video_view.gd")
+const Status := preload("res://scripts/ui/teleop_status_view.gd")
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
@@ -25,13 +26,17 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var view := Video.new()
 	origin.add_child(view)
 	view.initialize()
-	view.set_status_text("ready", "Video layer budget")
-	view.set_system_performance_text("Render 72 Hz")
+	var status := Status.new()
+	origin.add_child(status)
+	status.configure(camera, view)
+	status.set_presentation_enabled(true)
+	status.set_show_system_performance_info(true)
+	status.apply_host_properties({"status_state": "ready", "status_text": "Video layer budget",
+		"system_performance_text": "Host loop 72 Hz"})
 	view.set_show_performance_info(true)
-	view.set_show_system_performance_info(true)
 	view._receiving_video = true
 	var decorations: Array = [view._panel_sidecar, view._performance_panel,
-		view._system_performance_panel, view._more_button, view._status_bar]
+		status._performance_panel, view._more_button, status._status_bar]
 	for panel_v: Variant in decorations:
 		var panel := panel_v as CompositionViewportUI
 		t.is_true(panel.layer_viewport == null,

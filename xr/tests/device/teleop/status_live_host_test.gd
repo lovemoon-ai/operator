@@ -8,10 +8,16 @@ const ScreenshotTest = preload("res://tests/device/teleop/status_without_video_t
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
-	if not t.is_true(_test_peer_requested(), "live case requires operator.teleop.host=127.0.0.1 and operator.teleop.port=34801"):
+	var teleop := TeleopScene.instantiate()
+	# Android GodotApp maps allowlisted intent extras to --operator-teleop-*
+	# arguments. Use the production parser before attaching/starting the scene.
+	var host: String = str(teleop.call("_teleop_arg", "--operator-teleop-host", ""))
+	var port: String = str(teleop.call("_teleop_arg", "--operator-teleop-port", ""))
+	if not t.is_true(host == "127.0.0.1" and port == "34801",
+			"live case requires the explicit local SDK peer at 127.0.0.1:34801"):
+		teleop.free()
 		return
 	var tree := Engine.get_main_loop() as SceneTree
-	var teleop := TeleopScene.instantiate()
 	tree.root.add_child(teleop)
 	var status: TeleopStatusView
 	var deadline := Time.get_ticks_msec() + 60000
@@ -70,7 +76,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await captures._capture(status, "live_disconnected", tree, t)
 	teleop.call("_connect_to_robot", "127.0.0.1", 34811)
 	deadline = Time.get_ticks_msec() + 30000
-	while Time.get_ticks_msec() < deadline and status._status_state != "recording":
+	while Time.get_ticks_msec() < deadline and (status._status_state != "recording" \
+			or not status._performance_text.begins_with("Host loop ")):
 		await tree.process_frame
 	t.eq(status._status_state, "recording", "a different real host sends fresh recording state")
 	t.is_true(status._performance_text.begins_with("Host loop "), "new host supplies its own measured rate")
@@ -88,16 +95,3 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await tree.process_frame
 	t.is_false(is_instance_valid(status), "Teleop scene teardown releases all status components")
 	t.log_line("Live SDK/recording/network/Settings lifecycle verified; physical input and wearer layout assessment remain separate.")
-
-
-static func _test_peer_requested() -> bool:
-	var args: Array = []
-	args.append_array(OS.get_cmdline_user_args())
-	args.append_array(OS.get_cmdline_args())
-	var host := false
-	var port := false
-	for arg_v in args:
-		var arg := str(arg_v)
-		host = host or arg == "operator.teleop.host=127.0.0.1"
-		port = port or arg == "operator.teleop.port=34801"
-	return host and port
