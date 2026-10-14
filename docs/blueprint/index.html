@@ -51,7 +51,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <!-- Generated from specs/blueprint/v1.json and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 <nav>
 <h1>Blueprint</h1>
-<div class="ver">spec v1 · 17 components</div>
+<div class="ver">spec v1 · 18 components</div>
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
@@ -71,6 +71,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <a href="#fingertip_tactile">fingertip_tactile</a>
 <h4>System menu contributions</h4>
 <a href="#menu_item">menu_item</a>
+<a href="#menu_select">menu_select</a>
 <a href="#controller_menu">controller_menu</a>
 <a href="#palm_menu">palm_menu</a>
 <h4>Mode-owned views</h4>
@@ -82,7 +83,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 </nav>
 <main>
 <section id="overview"><h1>Operator Blueprint Components</h1>
-<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09</code> · 17 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
+<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb</code> · 18 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
 <p>A host publishes a <code>Blueprint</code> (a list of components), latest-wins <code>BlueprintState</code> snapshots whose keys feed component bindings, and receives ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders. Every component accepts the <code>visible</code> and <code>settings_label</code> properties and a <code>visible</code> binding.</p>
 <p>Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.</p>
 <h3 id="quickstart">Quick start</h3>
@@ -170,7 +171,7 @@ blueprint = <span class="t">Blueprint</span>(
 }
 </code></pre></div></div>
 </section>
-<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Shows the robot&#x27;s camera feed on a panel that follows your gaze.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
+<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu." id="card-menu_select"><img src="illustrations/menu_select.svg" alt="" loading="lazy"><span class="card-name">menu_select</span><span class="card-sum">Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Shows the robot&#x27;s camera feed on a panel that follows your gaze.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
 <section id="basics"><h2>Basics</h2>
 <h3>Wire</h3>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Blueprint schema</td><td>operator.blueprint.v1</td></tr><tr><td>State schema</td><td>operator.blueprint_state.v1</td></tr><tr><td>Event schema</td><td>operator.blueprint_event.v1</td></tr><tr><td>Commands</td><td>Blueprint, BlueprintState, BlueprintEvent</td></tr><tr><td>Max components</td><td>256</td></tr><tr><td>Max state values</td><td>1024</td></tr></tbody></table>
@@ -1775,6 +1776,188 @@ state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">Fal
   &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
   &quot;properties&quot;: {&quot;title&quot;: &quot;example_title&quot;, &quot;action&quot;: &quot;example_action&quot;},
   &quot;bindings&quot;: {&quot;value&quot;: &quot;menu_item.value&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
+<section class="component" id="menu_select" data-name="menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu.">
+<h2><a href="#menu_select">menu_select</a> <a class="md" href="components/menu_select.md">.md</a></h2>
+<p>Contribute a choose-one row to the system-owned hand/controller menu.</p><p>The row shows <code>title</code> and the bound <code>value</code> (<code>empty_text</code> when it is <code>&quot;&quot;</code>). Clicking it opens a dialog in front of the wearer listing the bound <code>options</code> (a string array), with the current value preselected, titled <code>dialog_title</code> (<code>title</code> when empty). Confirm emits <code>action</code> with the chosen option string, even when it equals the current value; Cancel, disconnect, a Blueprint replacement or <code>available</code> turning false closes the dialog without an event. The headset never changes <code>value</code> itself: publish the accepted choice. Empty strings in <code>options</code> are selectable and emit <code>&quot;&quot;</code>. If a state update changes the options or selected choice during a pointer press, that press is cancelled; press again to confirm the new choice.</p>
+<div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">menu_select.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">menu_select</span>(
+    <span class="s">&quot;task&quot;</span>,
+    title=<span class="s">&quot;Task&quot;</span>,
+    action=<span class="s">&quot;task.select&quot;</span>,
+    options_binding=<span class="s">&quot;task.options&quot;</span>,
+    value_binding=<span class="s">&quot;task.current&quot;</span>,
+    available_binding=<span class="s">&quot;task.ready&quot;</span>,
+    dialog_title=<span class="s">&quot;Choose a task&quot;</span>,
+)
+
+state = {<span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot;Pick cup&quot;</span>, <span class="s">&quot;Open drawer&quot;</span>, <span class="s">&quot;Wipe table&quot;</span>],
+         <span class="s">&quot;task.current&quot;</span>: <span class="s">&quot;&quot;</span>, <span class="s">&quot;task.ready&quot;</span>: <span class="k">True</span>}
+<span class="c"># Choosing &quot;Open drawer&quot; and pressing Confirm emits</span>
+<span class="c"># BlueprintEvent(action=&quot;task.select&quot;, value=&quot;Open drawer&quot;).</span>
+<span class="c"># Publish {&quot;task.current&quot;: &quot;Open drawer&quot;} once the host accepts it.</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_select.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;task&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;menu_select&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Task&quot;</span>,
+            <span class="s">&quot;action&quot;</span>: <span class="s">&quot;task.select&quot;</span>,
+            <span class="s">&quot;dialog_title&quot;</span>: <span class="s">&quot;Choose a task&quot;</span>
+        },
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;options&quot;</span>: <span class="s">&quot;task.options&quot;</span>,
+            <span class="s">&quot;value&quot;</span>: <span class="s">&quot;task.current&quot;</span>,
+            <span class="s">&quot;available&quot;</span>: <span class="s">&quot;task.ready&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot;Pick cup&quot;</span>, <span class="s">&quot;Open drawer&quot;</span>, <span class="s">&quot;Wipe table&quot;</span>],
+        <span class="s">&quot;task.current&quot;</span>: <span class="s">&quot;&quot;</span>,
+        <span class="s">&quot;task.ready&quot;</span>: <span class="k">true</span>
+    }).<span class="f">to_string</span>(), now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">menu_select.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;task&quot;,
+        &quot;type&quot;: &quot;menu_select&quot;,
+        &quot;properties&quot;: {
+            &quot;title&quot;: &quot;Task&quot;,
+            &quot;action&quot;: &quot;task.select&quot;,
+            &quot;dialog_title&quot;: &quot;Choose a task&quot;
+        },
+        &quot;bindings&quot;: {
+            &quot;options&quot;: &quot;task.options&quot;,
+            &quot;value&quot;: &quot;task.current&quot;,
+            &quot;available&quot;: &quot;task.ready&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;task.options&quot;: [&quot;Pick cup&quot;, &quot;Open drawer&quot;, &quot;Wipe table&quot;],
+      &quot;task.current&quot;: &quot;&quot;,
+      &quot;task.ready&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/menu_select.svg" alt="menu_select: Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host." width="480" height="300" loading="lazy"><figcaption>Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">menu_select</span>(
+    id,
+    *,
+    title,
+    action,
+    options_binding,
+    value_binding,
+    available_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    item_key=<span class="s">&#x27;&#x27;</span>,
+    dialog_title=<span class="s">&#x27;&#x27;</span>,
+    confirm_text=<span class="s">&#x27;Confirm&#x27;</span>,
+    cancel_text=<span class="s">&#x27;Cancel&#x27;</span>,
+    empty_text=<span class="s">&#x27;Not set&#x27;</span>,
+    unavailable_text=<span class="s">&#x27;Unavailable&#x27;</span>,
+    user_overridable=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;menu_select&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// menu_select properties: visible, settings_label, title, action, item_key, dialog_title, confirm_text, cancel_text, empty_text, unavailable_text</span>
+<span class="c">// menu_select bindings:   visible, options, value, available</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;menu_select&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;menu_select&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,                    <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,               <span class="c">// string</span>
+    <span class="s">&quot;title&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,                <span class="c">// required string</span>
+    <span class="s">&quot;action&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,               <span class="c">// required string</span>
+    <span class="s">&quot;item_key&quot;</span>: <span class="s">&quot;&quot;</span>,                     <span class="c">// string</span>
+    <span class="s">&quot;dialog_title&quot;</span>: <span class="s">&quot;&quot;</span>,                 <span class="c">// string</span>
+    <span class="s">&quot;confirm_text&quot;</span>: <span class="s">&quot;Confirm&quot;</span>,          <span class="c">// string</span>
+    <span class="s">&quot;cancel_text&quot;</span>: <span class="s">&quot;Cancel&quot;</span>,            <span class="c">// string</span>
+    <span class="s">&quot;empty_text&quot;</span>: <span class="s">&quot;Not set&quot;</span>,            <span class="c">// string</span>
+    <span class="s">&quot;unavailable_text&quot;</span>: <span class="s">&quot;Unavailable&quot;</span>   <span class="c">// string</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// optional, boolean</span>
+    <span class="s">&quot;options&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// required, string_array</span>
+    <span class="s">&quot;value&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,      <span class="c">// required, string</span>
+    <span class="s">&quot;available&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>   <span class="c">// optional, boolean</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>action</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>item_key</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>dialog_title</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>confirm_text</code></td><td><code>string</code></td><td>default &quot;Confirm&quot;</td><td></td></tr><tr><td><code>cancel_text</code></td><td><code>string</code></td><td>default &quot;Cancel&quot;</td><td></td></tr><tr><td><code>empty_text</code></td><td><code>string</code></td><td>default &quot;Not set&quot;</td><td></td></tr><tr><td><code>unavailable_text</code></td><td><code>string</code></td><td>default &quot;Unavailable&quot;</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>options</code></td><td><code>string_array</code></td><td>required</td><td></td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>available</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr></tbody></table>
+<h3>Events</h3>
+<table><thead><tr><th>Event</th><th>Action property</th><th>Value type</th></tr></thead><tbody><tr><td><code>action</code></td><td><code>action</code></td><td><code>string</code></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;menu_select&quot;,
+  &quot;type&quot;: &quot;menu_select&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;title&quot;: &quot;example_title&quot;, &quot;action&quot;: &quot;example_action&quot;},
+  &quot;bindings&quot;: {&quot;options&quot;: &quot;menu_select.options&quot;, &quot;value&quot;: &quot;menu_select.value&quot;},
   &quot;user_overridable&quot;: true
 }</code></pre>
 </details>

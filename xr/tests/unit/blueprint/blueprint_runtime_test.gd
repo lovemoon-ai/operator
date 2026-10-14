@@ -413,6 +413,11 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			{"id": "lighting", "type": "model_lighting", "bindings": {"key_energy": "lighting.key"}},
 			{"id": "item", "type": "menu_item", "properties": {"title": "Item", "action": "toggle"}, "bindings": {"value": "hand.unlocked"}},
 			{
+				"id": "task", "type": "menu_select", "user_overridable": false,
+				"properties": {"title": "Task", "action": "task.select", "dialog_title": "Choose a task"},
+				"bindings": {"options": "task.options", "value": "task.current", "available": "task.ready"},
+			},
+			{
 				"id": "route", "type": "path", "properties": {"points": [0, 0, 0, 1, 0, 0], "width": 0.04},
 				"bindings": {"points": "nav.path", "color": "nav.path_color"},
 			},
@@ -452,7 +457,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 17, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 18, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
@@ -703,6 +708,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_state(_state(blueprint_id, 2, 7, {"nav.path": long_path})),
 		"path points beyond the generated max_length are rejected",
 	)
+	_check_menu_select(t, runtime, events, blueprint_id)
 
 	var duplicate_builtin := blueprint.duplicate(true)
 	duplicate_builtin["blueprint_id"] = "%s.invalid" % blueprint_id
@@ -720,7 +726,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 17, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 18, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -735,6 +741,59 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
 	origin.free()
+
+
+func _menu_row(runtime: Node, component_id: String) -> Dictionary:
+	for row_v: Variant in runtime.call("menu_entries") as Array:
+		var row := row_v as Dictionary
+		if str((row["token"] as Dictionary)["component_id"]) == component_id:
+			return row
+	return {}
+
+
+func _check_menu_select(t: OperatorTestAssertions, runtime: Node, events: Array, blueprint_id: String) -> void:
+	var row := _menu_row(runtime, "task")
+	t.is_true(bool(row.get("select", false)), "menu_select contributes a choose-one row")
+	t.eq(row.get("text"), "Not set", "an unset menu_select value shows empty_text")
+	t.eq((row.get("options", ["x"]) as Array).size(), 0, "options wait for BlueprintState")
+	t.eq(row.get("dialog_title"), "Choose a task", "the dialog title comes from dialog_title")
+	t.eq(row.get("confirm_text"), "Confirm", "confirm text defaults from the generated spec")
+	t.eq(row.get("cancel_text"), "Cancel", "cancel text defaults from the generated spec")
+	t.is_false(
+		runtime.apply_state(_state(blueprint_id, 2, 8, {"task.options": "Pick cup"})),
+		"menu_select options must be a string array",
+	)
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 9, {
+			"task.options": ["Pick cup", "Open drawer"], "task.current": "Pick cup", "task.ready": true,
+		})),
+		"menu_select accepts string options and a string value",
+	)
+	row = _menu_row(runtime, "task")
+	t.eq(row.get("text"), "Pick cup", "the row shows the bound value")
+	t.eq(str(row.get("options")), str(["Pick cup", "Open drawer"]), "the row carries the bound options in order")
+	var token: Dictionary = row["token"]
+	var before := events.size()
+	t.is_false(runtime.dispatch_menu(token, false), "a choose-one row never takes the toggle path")
+	t.is_false(runtime.dispatch_menu_select(token, "Wipe table"), "an option not offered is not sent")
+	t.is_true(runtime.dispatch_menu_select(token, "Open drawer"), "confirm dispatches the chosen option")
+	t.is_true(runtime.dispatch_menu_select(token, "Pick cup"), "confirming the current value is still sent")
+	t.eq(events.size(), before + 2, "each confirm emits exactly one event")
+	if events.size() == before + 2:
+		var event := events[before] as Dictionary
+		t.eq(event.get("component_id"), "task", "menu_select event identifies its component")
+		t.eq(event.get("action"), "task.select", "menu_select event uses the robot-authored action")
+		t.eq(event.get("value"), "Open drawer", "menu_select event value is the chosen string")
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 10, {
+			"task.options": ["Pick cup"], "task.current": "", "task.ready": false,
+		})),
+		"menu_select availability follows BlueprintState",
+	)
+	row = _menu_row(runtime, "task")
+	t.is_false(bool(row.get("available", true)), "available=false disables the row")
+	t.is_false(runtime.dispatch_menu_select(token, "Pick cup"), "an unavailable row cannot be confirmed")
+	t.eq(events.size(), before + 2, "a rejected confirm emits nothing")
 
 
 func _state(

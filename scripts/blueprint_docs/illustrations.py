@@ -429,6 +429,26 @@ def draw_menu_item():
     return svg(body, "menu_item: row in the system menu", floor=False), "Adds a toggle row to the headset's own menu; clicking it sends an event to the host."
 
 
+def draw_menu_select():
+    body = (
+        panel(16, 40, 190, 120, title="Menu")
+        + text(28, 92, "ROBOT", size=10, fill=MUTED, weight="700", anchor="start")
+        + menu_row(30, 104, 162, "Task", "Not set", highlight=True)
+        + arrow(212, 120, 246, 120, color=BLUE)
+        + panel(250, 24, 214, 236, title="Choose a task")
+        + button(264, 74, 186, "Pick cup", fill="#e2e8f0", fg=INK)
+        + button(264, 106, 186, "Open drawer", fill=BLUE)
+        + button(264, 138, 186, "Wipe table", fill="#e2e8f0", fg=INK)
+        + button(264, 222, 88, "Cancel", fill=WHITE, fg=INK)
+        + button(362, 222, 88, "Confirm", fill=GREEN)
+        + f'<path d="M420 292 L404 236" stroke="{CYAN}" stroke-width="4" stroke-linecap="round" opacity="0.85"/>'
+        + f'<circle cx="404" cy="236" r="5" fill="{CYAN}" stroke="{INK}" stroke-width="2"/>'
+        + tag(110, 214, "options ← task.options", point=(264, 118))
+        + tag(110, 252, "value=\"Open drawer\"", color=GREEN, point=(362, 234))
+    )
+    return svg(body, "menu_select: choose one option from a dialog", floor=False), "Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host."
+
+
 def draw_controller_menu():
     body = (
         panel(120, 38, 250, 170, title="Menu")

@@ -61,6 +61,43 @@ class BlueprintTests(unittest.TestCase):
             value_binding="other", item_key="other.control")
         Blueprint(blueprint_id="menu", components=(item, different))
 
+    def test_menu_select_contract(self) -> None:
+        task = BlueprintComponent.menu_select("task", title="Task", action="task.select",
+            options_binding="task.options", value_binding="task.current",
+            available_binding="task.ready", item_key="task")
+        self.assertEqual(SPEC["primitives"]["menu_select"]["host"], "system_menu")
+        self.assertEqual(task.to_dict()["bindings"],
+            {"options": "task.options", "value": "task.current", "available": "task.ready"})
+        self.assertEqual(task.properties["empty_text"], "Not set")
+        self.assertEqual(task.properties["confirm_text"], "Confirm")
+        bp = Blueprint(blueprint_id="tasks", components=(task,))
+        self.assertEqual(bp.binding_types(), {"task.options": "string_array",
+            "task.current": "string", "task.ready": "boolean"})
+        bp.validate_state_values({"task.options": ["Pick cup", "Open drawer"],
+            "task.current": "", "task.ready": True})
+        bp.validate_state_values({"task.options": ["", "Pick cup"], "task.current": ""})
+        bp.validate_event(BlueprintEvent(blueprint_id="tasks", blueprint_revision=1,
+            sequence=1, timestamp_ns=1, component_id="task", action="task.select", value=""))
+        with self.assertRaises(ValueError):
+            bp.validate_state_values({"task.options": "Pick cup"})
+        bp.validate_event(BlueprintEvent(blueprint_id="tasks", blueprint_revision=1,
+            sequence=1, timestamp_ns=1, component_id="task", action="task.select", value="Open drawer"))
+        with self.assertRaises(ValueError):
+            bp.validate_event(BlueprintEvent(blueprint_id="tasks", blueprint_revision=1,
+                sequence=1, timestamp_ns=1, component_id="task", action="task.select", value=True))
+        with self.assertRaises(ValueError):
+            BlueprintComponent("bad", "menu_select", properties={"title": "Task", "action": "a"},
+                bindings={"value": "task.current"})
+        alias = BlueprintComponent.menu_select("alias", title="Task", action="task.select",
+            options_binding="task.options", value_binding="task.current",
+            available_binding="task.ready", item_key="task")
+        Blueprint(blueprint_id="tasks", components=(task, alias))
+        changed = BlueprintComponent.menu_select("changed", title="Task", action="task.select",
+            options_binding="task.options", value_binding="task.current",
+            available_binding="task.ready", item_key="task", dialog_title="Other")
+        with self.assertRaisesRegex(ValueError, "conflicting shared menu"):
+            Blueprint(blueprint_id="tasks", components=(task, changed))
+
     def test_ground_grid_and_model_lighting_contract(self) -> None:
         grid = BlueprintComponent.ground_grid(placement_target="g1", visible_binding="visible",
             properties={"size": 8, "spacing": 0.5, "major_every": 5, "color": "#8094aa66"})

@@ -78,6 +78,13 @@
       "script": "res://tests/unit/blueprint/blueprint_runtime_test.gd"
     },
     {
+      "id": "blueprint.menu_select_dialog",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/menu_select_dialog_test.gd"
+    },
+    {
       "id": "contracts.dual_trigger_hold",
       "level": "unit",
       "suite": "contracts.controller_workflow",
@@ -104,6 +111,13 @@
       "suite": "blueprint.controller",
       "module": "core/blueprint",
       "script": "res://tests/device/blueprint/controller_menu_test.gd"
+    },
+    {
+      "id": "blueprint.menu_select",
+      "level": "device",
+      "suite": "blueprint.controller",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/menu_select_test.gd"
     },
     {
       "id": "blueprint.robot_model",

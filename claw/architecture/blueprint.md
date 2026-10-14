@@ -113,6 +113,12 @@ kind `system_menu`; neither allocates a panel or listens for input. Legacy
 anchors/transforms no longer position menus: placement is exclusively local.
 `controller_menu` can contribute its existing secondary action as a second row.
 Remote visibility overrides apply only to remote items, never the system menu.
+`menu_select` is a robot row showing a bound string `value`; clicking it opens
+a world-space dialog in front of the user (`menu_select_dialog.gd`, an in-panel
+paged option list because OptionButton popups never reach composition-layer
+viewports) with Confirm/Cancel. Confirm emits the chosen option string through
+the row's source token; disconnect, replacement, removal, hiding or
+`available=false` closes the dialog without an event.
 
 `SystemMenuHost` creates one `system_menu_view.gd` for the active Teleop scene.
 Its local Blueprint declares connection and recenter items plus status lamps.
@@ -279,7 +285,7 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `palm_menu`, `controller_menu`, `input_binding`,
+The canonical spec currently defines `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `palm_menu`, `controller_menu`, `input_binding`,
 `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents
