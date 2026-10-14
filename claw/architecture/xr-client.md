@@ -475,6 +475,19 @@ script parse errors; an APK alone does not establish runtime correctness.
 Record software checks and real-device screenshots/state transitions
 separately, with unperformed device or physical-input checks marked pending.
 
+Current verification (2026-10-14): runtime source
+`cd91f8b61b6caf7fd30ac2705144ba0803076348` passes both full Test APK
+exports and their script-error gates, generated-doc checks, 11 Python doc
+tests plus 105 subtests, 45 Rust tests, and 5 C++ tests. PICO's scripted
+status regression passed on `76864d8`; its supplied state/image and GPU
+screenshots are not live-host or physical-input acceptance. Current-candidate
+PICO regression/live-host checks and Quest runtime acceptance remain pending:
+PICO currently exposes USB storage without ADB, and no Quest is connected.
+The separate software/device report is
+`claw/qa-artifacts/teleop-status-885a03/test-report.html` (ignored generated
+artifacts, overall PARTIAL). The requirement remains open until the full A–F
+device matrix is verified.
+
 ## Compatibility Layers
 
 `scripts/compat/` holds adapters that speak a third party's wire protocol so
