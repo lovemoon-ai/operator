@@ -26,7 +26,7 @@ signal streams_control_received(control: Dictionary)
 signal video_packet_received(packet: Dictionary)
 signal video_connected()
 signal video_disconnected(retrying: bool)
-signal video_connection_failed(reason: String)
+signal video_connection_failed(reason: String, retrying: bool)
 
 const DEFAULT_TELEMETRY_PORT := 63903
 const TELEMETRY_PORT_OFFSET := 2
@@ -60,7 +60,8 @@ var active := false
 var endpoint_lookup := Callable()
 var active_telemetry_port := DEFAULT_TELEMETRY_PORT
 var active_video_transport := "tcp"
-## () -> bool. When set and it returns true, the mode connected a video
+## (reconnecting: bool) -> bool. A video-only retry preserves presentation.
+## When set and it returns true, the mode connected a video
 ## endpoint pinned in settings ("Connect video") and the descriptor feed is
 ## not used.
 var video_override := Callable()
@@ -372,8 +373,8 @@ static func is_loopback_host(ip: String) -> bool:
 
 ## Connects the operator timed-video stream for (ip, pose_port): a pinned
 ## manual endpoint wins, else the descriptor feed, else discovery's port.
-func connect_video(ip: String, pose_port: int = 0) -> void:
-	if video_override.is_valid() and bool(video_override.call()):
+func connect_video(ip: String, pose_port: int = 0, reconnecting: bool = false) -> void:
+	if video_override.is_valid() and bool(video_override.call(reconnecting)):
 		return
 	if ip.is_empty():
 		return
@@ -502,8 +503,8 @@ func _on_video_disconnected() -> void:
 
 func _on_video_connection_failed(reason: String) -> void:
 	print("[Operator] Video connection failed: %s" % reason)
-	_schedule_video_reconnect()
-	video_connection_failed.emit(reason)
+	var retrying := _schedule_video_reconnect()
+	video_connection_failed.emit(reason, retrying)
 
 
 func _schedule_video_reconnect() -> bool:
@@ -532,7 +533,7 @@ func _tick_video_reconnect(delta: float) -> void:
 		return
 	_video_retry_remaining = -1.0
 	print("[Operator] Reconnecting latest-frame video stream")
-	connect_video(host(), port())
+	connect_video(host(), port(), true)
 
 
 func _set_stale_frame_drop(enabled: bool) -> void:

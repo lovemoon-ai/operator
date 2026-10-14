@@ -472,7 +472,21 @@ With `--with-video`, the second host supplies real FFmpeg H.264 at port
 34815 and loopback pause/resume control at 34816. The device case
 `teleop.status_live_video` checks actual decoding, hide/minimize/reopen,
 a stalled source, video-socket reconnect and resumed frames while host
-recording continues. The Linux-only control pins the exact owned FFmpeg
+recording continues. `teleop.manual_video_reconnect` uses the same real host
+with `--video-size 1280x720` and pins its endpoint through the production
+manual-video path. It checks every rendered frame across three TCP reconnects,
+including an active preview: panel visibility, the bound texture, decoder
+configuration and counters survive; fresh decoding resumes afterward.
+Automatic video-only retries preserve the last picture and decoder for both
+manual and descriptor feeds. Explicit source changes and terminal teardown
+still clear them. Retrying failures keep the preview open; its initial
+first-frame timeout remains in force. Frozen pictures retain unavailable video
+diagnostics until fresh frames arrive.
+Both live-video cases require launch extras `operator.teleop.host=127.0.0.1`,
+`operator.teleop.port=34811` and `operator.teleop.protocol=operator`; Android
+passes them as dashed key/value arguments. Forward TCP ports 34811, 34815
+and 34816 with `adb reverse` before running the device harness.
+The Linux-only control pins the exact owned FFmpeg
 child with a pidfd; it never signals processes by name.
 The harness accepts repeatable `--intent-extra <key> <value>` arguments for
 explicit test-peer endpoints and rejects runtime GDScript errors even if

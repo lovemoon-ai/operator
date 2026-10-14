@@ -317,6 +317,14 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/status_live_video_test.gd"
+    },
+    {
+      "id": "teleop.manual_video_reconnect",
+      "level": "device",
+      "suite": "teleop.video.reconnect",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/manual_video_reconnect_test.gd"
     }
   ]
 }
