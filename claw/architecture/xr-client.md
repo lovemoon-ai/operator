@@ -400,125 +400,73 @@ The Inside profile registry is deliberately not consulted by Outside Robot.
 This prevents a headset release from becoming the compatibility gate for a new
 real robot or outside simulator.
 
-### Proposed Teleop status independent of video
+### Teleop status independent of video
 
-Status: proposal, implementation pending. Recorded: 2026-10-13.
-Conductor issue: `3b4859ef-8447-4607-92ab-d39a70afd3c5`
-(关闭第一视角后仍显示遥操与录制状态).
-The source baseline is `5e6b4db85352151dc1a42741c550c6f42ce6fc3b`.
+`TeleopStatusView` (`scripts/ui/teleop_status_view.gd`) is owned by the Teleop
+scene under the XR origin, alongside `LiveVideoView`. It owns one
+`VideoStatusBar` and one `VideoPerformancePanel` for host system performance.
+Neither inherits video visibility nor depends on decoder initialization or
+first-frame arrival. The Teleop adapter routes existing `video_panel` bindings
+`status_state`, `status_text`, and `system_performance_text` to this container;
+no new primitive, protocol field, or SDK clock/input contract is introduced.
 
-Recording/business status and host control-loop performance must remain
-available when the operator never opens first-person video, hides or minimizes
-it, waits for the first frame, or receives no video stream. Control-loop FPS is
-host business data; video receive/decode/display FPS cannot substitute for it.
+The status container reads `LiveVideoView.get_status_layout()` for placement
+only. When video is actually visible, status retains the old position below
+the video and host performance stays above its video-performance diagnostics.
+When the picture is hidden/minimized, waiting for a first frame, or absent,
+the same components become a compact head-relative strip below the main field
+of view. Compact panels use 60% of the original quad dimensions, a 2 m
+distance, and a top edge 0.68 m below the camera. They reserve only their
+visible content's height. Switching layout does not recreate components,
+subscribe again, send recording controls, or change video transport.
 
-#### Current coupling
+Host control-loop/system performance follows the existing
+`show_system_performance` preference independently of `show_video_panel`.
+It is labeled as host control/system data. Video receive/decode/upload/display
+FPS and latency remain the addon's separate `show_video_performance`
+diagnostics and stay hidden without a displayed video frame. Host performance
+is never calculated from those video rates. Status accepts real host values
+only; absent/null/empty optional bindings clear old text, and no empty status
+or performance panel is shown. A nonempty business state remains visible even
+when its message is empty.
 
-`addons/live_video/live_video_view.gd::_ensure_panel_sidecar()` parents both
-`VideoStatusBar` and `SystemPerformancePanel` under `LiveVideoView`.
-`_update_panel_visibility()` hides the parent and those children unless
-`_initialized and show_video_panel and _receiving_video` is true. Changing a
-child's visibility cannot override its hidden ancestor.
-`_sync_sidecar_transform()` also places both displays relative to the video
-mesh, reserving video-sized space even if reused for a compact status layout.
+`BlueprintRuntime` continues dispatching changed resolved properties while
+an external view is hidden or suspended. Settings, the user's Minimize
+override, and video-stream cleanup therefore do not reset business state or
+stop its updates. Declaration clear, transport/device disconnect, and host
+replacement invalidate both recording and host-performance values. A local
+unknown/disconnected notice replaces previously displayed host data; it never
+retains an old `recording` indicator or FPS. Reconnect waits for current-session
+values. The adapter clears its video placement cache across declaration/session
+replacement so the new host's layout is applied independently. Switching to
+Inside Robot or PICO-only XRoboToolkit clears this host status scope; those
+modes do not invent recording/performance values without a source. Teleop exit
+disables the status presentation before teardown, and the origin owns all its
+children.
 
-`teleop_controller.gd::_apply_blueprint_video_panel()` already receives
-`status_state`, `status_text`, and `system_performance_text` from the host.
-`BlueprintRuntime::_refresh_component()` still dispatches changed resolved
-properties when an external view is hidden or suspended.
-`BlueprintRuntime::clear()` dispatches `visible=false` with empty properties:
-the adapter clears status text but does not clear system performance text when
-that key is absent. Independent presentation must explicitly invalidate both
-values when the owning session or declaration ends.
+The status components remain read-only: their
+`is_interaction_target_visible()` and `captures_teleop_input()` return false.
+They cannot win ray targeting or capture controller/hand Teleop controls.
+Connection controls/status lamps and video transport optimization remain
+separate requirements. Reviewed SDK candidate/source pins remain unchanged.
 
-#### Proposed ownership and presentation
+The builder docstring, hidden-video example, two-layout illustration,
+`docs/blueprint/`, and generated Rust/C++ examples describe this behavior.
+Keep them synchronized using `scripts/generate_blueprint_docs.py` and the
+checks required by `AGENTS.md`.
 
-A Teleop session-owned status container should own one copy of the host status
-and one set of read-only display components. Its updates and lifetime must be
-independent of video visibility, first-frame arrival, and decoder initialization.
-
-- While video is actually displayed, place the status beside the existing video
-  region and preserve the established layout as far as possible.
-- Otherwise, use a compact strip below the main field of view. Do not reserve
-  the hidden video's height or leave a blue placeholder. Exact dimensions and
-  placement require headset validation.
-- Switch the same components between these layouts. Reopening video must not
-  reset recording/business state, trigger recording controls, duplicate panels,
-  or add subscriptions.
-- Keep host performance under the existing `show_system_performance` option,
-  independently of `show_video_panel`. Preserve valid business/recording
-  messages, including `recording`, `finishing`, `finished`, and `error`;
-  display no empty shell when no valid state exists.
-- Keep state updates on their real host/recording source, independently of video
-  frames. Disconnect, host replacement, declaration clear, or Teleop exit must
-  invalidate old recording and performance data. Show disconnected/unknown
-  status explicitly instead of presenting cached values as current; reconnect
-  must wait for valid state from the new session.
-- Keep video FPS/latency diagnostics under `show_video_performance` with their
-  own labels. With no video data, hide those diagnostics or show disabled/no
-  data. Status presentation must not open video, start a video connection, or
-  alter existing video transport policy.
-- Preserve the `VideoStatusBar` and `VideoPerformancePanel` contracts:
-  `is_interaction_target_visible()` and `captures_teleop_input()` return false.
-  The status strip must not capture controller keys, joysticks, hand input, or
-  rays.
-
-#### Compatibility and implementation boundary
-
-Keep the existing Blueprint `video_panel` status/performance bindings as
-compatible inputs. Audit host `visible=false`, the user's Minimize override,
-Settings open/close, suspension/resumption, and clear separately: hiding the
-picture must not stop valid status updates, while ending a session must clear
-its data. Video-stream cleanup alone must not invalidate a live business
-session. Inside Robot and PICO-only XRoboToolkit compatibility must not invent
-host recording or performance data when no source exists.
-
-First decouple display ownership and lifetime; a new Blueprint primitive is
-not a prerequisite. If a source gap requires a protocol change, identify the
-smallest interface and its effect on older clients before adopting it. This
-scope does not reopen the three-language SDK clock/input contracts or change
-their reviewed candidate/source pins. Connection controls and status lamps
-(issue `b7bc151f-733c-46c0-a69f-99cd508e5218`) and video transport optimization
-(issue `796e8d45-d006-4374-9a34-0413dd9f704d`) remain separate requirements.
-
-When implemented, this changes Blueprint `video_panel` runtime behavior.
-Follow root `AGENTS.md` in that same implementation change: update
-`python/operator_xr/blueprint.py`'s builder docstring, the relevant
-`scripts/blueprint_docs/examples/video_panel.py` example and
-`draw_video_panel()` illustration, explaining that hiding video can retain
-valid status. Run `python3 scripts/generate_blueprint_docs.py` and commit
-`docs/blueprint/` plus the generated Rust and C++ example tests. Verify the
-generator's `--check`, `python/tests/test_blueprint_docs.py`,
-`cargo test -p operator-xr`, liboperator CMake tests, and relevant XR static
-checks. Published component docs should continue to describe implemented
-behavior until that change lands.
-
-#### Acceptance and evidence
-
-- A: Without ever opening video, including a host that sends no video at all,
-  valid recording status and enabled control-loop performance remain visible
-  and update live. No placeholder or status-triggered video connection appears.
-- B: Open, hide/minimize, and reopen video. Status continues updating, only one
-  set of components appears, and recording/business state is not reset.
-- C: First-frame wait and video loss retain valid business status. Business
-  disconnect, reconnect, and host replacement invalidate old recording/FPS
-  values; the prior session's data cannot reappear.
-- D: The system performance option works without video. Video and control-loop
-  metric labels and no-data behavior remain accurate.
-- E: The compact strip is readable and leaves the main operating view clear.
-  Controller and bare-hand Teleop input remains available. Opening/closing
-  Settings and leaving Teleop leave no stale or duplicate status panels.
-- F: Verify runtime behavior on real Quest and PICO devices; XRoboToolkit
-  compatibility is PICO-only. After rewiring XR scripts, use the relevant
-  `make build-quest` / `make build-pico` export targets and reject logs with
-  `SCRIPT ERROR`, `Parse Error`, or `Could not resolve class`; an APK alone
-  does not establish script validity. Record software checks separately from
-  headset screenshots and observed state transitions. Desktop headless runs
-  and fixtures cannot replace device acceptance. Complete the Blueprint
-  documentation consistency checks with the behavior change.
-
-This proposal has not changed runtime code and has no build, deployment,
-release, or device acceptance evidence.
+Acceptance remains A–F from Conductor issue
+`3b4859ef-8447-4607-92ab-d39a70afd3c5`: valid host status without video;
+continuous updates and one display across hide/minimize/reopen; first-frame
+wait/video loss versus business-session invalidation; independent performance
+settings and accurate labels; readable, passive UI with clean Settings/Teleop
+lifecycle; and real Quest/PICO verification (XRoboToolkit on PICO only).
+`teleop.status_without_video` adds scripted runtime/renderer regression
+coverage on the target device. It explicitly separates supplied state/image
+tests from live-host/video/physical-input acceptance. Export checks must reject
+script parse errors; an APK alone does not establish runtime correctness.
+Record software checks and real-device screenshots/state transitions
+separately, with unperformed device or physical-input checks marked pending.
 
 ## Compatibility Layers
 
