@@ -15,6 +15,7 @@
 #   tests/xr_module_harness.sh --suite capture.pipeline [--case <case_id>]
 #       [--platform quest|pico] [--serial <adb_serial>]
 #       [--skip-build] [--skip-install] [--timeout <seconds>]
+#       [--intent-extra <key> <value>] (repeatable; e.g. a real SDK host endpoint)
 
 set -euo pipefail
 
@@ -32,6 +33,7 @@ SERIAL=""
 SKIP_BUILD=0
 SKIP_INSTALL=0
 TIMEOUT_S=180
+INTENT_EXTRAS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -42,6 +44,7 @@ while [[ $# -gt 0 ]]; do
     --skip-build) SKIP_BUILD=1; shift ;;
     --skip-install) SKIP_INSTALL=1; shift ;;
     --timeout) TIMEOUT_S="$2"; shift 2 ;;
+    --intent-extra) INTENT_EXTRAS+=( --es "$2" "$3" ); shift 3 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -105,6 +108,7 @@ echo "== launching test runner"
 "${ADB[@]}" logcat -c
 LAUNCH=( shell am start -n "$PACKAGE/$ACTIVITY" --es operator_test_suite "$SUITE" )
 if [[ -n "$CASE_ID" ]]; then LAUNCH+=( --es operator_test_case "$CASE_ID" ); fi
+LAUNCH+=( "${INTENT_EXTRAS[@]}" )
 "${ADB[@]}" "${LAUNCH[@]}"
 
 echo "== waiting for OPERATOR_TEST_SUITE_DONE (timeout ${TIMEOUT_S}s)"
