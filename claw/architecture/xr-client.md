@@ -173,8 +173,13 @@ refresh-rate implementation. Enumeration, requests and readback still depend on
 the active vendor runtime exposing that extension. Neither Android's
 `dumpsys display` modes nor a loader/plugin version proves the session's
 OpenXR extension support. The attached A9210's reported Android 60–90 Hz range
-is preliminary evidence only; 72/90 OpenXR application and 120 disablement
-require on-device acceptance. Extension-unavailable devices keep their actual
+is preliminary evidence only. A real session probe on that device (5.15.5,
+runtime 2.2.0, c60d3b2 APK) confirmed `FB_display_refresh_rate=true`, but the
+session enumerated only `[72.0]` and read back 72 Hz. Thus 90 as well as 120
+must remain disabled in that session despite Android advertising 90 Hz.
+The reason for that runtime restriction is not established. USB switched to a
+Mass Storage interface before a usable raw-frame trace was obtained; rendered
+cadence, persistence and physical body freshness are still unverified. Extension-unavailable devices keep their actual
 render cadence and do not pretend a 72 Hz request succeeded.
 See [Godot's OpenXRInterface API](https://docs.godotengine.org/en/4.5/classes/class_openxrinterface.html)
 and [the OpenXR refresh-rate contract](https://registry.khronos.org/OpenXR/specs/1.0/man/html/XR_FB_display_refresh_rate.html).
@@ -210,9 +215,10 @@ Keep source SHA, APK SHA256 and logs together. For the attached PICO serial
 `PA9410MGL5160902G`, install with `adb -s SERIAL install --no-incremental APK`
 only after approval. No robot or robot driver is needed.
 
-1. Open Teleop Settings -> Display. Verify 72 and 90 are offered by the active
-   OpenXR session and 120 is grey with “本设备不支持”. Record the runtime
-   enumeration and readback in `[XRFrameRate]` logs. Select 72, then 90;
+1. Open Teleop Settings -> Display. Record the active OpenXR enumeration;
+   verify every unoffered mode is grey with “本设备不支持” (the initial A9210
+   probe offered only 72, so 90/120 were unoffered). Record the readback in
+   `[XRFrameRate]` logs. Select 72, then 90 only if it is offered;
    verify “实际生效” reads 72/90 and cross-check read-only `dumpsys display`.
    Force-stop/relaunch after each selection to verify persistence. Test a failed
    switch/system reduction when the runtime permits it; UI must show readback.
@@ -238,7 +244,19 @@ only after approval. No robot or robot driver is needed.
    source duration, matching the reference-rate-report transition convention.
 5. Run `cicd/xr_module_harness.sh --platform pico --suite teleop.frame_rate`
    and `--suite teleop.compatibility --case teleop.xr_tracking_source` after
-   approval (the latter includes source sampling regression cases). These tests run on the device; no desktop
+   approval (the latter includes source sampling regression cases). These two
+   cases passed on the attached PICO with the c60d3b2 Test APK.
+   `cicd/xr_frame_rate_probe.py` places a raw TCP tap ahead of the actual
+   Python SDK, records complete packets with host receipt clocks, and never
+   configures a robot adapter. Forward only its diagnostic port 34821 via adb.
+   Run the `teleop.frame_rate_live` suite with explicit
+   `operator.teleop.host=127.0.0.1`, `operator.teleop.port=34821` and
+   `operator.teleop.protocol=operator` intent extras. It starts the real
+   Teleop/OpenXR scene, presses the production settings buttons, captures the
+   settings viewport and compares queued snapshots with rendered ticks for
+   30 seconds per offered 72/90 mode. Unsupported modes are logged as not
+   tested. Then launch `teleop.frame_rate_restart` in a new process with the
+   same extras to verify the saved selection and actual readback. These tests run on the device; no desktop
    headless XR runtime is used. Quest 120 Hz needs a separate real Quest check.
 
 ## UI Pointer Ownership
