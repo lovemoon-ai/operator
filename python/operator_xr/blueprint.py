@@ -749,9 +749,10 @@ class BlueprintComponent:
         ``distance`` (metres); video transport is unaffected. Optional status
         and system-performance bindings contain real host-supplied data.
         Teleop keeps one read-only status display beside visible video, or
-        in a compact strip below the main view when the picture is hidden,
+        in content-sized compact cards below the main view when the picture is hidden,
         minimized, waiting for its first frame, or has no video stream.
-        Hiding video does not stop status updates or reset recording.
+        Compact cards keep the same text size, shrink unused width, and wrap
+        long messages. Hiding video does not stop status updates or reset recording.
 
         System performance follows the headset's Show system performance
         setting independently of picture visibility. Video receive/decode/

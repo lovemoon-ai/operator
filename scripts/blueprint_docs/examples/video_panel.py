@@ -11,7 +11,8 @@ component = BlueprintComponent.video_panel(
     properties={"distance": 2.5},
 )
 
-# Teleop displays these host values in a compact read-only strip.
+# Teleop displays these host values in compact read-only cards sized to their content.
+# Short values leave no full-video-width background; long messages wrap.
 # Changing video.visible only switches layout; it does not control recording.
 state = {
     "video.visible": False,

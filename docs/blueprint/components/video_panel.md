@@ -8,9 +8,10 @@ Blueprint controls the picture's visibility, `follow_camera` and
 `distance` (metres); video transport is unaffected. Optional status
 and system-performance bindings contain real host-supplied data.
 Teleop keeps one read-only status display beside visible video, or
-in a compact strip below the main view when the picture is hidden,
+in content-sized compact cards below the main view when the picture is hidden,
 minimized, waiting for its first frame, or has no video stream.
-Hiding video does not stop status updates or reset recording.
+Compact cards keep the same text size, shrink unused width, and wrap
+long messages. Hiding video does not stop status updates or reset recording.
 
 System performance follows the headset's Show system performance
 setting independently of picture visibility. Video receive/decode/
@@ -33,9 +34,9 @@ status source, Teleop does not invent recording or performance data.
 
 ## Example
 
-![video_panel: One read-only host status display moves below the main view when video is hidden or absent.](../illustrations/video_panel.svg)
+![video_panel: Content-sized read-only host status cards move below the main view when video is hidden or absent.](../illustrations/video_panel.svg)
 
-*One read-only host status display moves below the main view when video is hidden or absent.*
+*Content-sized read-only host status cards move below the main view when video is hidden or absent.*
 
 ### Python
 
@@ -53,7 +54,8 @@ component = BlueprintComponent.video_panel(
     properties={"distance": 2.5},
 )
 
-# Teleop displays these host values in a compact read-only strip.
+# Teleop displays these host values in compact read-only cards sized to their content.
+# Short values leave no full-video-width background; long messages wrap.
 # Changing video.visible only switches layout; it does not control recording.
 state = {
     "video.visible": False,

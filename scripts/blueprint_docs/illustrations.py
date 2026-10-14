@@ -532,16 +532,16 @@ def draw_video_panel():
         + text(132, 243, "Host control loop 72 Hz", size=11, fill=BLUE)
         + operator(305, 128, 0.85)
         + text(407, 128, "Clear operating view", size=12, fill=MUTED)
-        + panel(270, 177, 200, 34)
-        + text(370, 199, "RECORDING · REC 00:42", size=11, fill=RED, weight="700")
-        + panel(270, 221, 200, 34)
-        + text(370, 243, "Host control loop 72 Hz", size=11, fill=BLUE)
+        + panel(285, 183, 170, 28)
+        + text(370, 201, "RECORDING · REC 00:42", size=10, fill=RED, weight="700")
+        + panel(296, 219, 148, 28)
+        + text(370, 237, "Host control loop 72 Hz", size=10, fill=BLUE)
         + text(256, 202, "⇄", size=21, fill=INK)
         + tag(240, 283, "One live status display · no video required", color=RED)
     )
     return (
         svg(body, "video_panel: status remains visible without video", floor=False),
-        "One read-only host status display moves below the main view when video is hidden or absent.",
+        "Content-sized read-only host status cards move below the main view when video is hidden or absent.",
     )
 
 
