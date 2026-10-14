@@ -418,7 +418,10 @@ the same components become a compact head-relative strip below the main field
 of view. Compact cards measure the actual font and content, quantize width
 in 64 px steps between 320 and 768 px, and wrap long text rather than shrink
 the font. Their viewport and quad resize together at 0.0015 m/px (60% of the
-attached text scale); the viewport is rebound to refresh the OpenXR swapchain.
+attached text scale). Their shared scene projection surfaces resize with the
+physical bounds before the viewport changes, retaining main's XR-layer budget
+fix. Ordinary compositor-backed menus still rebind resized viewports to
+refresh their OpenXR swapchains.
 They use a 2 m distance, a top edge 0.68 m below the camera, a 0.018 m gap,
 and reserve only visible content's height. A subtle one-pixel border and
 shared dark background replace the standalone full-width colored frames. Switching layout does not recreate components,
@@ -476,7 +479,26 @@ With `--with-video`, the second host supplies real FFmpeg H.264 at port
 34815 and loopback pause/resume control at 34816. The device case
 `teleop.status_live_video` checks actual decoding, hide/minimize/reopen,
 a stalled source, video-socket reconnect and resumed frames while host
-recording continues. The Linux-only control pins the exact owned FFmpeg
+recording continues. `teleop.manual_video_reconnect` uses the same real host
+with `--video-size 1280x720` and pins its endpoint through the production
+manual-video path. It checks every rendered frame across three TCP reconnects,
+including an active preview: panel visibility, the bound texture, decoder
+configuration and counters survive; fresh decoding resumes afterward.
+Automatic video-only retries preserve the last picture and decoder for both
+manual and descriptor feeds. Explicit source changes and terminal teardown
+still clear them. Retrying failures keep the preview open; its initial
+first-frame timeout remains in force. Frozen pictures retain unavailable video
+diagnostics until fresh frames arrive.
+Both live-video cases require launch extras `operator.teleop.host=127.0.0.1`,
+`operator.teleop.port=34811` and `operator.teleop.protocol=operator`; Android
+passes them as dashed key/value arguments. Forward TCP ports 34811, 34815
+and 34816 with `adb reverse` before running the device harness.
+On PICO, grant the test APK `com.picovr.permission.HAND_TRACKING` before
+launch and close system permission dialogs; these legitimately suspend the
+Blueprint picture. Complete Android exports before running device cases:
+Godot restarts the adb server during export, so re-establish the device
+connection and port reversals afterward.
+The Linux-only control pins the exact owned FFmpeg
 child with a pidfd; it never signals processes by name.
 The harness accepts repeatable `--intent-extra <key> <value>` arguments for
 explicit test-peer endpoints and rejects runtime GDScript errors even if
@@ -488,16 +510,18 @@ separately, with unperformed device or physical-input checks marked pending.
 
 Current verification (2026-10-14): the content-sized-card implementation
 passes both full Test APK exports and their script-error gates, generated-doc
-checks, 11 Python doc tests plus 105 subtests, 45 Rust tests, and 5 C++ tests.
-XR feature/manifest and version checks pass (87 registered cases). The earlier
+checks, 11 Python doc tests plus 111 subtests, Rust and C++ tests.
+XR feature/manifest and version checks pass (91 registered cases). The earlier
 PICO scripted regression passed on both `76864d8` and `e9ce953`; those
 supplied-state/image checks do not validate the new card sizing or substitute
 for live-host, video, wearer-layout or physical-input acceptance. A subsequent
 real SDK run recorded 392 valid-head XR records but did not complete the
-device case, so it is not a PASS. The currently connected PICO
-`PA9410MGL5160902G` has a higher installed versionCode and rejects the new
-candidate as a downgrade; the compact UI has not been installed or captured
-on it. Quest runtime acceptance remains pending; no Quest is connected.
+device case, so it is not a PASS. The earlier standalone compact candidate (versionCode 451) could not replace
+the installed PICO versionCode 454. The integration with current main preserves
+its projection-surface and pinned-video reconnect fixes; compact sizing is
+applied before resizing the projection viewport. The integrated candidate
+still requires device captures and wearer/input acceptance. Quest runtime
+acceptance remains pending; no Quest is connected.
 The separate software/device report is
 `claw/qa-artifacts/teleop-status-885a03/test-report.html` (ignored generated
 artifacts, overall PARTIAL). The requirement remains open until the full A–F

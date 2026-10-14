@@ -78,6 +78,13 @@
       "script": "res://tests/unit/blueprint/blueprint_runtime_test.gd"
     },
     {
+      "id": "blueprint.menu_select_dialog",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/menu_select_dialog_test.gd"
+    },
+    {
       "id": "contracts.dual_trigger_hold",
       "level": "unit",
       "suite": "contracts.controller_workflow",
@@ -104,6 +111,13 @@
       "suite": "blueprint.controller",
       "module": "core/blueprint",
       "script": "res://tests/device/blueprint/controller_menu_test.gd"
+    },
+    {
+      "id": "blueprint.menu_select",
+      "level": "device",
+      "suite": "blueprint.controller",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/menu_select_test.gd"
     },
     {
       "id": "blueprint.robot_model",
@@ -211,6 +225,14 @@
       "script": "res://tests/unit/teleop/live_video_panel_layout_test.gd"
     },
     {
+      "id": "teleop.video_layer_budget",
+      "level": "device",
+      "suite": "teleop.visualization",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/video_layer_budget_test.gd"
+    },
+    {
       "id": "teleop.pyoperator_real_headset_stream",
       "level": "device",
       "suite": "python.operator_xr",
@@ -295,6 +317,14 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/status_live_video_test.gd"
+    },
+    {
+      "id": "teleop.manual_video_reconnect",
+      "level": "device",
+      "suite": "teleop.video.reconnect",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/manual_video_reconnect_test.gd"
     }
   ]
 }

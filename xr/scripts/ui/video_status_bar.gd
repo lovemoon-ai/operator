@@ -16,7 +16,7 @@ var _state_color := Color(0.35, 0.78, 1.0, 0.98)
 func _init() -> void:
 	interaction_priority = 5
 	var viewport := _setup_viewport_layer(
-		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0
+		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0, true
 	)
 	_build_content(viewport)
 	visible = false
@@ -64,8 +64,9 @@ func _update_layout() -> void:
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _compact else TextServer.AUTOWRAP_OFF
 	var text_width := size_px.x - CompactLayout.PADDING - (36 if _recording_dot.visible else 0)
 	_label.custom_minimum_size.x = text_width if _compact else 0
-	set_viewport_size(size_px)
+	# Projection surfaces copy the physical bounds during viewport resize.
 	quad_size = Vector2(size_px) * (PANEL_SIZE.x / VIEWPORT_SIZE.x) * (0.6 if _compact else 1.0)
+	set_viewport_size(size_px)
 	_panel_style.set_border_width_all(1 if _compact else 2)
 	_panel_style.set_corner_radius_all(20 if _compact else 14)
 	_panel_style.border_color = Color(_state_color.r, _state_color.g, _state_color.b, 0.32 if _compact else 0.88)

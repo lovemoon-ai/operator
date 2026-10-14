@@ -50,6 +50,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var compact_viewport: SubViewport = status._status_bar.get("_viewport")
 	t.is_true(compact_viewport.size.x <= 768, "short status no longer reserves full video width")
 	t.is_true(status._status_bar.quad_size.x < 1.0, "short recording card fits within one metre at two metre distance")
+	_assert_surface_bounds(status, t)
 	var old_size := compact_viewport.size
 	status._status_bar.set_status("recording", "REC 00:02")
 	t.eq(compact_viewport.size, old_size, "timer ticks reuse the same quantized swapchain size")
@@ -58,6 +59,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await tree.process_frame
 	await tree.process_frame
 	t.eq(compact_viewport.size.x, 768, "long messages have a bounded card width")
+	_assert_surface_bounds(status, t)
 	t.is_true(compact_viewport.size.y > 72, "long messages gain height for wrapping")
 	t.is_true(status._status_bar._label.get_line_count() > 1, "long mixed-language text actually wraps")
 	t.is_true(status._status_bar._label.size.y >= status._status_bar._label.get_minimum_size().y, "wrapped error text is not clipped vertically")
@@ -84,6 +86,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await tree.process_frame
 	t.is_true(video.visible, "a presented image activates the video layout")
 	t.is_true(status._status_bar.quad_size.is_equal_approx(Vector2(3.2, 0.23)), "visible video restores the existing status size")
+	_assert_surface_bounds(status, t)
 	var layout := video.get_status_layout()
 	t.is_true(status._status_bar.global_transform.is_equal_approx(layout["status_transform"]), "status attaches to the visible video")
 	await tree.create_timer(2.2).timeout
@@ -153,6 +156,14 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	origin.free()
 	await tree.process_frame
 	t.log_line("Scripted renderer/runtime checks complete; real network and physical-input acceptance remains separate.")
+
+
+func _assert_surface_bounds(status: TeleopStatusView, t: OperatorTestAssertions) -> void:
+	for panel in [status._status_bar, status._performance_panel]:
+		t.is_true(panel.layer_viewport == null, "status retains the projection surface without allocating an XR layer")
+		if t.is_true(panel._projection_mesh != null, "status has a visible projection surface"):
+			t.is_true((panel._projection_mesh.mesh as QuadMesh).size.is_equal_approx(panel.quad_size),
+				"actual rendered status size follows compact and attached bounds")
 
 
 func _definition(id: String) -> Dictionary:

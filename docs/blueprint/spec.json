@@ -779,6 +779,82 @@
         }
       }
     },
+    "menu_select": {
+      "host": "system_menu",
+      "implementation": "menu_select",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": [
+        "world"
+      ],
+      "user_visibility_override": true,
+      "properties": {
+        "visible": {
+          "type": "boolean",
+          "default": true
+        },
+        "settings_label": {
+          "type": "string",
+          "default": ""
+        },
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "item_key": {
+          "type": "string",
+          "default": ""
+        },
+        "dialog_title": {
+          "type": "string",
+          "default": ""
+        },
+        "confirm_text": {
+          "type": "string",
+          "default": "Confirm"
+        },
+        "cancel_text": {
+          "type": "string",
+          "default": "Cancel"
+        },
+        "empty_text": {
+          "type": "string",
+          "default": "Not set"
+        },
+        "unavailable_text": {
+          "type": "string",
+          "default": "Unavailable"
+        }
+      },
+      "bindings": {
+        "visible": {
+          "type": "boolean",
+          "required": false
+        },
+        "options": {
+          "type": "string_array",
+          "required": true
+        },
+        "value": {
+          "type": "string",
+          "required": true
+        },
+        "available": {
+          "type": "boolean",
+          "required": false
+        }
+      },
+      "events": {
+        "action": {
+          "action_property": "action",
+          "value_type": "string"
+        }
+      }
+    },
     "controller_menu": {
       "host": "system_menu",
       "implementation": "controller_menu",

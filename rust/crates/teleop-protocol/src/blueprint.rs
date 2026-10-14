@@ -467,7 +467,10 @@ impl BlueprintComponent {
                 "available_binding": binding(if secondary { "secondary_available" } else { "available" }),
                 "available_default": !secondary,
                 "visible_binding": binding("visible"), "visible_default": property("visible"),
-                "detail_binding": binding("detail"), "user_overridable": self.user_overridable,
+                "detail_binding": binding("detail"), "options_binding": binding("options"),
+                "empty": property("empty_text"), "dialog_title": property("dialog_title"),
+                "confirm": property("confirm_text"), "cancel": property("cancel_text"),
+                "user_overridable": self.user_overridable,
             })));
         }
         rows

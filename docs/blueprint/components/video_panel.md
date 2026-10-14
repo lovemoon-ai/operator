@@ -1,6 +1,6 @@
 # `video_panel`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned first-person video view (singleton).
 
@@ -23,6 +23,9 @@ Missing/empty host values show no
 empty panel. Clear, disconnect and host replacement invalidate old
 data; reconnect waits for current-session state. Without a host
 status source, Teleop does not invent recording or performance data.
+Status decorations and video controls render in the scene projection,
+without consuming additional OpenXR composition layers when the panel
+is restored.
 
 | Attribute | Value |
 |---|---|

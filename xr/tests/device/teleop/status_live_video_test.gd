@@ -4,17 +4,26 @@ extends RefCounted
 const CASE_ID := "teleop.status_live_video"
 const TeleopScene = preload("res://scenes/teleop_main.tscn")
 const ScreenshotTest = preload("res://tests/device/teleop/status_without_video_test.gd")
+const RunnerRoot = preload("res://scripts/test_support/runner/test_runner_root.gd")
 
 
-func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
-	var teleop := TeleopScene.instantiate()
-	var host: String = str(teleop.call("_teleop_arg", "--operator-teleop-host", ""))
-	var port: String = str(teleop.call("_teleop_arg", "--operator-teleop-port", ""))
-	if not t.is_true(host == "127.0.0.1" and port == "34811",
-			"video case requires the explicit local SDK peer at 127.0.0.1:34811"):
-		teleop.free()
+func run(ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	await _run(ctx, t, false)
+
+
+func run_manual(ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	await _run(ctx, t, true)
+
+
+func _run(_ctx: Dictionary, t: OperatorTestAssertions, manual: bool) -> void:
+	var host := RunnerRoot._arg_value(["--operator-teleop-host", "operator.teleop.host"])
+	var port := RunnerRoot._arg_value(["--operator-teleop-port", "operator.teleop.port"])
+	var protocol := RunnerRoot._arg_value(["--operator-teleop-protocol", "operator.teleop.protocol"])
+	if not t.is_true(host == "127.0.0.1" and port == "34811" and protocol == "operator",
+			"video case requires the explicit local SDK peer at 127.0.0.1:34811 with protocol=operator"):
 		return
 	var tree := Engine.get_main_loop() as SceneTree
+	var teleop := TeleopScene.instantiate()
 	tree.root.add_child(teleop)
 	var status: TeleopStatusView
 	var video: LiveVideoView
@@ -31,13 +40,25 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			"actual SDK video source produces a decoded picture"):
 		_cleanup(teleop)
 		return
+	if manual:
+		teleop.call("_connect_configured_video", {
+			"video_protocol": "operator_timed_h264",
+			"video_ip": "127.0.0.1", "video_port": 34815, "video_sbs": false,
+		}, false)
+		deadline = Time.get_ticks_msec() + 15000
+		while Time.get_ticks_msec() < deadline and not video.is_receiving_video():
+			await tree.process_frame
+		if not t.is_true(video.is_receiving_video() and video._decoded_frame_count > 0,
+				"pinned manual endpoint decodes the actual H.264 stream"):
+			_cleanup(teleop)
+			return
 	teleop.call("_on_video_visibility_requested", true)
 	teleop.call("_on_display_options_changed", {"show_system_performance": true, "show_video_performance": true})
 	await tree.process_frame
 	await tree.process_frame
 	t.is_true(video.visible, "a decoded frame and host visibility show the picture")
 	t.is_true(video._decoded_frame_count > 0 and video._received_access_unit_count > 0, "real packets and decoder counters advance")
-	t.eq(video._configured_width, 640, "descriptor configures the actual H.264 source dimensions")
+	t.eq(video._configured_width, 1280 if manual else 640, "video configuration matches the actual H.264 source dimensions")
 	t.eq(status._status_state, "recording", "host recording state accompanies real video")
 	t.is_true(status._performance_panel.is_visible_in_tree(), "host control performance remains separate from video diagnostics")
 	var status_id := status._status_bar.get_instance_id()
@@ -75,13 +96,21 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	while Time.get_ticks_msec() < deadline and diagnostics.text != video.tr("UI_VIDEO_PERFORMANCE_NO_DATA"):
 		await tree.process_frame
 	t.eq(diagnostics.text, video.tr("UI_VIDEO_PERFORMANCE_NO_DATA"), "actual source stall marks video diagnostics unavailable")
+	# Blueprint state is published every 350 ms, independently of the video
+	# diagnostics timer. Observe a real subsequent update before asserting.
+	deadline = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline and status._status_text == before_stall:
+		await tree.process_frame
 	t.is_true(status._status_text != before_stall, "host recording keeps updating during actual video loss")
 	t.eq(status._status_state, "recording", "video loss does not reset recording state")
 	t.is_true(status._performance_text.begins_with("Host loop "), "host loop data remains live during video loss")
 	var session: HostSession = teleop.get("_host_session")
 	t.is_true(session.is_connected_to_host(), "video stall preserves the independent business connection")
-	session.video_tcp_handler.call("disconnect_from_robot")
-	await tree.create_timer(0.8).timeout
+	if manual:
+		await _verify_manual_reconnects(teleop, video, session, tree, t)
+	else:
+		session.video_tcp_handler.call("disconnect_from_robot")
+		await tree.create_timer(0.8).timeout
 	t.eq(status._status_state, "recording", "actual video socket disconnect does not invalidate business state")
 	t.is_true(status._status_bar.is_visible_in_tree(), "recording remains visible across the actual video reconnect")
 	await captures._capture(status, "live_video_stalled", tree, t)
@@ -106,7 +135,41 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	await tree.process_frame
 	await tree.process_frame
 	t.is_false(is_instance_valid(status), "video test Teleop teardown releases all status components")
-	t.log_line("Live H.264, hide/minimize/reopen, stall/socket-reconnect/resume and independent host state verified.")
+	if t.passed():
+		t.log_line("Live H.264, hide/minimize/reopen, stall/socket-reconnect/resume and independent host state verified.")
+
+
+func _verify_manual_reconnects(
+	teleop: Node, video: LiveVideoView, session: HostSession,
+	tree: SceneTree, t: OperatorTestAssertions
+) -> void:
+	var texture_parameter := "y_texture" if bool(video._shader_material.get_shader_parameter("use_yuv")) else "video_texture"
+	var retained_texture: Variant = video._shader_material.get_shader_parameter(texture_parameter)
+	var received_before := video._received_access_unit_count
+	var drawn_before := video._drawn_frame_count
+	t.is_true(retained_texture != null, "manual video has an actual displayed texture before loss")
+	for attempt in range(3):
+		# Cover both normal Blueprint presentation and the operator's preview.
+		if attempt == 1:
+			teleop.call("_begin_video_test", {})
+		var preview_before := bool(teleop.get("_video_test_active"))
+		session.video_tcp_handler.call("disconnect_from_robot")
+		var stable := true
+		var deadline := Time.get_ticks_msec() + 1400
+		while Time.get_ticks_msec() < deadline:
+			stable = stable and video.visible and video.is_receiving_video() \
+				and video._configured_width == 1280 \
+				and video._received_access_unit_count >= received_before \
+				and video._drawn_frame_count >= drawn_before \
+				and video._shader_material.get_shader_parameter(texture_parameter) == retained_texture \
+				and bool(teleop.get("_video_test_active")) == preview_before
+			await tree.process_frame
+		t.is_true(stable, "manual retry %d keeps panel, texture, counters and preview on every frame" % attempt)
+		t.is_true(bool(session.video_tcp_handler.call("is_connected_to_robot")),
+			"manual retry %d establishes a real replacement TCP connection" % attempt)
+		t.eq(int(session.video_tcp_handler.call("get_port")), 34815, "retry retains the pinned video port")
+		if attempt == 1:
+			teleop.call("_end_video_test")
 
 
 func _control(action: String, owner: Node, t: OperatorTestAssertions) -> void:

@@ -100,6 +100,10 @@ const MENU_IMPLEMENTATIONS := {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
 		"bindings": ["visible", "value", "available"], "events": ["action"],
 	},
+	"menu_select": {
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "dialog_title", "confirm_text", "cancel_text", "empty_text", "unavailable_text"],
+		"bindings": ["visible", "options", "value", "available"], "events": ["action"],
+	},
 	"controller_menu": {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "secondary_action", "secondary_text", "secondary_item_key"],
 		"bindings": ["visible", "value", "available", "secondary_available", "detail"], "events": ["action", "secondary_action"],
@@ -721,7 +725,9 @@ func menu_entries() -> Array[Dictionary]:
 		var spec: Dictionary = entry["spec"]
 		for declaration in MenuDeclarations.entries(spec, BlueprintContract.primitive(str(spec["type"]))):
 			var contract: Dictionary = declaration["contract"]
-			var value := bool(_state_values.get(contract["value_binding"], false))
+			var select := not str(contract["options_binding"]).is_empty()
+			var value: Variant = str(_state_values.get(contract["value_binding"], "")) if select \
+				else bool(_state_values.get(contract["value_binding"], false))
 			var available := bool(_state_values.get(contract["available_binding"], contract["available_default"])) and not _suspended
 			var visible := bool(entry.get("requested_visible", true)) and not _suspended
 			var key: String = declaration["item_key"]
@@ -733,15 +739,30 @@ func menu_entries() -> Array[Dictionary]:
 				continue
 			if not key.is_empty():
 				shared[key] = result.size()
-			result.append({
+			var row := {
 				"token": {"runtime": get_instance_id(), "generation": _menu_generation,
 					"blueprint_id": _blueprint_id, "revision": _blueprint_revision,
 					"component_id": id, "event": declaration["event"]},
 				"title": contract["title"], "value": value, "available": available, "visible": visible,
-				"text": contract["on"] if value else contract["off"],
 				"unavailable_text": contract["unavailable"],
 				"detail": str(_state_values.get(contract["detail_binding"], "")),
-			})
+			}
+			if select:
+				var options: Array[String] = []
+				var options_v: Variant = _state_values.get(contract["options_binding"], [])
+				if options_v is Array:
+					for option_v: Variant in options_v as Array:
+						options.append(str(option_v))
+				row["select"] = true
+				row["options"] = options
+				row["text"] = contract["empty"] if str(value).is_empty() else value
+				row["dialog_title"] = contract["title"] if str(contract["dialog_title"]).is_empty() \
+					else contract["dialog_title"]
+				row["confirm_text"] = contract["confirm"]
+				row["cancel_text"] = contract["cancel"]
+			else:
+				row["text"] = contract["on"] if bool(value) else contract["off"]
+			result.append(row)
 	return result
 
 
@@ -750,8 +771,19 @@ func dispatch_menu(token: Dictionary, expected_value: bool) -> bool:
 	# action name. A queued click cannot cross disconnect/replacement/suspension.
 	for row in menu_entries():
 		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
-				and bool(row["value"]) == expected_value:
+				and not bool(row.get("select", false)) and bool(row["value"]) == expected_value:
 			_on_palm_menu_action(StringName(token["event"]), not expected_value, str(token["component_id"]))
+			return true
+	return false
+
+
+## Confirm of a menu_select dialog: emits the chosen option string. Like
+## dispatch_menu, a stale token or an option no longer offered emits nothing.
+func dispatch_menu_select(token: Dictionary, choice: String) -> bool:
+	for row in menu_entries():
+		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
+				and bool(row.get("select", false)) and choice in (row["options"] as Array):
+			_on_palm_menu_action(StringName(token["event"]), choice, str(token["component_id"]))
 			return true
 	return false
 

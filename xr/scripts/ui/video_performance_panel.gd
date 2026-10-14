@@ -15,7 +15,7 @@ var _margin: MarginContainer
 func _init() -> void:
 	interaction_priority = 5
 	var viewport := _setup_viewport_layer(
-		"VideoPerformanceViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0
+		"VideoPerformanceViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0, true
 	)
 	_build_content(viewport)
 	visible = false
@@ -41,8 +41,9 @@ func _update_layout() -> void:
 	_performance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _compact else TextServer.AUTOWRAP_OFF
 	for side in ["left", "right"]:
 		_margin.add_theme_constant_override("margin_" + side, 24 if _compact else 18)
-	set_viewport_size(size_px)
+	# Projection surfaces copy the physical bounds during viewport resize.
 	quad_size = Vector2(size_px) * (PANEL_SIZE.x / VIEWPORT_SIZE.x) * (0.6 if _compact else 1.0)
+	set_viewport_size(size_px)
 	_style.bg_color = Color(0.025, 0.032, 0.040, 0.94) if _compact else Color(0, 0, 0, 0.78)
 	_style.border_color = Color(0.55, 0.64, 0.74, 0.25) if _compact else Color(1.0, 0.647, 0.169, 0.72)
 	_style.set_border_width_all(1 if _compact else 2)

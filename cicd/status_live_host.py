@@ -22,12 +22,12 @@ import time
 from operator_xr import Blueprint, BlueprintComponent, BridgeConfig, VideoFeedConfig, XrSession
 
 
-def video_command() -> tuple[str, ...]:
+def video_command(size: tuple[int, int] = (640, 360)) -> tuple[str, ...]:
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         raise RuntimeError("--with-video requires ffmpeg on the host")
     return (ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-re",
-        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15", "-an",
+        "-f", "lavfi", "-i", f"testsrc2=size={size[0]}x{size[1]}:rate=15", "-an",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
         "-tune", "zerolatency", "-g", "15", "-bf", "0",
         "-x264-params", "aud=1:repeat-headers=1",
@@ -101,12 +101,12 @@ def control_server(port: int, control: VideoControl) -> http.server.ThreadingHTT
 
 
 def serve(port: int, output: Path, second: bool, stop: threading.Event,
-          command: tuple[str, ...] = ()) -> None:
+          command: tuple[str, ...] = (), size: tuple[int, int] = (640, 360)) -> None:
     config = BridgeConfig(name=f"status-live-{port}", pose_port=port,
         discovery_port=port + 3, pose_udp_port=port + 1, telemetry_port=port + 2,
         streams=("head", "controllers"),
         video_feeds=() if not command else (VideoFeedConfig(name="status-live-video",
-            tcp_port=port + 4, command=command, width=640, height=360, fps=15),))
+            tcp_port=port + 4, command=command, width=size[0], height=size[1], fps=15),))
     recording = None
     rows = 0
     last_frame = 0
@@ -196,16 +196,19 @@ def main() -> None:
     parser.add_argument("--with-video", action="store_true",
         help="give the second host a real FFmpeg H.264 feed at second-port+4; "
              "loopback pause/resume control is at second-port+5 (Linux only)")
+    parser.add_argument("--video-size", choices=("640x360", "1280x720"), default="640x360",
+        help="1280x720 matches the pinned manual-video endpoint configuration")
     args = parser.parse_args()
+    size = tuple(map(int, args.video_size.split("x")))
     args.output.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
-    command = video_command() if args.with_video else ()
+    command = video_command(size) if args.with_video else ()
     control = VideoControl(command) if command else None
     server = control_server(args.second_port + 5, control) if control else None
     errors = []
     def run(port: int, second: bool) -> None:
         try:
-            serve(port, args.output, second, stop, command if second else ())
+            serve(port, args.output, second, stop, command if second else (), size)
         except BaseException as exc:
             errors.append(exc)
             stop.set()

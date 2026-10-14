@@ -494,11 +494,7 @@ func _create_v2_nodes() -> void:
 	_host_session.video_view = _robot_view
 	_host_session.endpoint_lookup = func(ip: String, pose_port: int) -> Dictionary:
 		return _find_known_robot(ip, "operator", pose_port)
-	_host_session.video_override = func() -> bool:
-		if _manual_video_options.is_empty():
-			return false
-		_connect_configured_video(_manual_video_options, false)
-		return true
+	_host_session.video_override = _connect_video_override
 	add_child(_host_session)
 	_host_session.setup(_tcp_handler)
 	_blueprint_runtime = BlueprintRuntimeScript.new()
@@ -1985,16 +1981,18 @@ func _on_video_connected() -> void:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_CONNECTED"))
 
 
-func _on_video_disconnected(_retrying: bool = false) -> void:
+func _on_video_disconnected(retrying: bool = false) -> void:
 	if _manual_video_protocol == VIDEO_PROTOCOL_OPERATOR:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_DISCONNECTED"))
-		_return_from_failed_video_test()
+		if not retrying:
+			_return_from_failed_video_test()
 
 
-func _on_video_connection_failed(reason: String) -> void:
+func _on_video_connection_failed(reason: String, retrying: bool = false) -> void:
 	if _manual_video_protocol == VIDEO_PROTOCOL_OPERATOR:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_FAILED") % reason)
-		_return_from_failed_video_test()
+		if not retrying:
+			_return_from_failed_video_test()
 
 
 func _on_video_frame_received(packet: Dictionary) -> void:
@@ -2036,7 +2034,16 @@ func _video_panel_size() -> Vector2:
 	return panel_size
 
 
-func _connect_configured_video(options: Dictionary, show_test: bool) -> void:
+func _connect_video_override(reconnecting: bool) -> bool:
+	if _manual_video_options.is_empty():
+		return false
+	_connect_configured_video(_manual_video_options, false, reconnecting)
+	return true
+
+
+func _connect_configured_video(
+	options: Dictionary, show_test: bool, reconnecting: bool = false
+) -> void:
 	var protocol := str(options.get("video_protocol", VIDEO_PROTOCOL_OPERATOR))
 	var host := str(options.get("video_ip", "")).strip_edges()
 	var port := int(options.get("video_port", 0))
@@ -2051,7 +2058,9 @@ func _connect_configured_video(options: Dictionary, show_test: bool) -> void:
 		"codec": "h264",
 		"stereo": bool(options.get("video_sbs", false)),
 	}
-	if _robot_view and _robot_view.has_method("clear_video_stream"):
+	# Only a new source clears presentation. Automatic retries must keep the
+	# last texture and the idempotently configured decoder alive.
+	if not reconnecting and _robot_view and _robot_view.has_method("clear_video_stream"):
 		_robot_view.clear_video_stream()
 
 	if protocol == VIDEO_PROTOCOL_XROBOT_TOOLKIT:

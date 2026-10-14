@@ -281,6 +281,42 @@ int main() {
 }
 }  // namespace menu_item
 
+namespace menu_select {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "task",
+        "type": "menu_select",
+        "properties": {
+            "title": "Task",
+            "action": "task.select",
+            "dialog_title": "Choose a task"
+        },
+        "bindings": {
+            "options": "task.options",
+            "value": "task.current",
+            "available": "task.ready"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "task.options": ["Pick cup", "Open drawer", "Wipe table"],
+      "task.current": "",
+      "task.ready": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace menu_select
+
 namespace controller_menu {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -561,6 +597,7 @@ int main() {
   if (path::main() != 0) return 1;
   if (marker::main() != 0) return 1;
   if (menu_item::main() != 0) return 1;
+  if (menu_select::main() != 0) return 1;
   if (controller_menu::main() != 0) return 1;
   if (input_binding::main() != 0) return 1;
   if (palm_menu::main() != 0) return 1;
