@@ -14,7 +14,6 @@ const StaleFrameGate = preload("res://addons/live_video/stale_frame_gate.gd")
 const VideoPanelSidecarScript = preload("res://scripts/ui/video_panel_sidecar.gd")
 const VideoPerformancePanelScript = preload("res://scripts/ui/video_performance_panel.gd")
 const VideoPanelMoreButtonScript = preload("res://scripts/ui/video_panel_more_button.gd")
-const VideoStatusBarScript = preload("res://scripts/ui/video_status_bar.gd")
 const DEFAULT_VIDEO_DECODER_SINGLETON := "KotlinVideoDecoderPlugin"
 const TARGET_GROUP := "operator_interaction_target"
 const DEFAULT_PANEL_DISTANCE := 3.0
@@ -32,17 +31,14 @@ const YUV_COLOR_STANDARD_BT709 := "bt709"
 const YUV_COLOR_RANGE_LIMITED := "limited"
 const YUV_COLOR_RANGE_FULL := "full"
 const MAX_DRAW_INTERVAL_SAMPLES := 120
+const VIDEO_DIAGNOSTIC_FRESHNESS_NS: int = 2_000_000_000
 
 @onready var _display_mesh: MeshInstance3D = get_node_or_null("DisplayMesh") as MeshInstance3D
 var _panel_sidecar: Node3D
 var _performance_panel: Node3D
-var _system_performance_panel: Node3D
 var _more_button: Node3D
-var _status_bar: Node3D
 var _video_menu_open := false
 var _minimize_available := false
-var _status_state := ""
-var _status_message := ""
 
 # How often to refresh the performance sidecar. Once every 200 ms keeps the numbers
 # legible while still being fresh enough to react to network blips.
@@ -153,7 +149,6 @@ var _submitted_video_packets: Array[Dictionary] = []
 ## to anything.
 @export var show_video_panel: bool = false
 @export var show_performance_info: bool = true
-@export var show_system_performance_info: bool = false
 @export var panel_distance_locked: bool = true
 
 var _xr_camera: XRCamera3D = null
@@ -222,16 +217,10 @@ func _ensure_panel_sidecar() -> void:
 	_performance_panel = VideoPerformancePanelScript.new()
 	_performance_panel.name = "VideoPerformancePanel"
 	add_child(_performance_panel)
-	_system_performance_panel = VideoPerformancePanelScript.new()
-	_system_performance_panel.name = "SystemPerformancePanel"
-	add_child(_system_performance_panel)
 	_more_button = VideoPanelMoreButtonScript.new()
 	_more_button.name = "VideoPanelMoreButton"
 	_more_button.connect("pressed", _toggle_video_menu)
 	add_child(_more_button)
-	_status_bar = VideoStatusBarScript.new()
-	_status_bar.name = "VideoStatusBar"
-	add_child(_status_bar)
 	_sync_sidecar_transform()
 
 
@@ -271,25 +260,6 @@ func set_show_video_panel(value: bool) -> void:
 
 func set_show_performance_info(value: bool) -> void:
 	show_performance_info = value
-	_update_panel_visibility()
-
-
-func set_show_system_performance_info(value: bool) -> void:
-	show_system_performance_info = value
-	_update_panel_visibility()
-
-
-func set_system_performance_text(text: String) -> void:
-	if _system_performance_panel != null \
-			and _system_performance_panel.has_method("set_performance_text"):
-		_system_performance_panel.call("set_performance_text", text)
-
-
-func set_status_text(state: String, message: String) -> void:
-	_status_state = state
-	_status_message = message
-	if _status_bar != null and _status_bar.has_method("set_status"):
-		_status_bar.call("set_status", state, message)
 	_update_panel_visibility()
 
 
@@ -333,16 +303,10 @@ func _update_panel_visibility() -> void:
 		_panel_sidecar.visible = want_visible and _video_menu_open
 	if _performance_panel != null:
 		_performance_panel.visible = want_visible and show_performance_info
-	if _system_performance_panel != null:
-		_system_performance_panel.visible = (
-			want_visible and show_system_performance_info
-		)
 	if _more_button != null:
 		_more_button.visible = want_visible
 		if _more_button.has_method("set_expanded"):
 			_more_button.call("set_expanded", _video_menu_open)
-	if _status_bar != null:
-		_status_bar.visible = want_visible and not _status_message.is_empty()
 	if became_visible and not follow_camera:
 		_place_panel_in_front_of_camera(follow_distance)
 
@@ -522,40 +486,17 @@ func _sync_sidecar_transform() -> void:
 	if _panel_sidecar == null or _display_mesh == null:
 		return
 	var video_size := _display_dimensions()
-	var status_size := _quad_size(_status_bar, Vector2(3.2, 0.23)) if _status_bar != null else Vector2.ZERO
+	# The session-owned status bar can occupy this slot below the video.
+	var status_size := Vector2(3.2, 0.23)
 	var menu_size := _quad_size(_panel_sidecar, Vector2(0.9, 0.39))
 	_panel_sidecar.global_transform = _display_mesh.global_transform * Transform3D(
 		Basis.IDENTITY, _video_menu_local_offset(video_size, menu_size, status_size)
 	)
-	if _status_bar != null:
-		_status_bar.global_transform = _display_mesh.global_transform * Transform3D(
-			Basis.IDENTITY, _video_status_local_offset(video_size, status_size)
-		)
 	if _performance_panel != null:
 		var performance_size := _quad_size(_performance_panel, Vector2(3.2, 0.45))
 		_performance_panel.global_transform = _display_mesh.global_transform * Transform3D(
 			Basis.IDENTITY,
 			_performance_panel_local_offset(video_size, performance_size),
-		)
-	if _system_performance_panel != null:
-		var system_performance_size := _quad_size(
-			_system_performance_panel, Vector2(3.2, 0.45)
-		)
-		var video_performance_height := (
-			_quad_size(_performance_panel, Vector2(3.2, 0.45)).y
-			if show_performance_info
-			else 0.0
-		)
-		_system_performance_panel.global_transform = (
-			_display_mesh.global_transform
-			* Transform3D(
-				Basis.IDENTITY,
-				_system_performance_panel_local_offset(
-					video_size,
-					system_performance_size,
-					video_performance_height,
-				),
-			)
 		)
 	if _more_button != null:
 		var button_size := _quad_size(_more_button, Vector2(0.16, 0.16))
@@ -629,6 +570,30 @@ static func _video_more_button_local_offset(
 	)
 
 
+## Read-only placement for the Teleop-owned status container. This method
+## never initializes a decoder or changes visibility/transport.
+func get_status_layout() -> Dictionary:
+	if _display_mesh == null:
+		return {}
+	var video_size := _display_dimensions()
+	var video_performance_height := (
+		_quad_size(_performance_panel, Vector2(3.2, 0.45)).y
+		if show_performance_info and _performance_panel != null
+		else 0.0
+	)
+	return {
+		"visible": is_visible_in_tree() and _initialized and show_video_panel and _receiving_video,
+		"status_transform": get_panel_anchor_transform(
+			_video_status_local_offset(video_size, Vector2(3.2, 0.23))
+		),
+		"performance_transform": get_panel_anchor_transform(
+			_system_performance_panel_local_offset(
+				video_size, Vector2(3.2, 0.45), video_performance_height
+			)
+		),
+	}
+
+
 func get_panel_anchor_transform(local_offset: Vector3) -> Transform3D:
 	if _display_mesh == null:
 		return global_transform
@@ -641,6 +606,12 @@ func _set_performance_text(text: String) -> void:
 
 
 func _set_performance_metrics() -> void:
+	# A transport retry may preserve the last picture. Do not present its old
+	# latency/interval samples as current video measurements while frames stop.
+	if not _receiving_video or _last_draw_timestamp_ns <= 0 \
+			or VideoLatencyTracker.now_ns() - _last_draw_timestamp_ns > VIDEO_DIAGNOSTIC_FRESHNESS_NS:
+		_set_performance_text(tr("UI_VIDEO_PERFORMANCE_NO_DATA"))
+		return
 	var interval_p50 := _frame_interval_percentile(_draw_intervals_ms, 0.50)
 	var interval_p95 := _frame_interval_percentile(_draw_intervals_ms, 0.95)
 	_set_performance_text(tr("UI_VIDEO_PERFORMANCE_FORMAT") % [

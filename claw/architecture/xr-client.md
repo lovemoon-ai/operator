@@ -400,6 +400,101 @@ The Inside profile registry is deliberately not consulted by Outside Robot.
 This prevents a headset release from becoming the compatibility gate for a new
 real robot or outside simulator.
 
+### Teleop status independent of video
+
+`TeleopStatusView` (`scripts/ui/teleop_status_view.gd`) is owned by the Teleop
+scene under the XR origin, alongside `LiveVideoView`. It owns one
+`VideoStatusBar` and one `VideoPerformancePanel` for host system performance.
+Neither inherits video visibility nor depends on decoder initialization or
+first-frame arrival. The Teleop adapter routes existing `video_panel` bindings
+`status_state`, `status_text`, and `system_performance_text` to this container;
+no new primitive, protocol field, or SDK clock/input contract is introduced.
+
+The status container reads `LiveVideoView.get_status_layout()` for placement
+only. When video is actually visible, status retains the old position below
+the video and host performance stays above its video-performance diagnostics.
+When the picture is hidden/minimized, waiting for a first frame, or absent,
+the same components become a compact head-relative strip below the main field
+of view. Compact panels use 60% of the original quad dimensions, a 2 m
+distance, and a top edge 0.68 m below the camera. They reserve only their
+visible content's height. Switching layout does not recreate components,
+subscribe again, send recording controls, or change video transport.
+
+Host control-loop/system performance follows the existing
+`show_system_performance` preference independently of `show_video_panel`.
+It is labeled as host control/system data. Video receive/decode/upload/display
+FPS and latency remain the addon's separate `show_video_performance`
+diagnostics and stay hidden without a displayed video frame. If a transport
+retry preserves an old picture, diagnostics show no recent frames after two
+seconds without a newly displayed frame, instead of showing cached latency
+or interval samples as current. Host performance is never calculated from
+those video rates. Status accepts real host values
+only; absent/null/empty optional bindings clear old text, and no empty status
+or performance panel is shown. A nonempty business state remains visible even
+when its message is empty.
+
+`BlueprintRuntime` continues dispatching changed resolved properties while
+an external view is hidden or suspended. Settings, the user's Minimize
+override, and video-stream cleanup therefore do not reset business state or
+stop its updates. Declaration clear, transport/device disconnect, and host
+replacement invalidate both recording and host-performance values. A local
+unknown/disconnected notice replaces previously displayed host data; it never
+retains an old `recording` indicator or FPS. Reconnect waits for current-session
+values. The adapter clears its video placement cache across declaration/session
+replacement so the new host's layout is applied independently. Switching to
+Inside Robot or PICO-only XRoboToolkit clears this host status scope; those
+modes do not invent recording/performance values without a source. Teleop exit
+disables the status presentation before teardown, and the origin owns all its
+children.
+
+The status components remain read-only: their
+`is_interaction_target_visible()` and `captures_teleop_input()` return false.
+They cannot win ray targeting or capture controller/hand Teleop controls.
+Connection controls/status lamps and video transport optimization remain
+separate requirements. Reviewed SDK candidate/source pins remain unchanged.
+
+The builder docstring, hidden-video example, two-layout illustration,
+`docs/blueprint/`, and generated Rust/C++ examples describe this behavior.
+Keep them synchronized using `scripts/generate_blueprint_docs.py` and the
+checks required by `AGENTS.md`.
+
+Acceptance remains A–F from Conductor issue
+`3b4859ef-8447-4607-92ab-d39a70afd3c5`: valid host status without video;
+continuous updates and one display across hide/minimize/reopen; first-frame
+wait/video loss versus business-session invalidation; independent performance
+settings and accurate labels; readable, passive UI with clean Settings/Teleop
+lifecycle; and real Quest/PICO verification (XRoboToolkit on PICO only).
+`teleop.status_without_video` adds scripted runtime/renderer regression
+coverage on the target device. `teleop.status_live_host`, driven by
+`cicd/status_live_host.py`, observes the production Teleop scene receiving
+status from two real SDK hosts that record actual XR frame IDs/timestamps.
+With `--with-video`, the second host supplies real FFmpeg H.264 at port
+34815 and loopback pause/resume control at 34816. The device case
+`teleop.status_live_video` checks actual decoding, hide/minimize/reopen,
+a stalled source, video-socket reconnect and resumed frames while host
+recording continues. The Linux-only control pins the exact owned FFmpeg
+child with a pidfd; it never signals processes by name.
+The harness accepts repeatable `--intent-extra <key> <value>` arguments for
+explicit test-peer endpoints and rejects runtime GDScript errors even if
+the runner emitted a PASS marker. It explicitly separates supplied state/image
+tests from live-host/video/physical-input acceptance. Export checks must reject
+script parse errors; an APK alone does not establish runtime correctness.
+Record software checks and real-device screenshots/state transitions
+separately, with unperformed device or physical-input checks marked pending.
+
+Current verification (2026-10-14): runtime source
+`cd91f8b61b6caf7fd30ac2705144ba0803076348` passes both full Test APK
+exports and their script-error gates, generated-doc checks, 11 Python doc
+tests plus 105 subtests, 45 Rust tests, and 5 C++ tests. PICO's scripted
+status regression passed on `76864d8`; its supplied state/image and GPU
+screenshots are not live-host or physical-input acceptance. Current-candidate
+PICO regression/live-host checks and Quest runtime acceptance remain pending:
+PICO currently exposes USB storage without ADB, and no Quest is connected.
+The separate software/device report is
+`claw/qa-artifacts/teleop-status-885a03/test-report.html` (ignored generated
+artifacts, overall PARTIAL). The requirement remains open until the full A–F
+device matrix is verified.
+
 ## Compatibility Layers
 
 `scripts/compat/` holds adapters that speak a third party's wire protocol so

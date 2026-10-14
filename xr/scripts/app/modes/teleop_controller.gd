@@ -13,11 +13,12 @@ extends Node3D
 ##  - The floating button (face-locked, under XRCamera3D) re-opens the
 ##    panel when pressed.
 ##  - The old left-bottom HUD and right-bottom DynamicHUD are gone — all
-##    status now goes to print() (logcat-visible) and the panel's own
-##    status label while the panel is open.
+##    connection diagnostics go to print() and Settings; host business/status
+##    bindings also populate the independent, read-only TeleopStatus view.
 
 const SettingsUI = preload("res://scripts/ui/teleop_settings_panel.gd")
 const TeleopControllerPanelScript = preload("res://scripts/ui/teleop_controller_panel.gd")
+const TeleopStatusViewScript = preload("res://scripts/ui/teleop_status_view.gd")
 const BodyPoseProviderScript = preload("res://scripts/robot_constraint/body_pose_provider.gd")
 const BodyPoseDebugOverlayScript = preload(
 	"res://scripts/robot_constraint/body_pose_debug_overlay.gd"
@@ -142,6 +143,8 @@ var _host_capture: Node = null
 ## Renders the host's dense map (media_down) under the Blueprint `dense_map`
 ## external view; null while no Blueprint declares it visible.
 var _dense_map_view: DenseMapView = null
+## Read-only host status survives hidden/uninitialized video, but not its session.
+var _teleop_status: TeleopStatusView
 ## Latest descriptor of the connected host ({} while disconnected).
 var _descriptor: Dictionary = {}
 var _blueprint_runtime: BlueprintRuntime
@@ -597,6 +600,10 @@ func _create_host_capture() -> void:
 
 
 func _create_settings_ui_nodes() -> void:
+	_teleop_status = TeleopStatusViewScript.new()
+	_teleop_status.name = "TeleopStatus"
+	_origin.add_child(_teleop_status)
+	_teleop_status.configure(_camera, _robot_view as Node3D)
 	_settings_panel = SettingsUI.new()
 	_settings_panel.name = "TeleopSettingsPanel"
 	_settings_panel.settings_applied.connect(_on_settings_applied)
@@ -756,6 +763,8 @@ func _on_xr_started() -> void:
 	if _xr_started:
 		return
 	_xr_started = true
+	if _teleop_status != null:
+		_teleop_status.set_presentation_enabled(true)
 	_configure_passthrough()
 	_robot_view.initialize()
 	print("[Operator] XR Ready — XR started successfully")
@@ -880,6 +889,8 @@ func _on_settings_applied(options: Dictionary) -> void:
 		_command_sender.transport = null
 		_robot_control_sink.set_sending(false)
 		_disconnect_outside_media()
+		if _teleop_status != null:
+			_teleop_status.clear()
 		_inside_target.start(options)
 	else:
 		if not _start_outside_with_options(options):
@@ -901,12 +912,10 @@ func _apply_runtime_settings(options: Dictionary) -> void:
 	var show_video_panel := false
 	if not robot_authored_views:
 		show_video_panel = bool(options.get("show_video_panel", false))
+	if _teleop_status != null:
+		_teleop_status.set_show_system_performance_info(
+			bool(options.get("show_system_performance", false)))
 	if _robot_view:
-		if _robot_view.has_method("set_show_system_performance_info"):
-			_robot_view.call(
-				"set_show_system_performance_info",
-				bool(options.get("show_system_performance", false)),
-			)
 		if _robot_view.has_method("set_show_performance_info"):
 			_robot_view.call(
 				"set_show_performance_info",
@@ -1121,11 +1130,9 @@ func _on_display_options_changed(options: Dictionary) -> void:
 			"set_show_performance_info",
 			bool(options.get("show_video_performance", true)),
 		)
-	if _robot_view and _robot_view.has_method("set_show_system_performance_info"):
-		_robot_view.call(
-			"set_show_system_performance_info",
-			bool(options.get("show_system_performance", false)),
-		)
+	if _teleop_status != null:
+		_teleop_status.set_show_system_performance_info(
+			bool(options.get("show_system_performance", false)))
 
 
 ## Target readiness owns this flag; opening or closing the page does not.
@@ -1318,6 +1325,9 @@ func _on_tracking_blocked(report: Dictionary) -> void:
 ## is torn down cleanly first; the Exit *card* on the launcher itself is
 ## what actually quits the process.
 func _on_settings_exit_requested() -> void:
+	if _teleop_status != null:
+		_teleop_status.set_presentation_enabled(false)
+		_teleop_status.clear()
 	print("[Operator] Settings exit requested — returning to mode select")
 	_set_link_active(false)
 	_clear_blueprint_runtime()
@@ -1653,6 +1663,8 @@ func _on_command_sent(command: Dictionary) -> void:
 func _connect_to_robot(ip: String, port: int) -> void:
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_TELEOP_STATUS_AWAITING"))
 	_prepare_outside_runtime_features(ip, port)
 	if _ee_pose_trajectory:
 		_ee_pose_trajectory.clear()
@@ -1681,6 +1693,8 @@ func _start_outside_with_options(options: Dictionary) -> bool:
 			return false
 		_active_target = _xrt_target
 		_clear_blueprint_runtime()
+		if _teleop_status != null:
+			_teleop_status.clear()
 		_command_sender.transport = null
 		_robot_control_sink.set_sending(false)
 		_xr_state_sender.set_sending(false)
@@ -1698,6 +1712,8 @@ func _start_outside_with_options(options: Dictionary) -> bool:
 
 
 func _on_connected() -> void:
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_TELEOP_STATUS_AWAITING"))
 	if _controller_shell != null:
 		_controller_shell.call("set_error", "")
 	_set_revo2_hand_control_unlocked(false)
@@ -1711,6 +1727,8 @@ func _on_connected() -> void:
 func _on_disconnected() -> void:
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_DISCONNECTED"))
 	_set_status(tr("UI_DISCONNECTED"))
 	_robot_control_sink.set_sending(false)
 	_xr_state_sender.set_sending(false)
@@ -1731,6 +1749,8 @@ func _on_connection_failed(reason: String) -> void:
 		_controller_shell.call("set_error", reason)
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_CONNECTION_FAILED") % reason)
 	_set_status(tr("UI_CONNECTION_FAILED") % reason)
 	if _outside_target:
 		_outside_target.mark_connection_failed(reason)
@@ -1828,6 +1848,9 @@ var _blueprint_video_placement := {}
 
 
 func _apply_blueprint_video_panel(visible: bool, properties: Dictionary) -> void:
+	# State belongs to the host session, even if video is hidden or absent.
+	if _teleop_status != null:
+		_teleop_status.apply_host_properties(properties)
 	if _robot_view == null:
 		return
 	if properties.has("follow_camera"):
@@ -1840,18 +1863,6 @@ func _apply_blueprint_video_panel(visible: bool, properties: Dictionary) -> void
 		if _blueprint_video_placement.get("distance") != distance:
 			_blueprint_video_placement["distance"] = distance
 			_robot_view.call("set_panel_distance", distance)
-	if _robot_view.has_method("set_status_text"):
-		_robot_view.call(
-			"set_status_text",
-			str(properties.get("status_state", "")),
-			str(properties.get("status_text", "")),
-		)
-	if properties.has("system_performance_text") \
-			and _robot_view.has_method("set_system_performance_text"):
-		_robot_view.call(
-			"set_system_performance_text",
-			str(properties["system_performance_text"]),
-		)
 	if not _video_test_active and _robot_view.has_method("set_show_video_panel"):
 		_robot_view.call("set_show_video_panel", visible)
 
@@ -1948,9 +1959,12 @@ func _sync_blueprint_visibility_options() -> void:
 
 func _clear_blueprint_runtime() -> void:
 	_teardown_dense_map()
+	_blueprint_video_placement.clear()
 	if _blueprint_runtime != null:
 		_blueprint_runtime.clear()
 	_blueprint_external_view_visibility.clear()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_UNKNOWN"))
 	_refresh_revo2_visualization_ownership()
 	_sync_blueprint_visibility_options()
 
@@ -2258,6 +2272,8 @@ func _on_device_disconnected() -> void:
 		_host_capture.call("on_host_disconnected")
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_DISCONNECTED"))
 	_sdk_mode = false
 	_robot_control_sink.set_sending(false)
 	_xr_state_sender.set_sending(false)

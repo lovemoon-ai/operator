@@ -293,6 +293,30 @@
       "module": "core/teleop",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/remote_retargeting_humanoid_test.gd"
+    },
+    {
+      "id": "teleop.status_without_video",
+      "level": "device",
+      "suite": "teleop.status",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_without_video_test.gd"
+    },
+    {
+      "id": "teleop.status_live_host",
+      "level": "device",
+      "suite": "teleop.status.live",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_live_host_test.gd"
+    },
+    {
+      "id": "teleop.status_live_video",
+      "level": "device",
+      "suite": "teleop.status.video",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_live_video_test.gd"
     }
   ]
 }

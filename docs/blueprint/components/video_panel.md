@@ -4,11 +4,27 @@
 
 Show the mode-owned first-person video view (singleton).
 
-Blueprint controls visibility, `follow_camera` and `distance`
-(metres); video transport is unaffected. Optional status and
-performance bindings decorate the panel with host-supplied text. These decorations
-and the video controls render in the scene projection, without consuming
-additional OpenXR composition layers when the panel is restored.
+Blueprint controls the picture's visibility, `follow_camera` and
+`distance` (metres); video transport is unaffected. Optional status
+and system-performance bindings contain real host-supplied data.
+Teleop keeps one read-only status display beside visible video, or
+in a compact strip below the main view when the picture is hidden,
+minimized, waiting for its first frame, or has no video stream.
+Hiding video does not stop status updates or reset recording.
+
+System performance follows the headset's Show system performance
+setting independently of picture visibility. Video receive/decode/
+display FPS and latency remain separate diagnostics; they do not
+represent host control-loop FPS. When a video retry preserves an old
+picture but no new frames have been displayed for two seconds, video
+diagnostics show no recent frames instead of cached latency.
+Missing/empty host values show no
+empty panel. Clear, disconnect and host replacement invalidate old
+data; reconnect waits for current-session state. Without a host
+status source, Teleop does not invent recording or performance data.
+Status decorations and video controls render in the scene projection,
+without consuming additional OpenXR composition layers when the panel
+is restored.
 
 | Attribute | Value |
 |---|---|
@@ -20,24 +36,34 @@ additional OpenXR composition layers when the panel is restored.
 
 ## Example
 
-![video_panel: Shows the robot's camera feed on a panel that follows your gaze.](../illustrations/video_panel.svg)
+![video_panel: One read-only host status display moves below the main view when video is hidden or absent.](../illustrations/video_panel.svg)
 
-*Shows the robot's camera feed on a panel that follows your gaze.*
+*One read-only host status display moves below the main view when video is hidden or absent.*
 
 ### Python
 
 ```python
 from operator_xr import BlueprintComponent
 
+# Declare the status source even when the host sends no video.
+# Enable Show system performance on the headset for host control-loop data.
 component = BlueprintComponent.video_panel(
     follow_camera=True,
+    visible_binding="video.visible",
     status_state_binding="rec.state",
     status_text_binding="rec.text",
     system_performance_text_binding="perf.text",
     properties={"distance": 2.5},
 )
 
-state = {"rec.state": "error", "rec.text": "REC 00:42", "perf.text": "72 fps · 18 ms"}
+# Teleop displays these host values in a compact read-only strip.
+# Changing video.visible only switches layout; it does not control recording.
+state = {
+    "video.visible": False,
+    "rec.state": "recording",
+    "rec.text": "REC 00:42",
+    "perf.text": "Control loop 72 Hz · 18 ms",
+}
 ```
 
 ### Rust
@@ -53,6 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -69,9 +96,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
     publisher.update_values_json(&json!({
-        "rec.state": "error",
+        "video.visible": false,
+        "rec.state": "recording",
         "rec.text": "REC 00:42",
-        "perf.text": "72 fps · 18 ms"
+        "perf.text": "Control loop 72 Hz · 18 ms"
     }).to_string(), now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
@@ -98,6 +126,7 @@ int main() {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -108,9 +137,10 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "rec.state": "error",
+      "video.visible": false,
+      "rec.state": "recording",
       "rec.text": "REC 00:42",
-      "perf.text": "72 fps · 18 ms"
+      "perf.text": "Control loop 72 Hz · 18 ms"
   })", now_ns);
 
   // Forward publisher.definition_message_json() / state_message_json() to the bridge.

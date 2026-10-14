@@ -782,11 +782,27 @@ class BlueprintComponent:
     ) -> "BlueprintComponent":
         """Show the mode-owned first-person video view (singleton).
 
-        Blueprint controls visibility, ``follow_camera`` and ``distance``
-        (metres); video transport is unaffected. Optional status and
-        performance bindings decorate the panel with host-supplied text. These decorations
-        and the video controls render in the scene projection, without consuming
-        additional OpenXR composition layers when the panel is restored.
+        Blueprint controls the picture's visibility, ``follow_camera`` and
+        ``distance`` (metres); video transport is unaffected. Optional status
+        and system-performance bindings contain real host-supplied data.
+        Teleop keeps one read-only status display beside visible video, or
+        in a compact strip below the main view when the picture is hidden,
+        minimized, waiting for its first frame, or has no video stream.
+        Hiding video does not stop status updates or reset recording.
+
+        System performance follows the headset's Show system performance
+        setting independently of picture visibility. Video receive/decode/
+        display FPS and latency remain separate diagnostics; they do not
+        represent host control-loop FPS. When a video retry preserves an old
+        picture but no new frames have been displayed for two seconds, video
+        diagnostics show no recent frames instead of cached latency.
+        Missing/empty host values show no
+        empty panel. Clear, disconnect and host replacement invalidate old
+        data; reconnect waits for current-session state. Without a host
+        status source, Teleop does not invent recording or performance data.
+        Status decorations and video controls render in the scene projection,
+        without consuming additional OpenXR composition layers when the panel
+        is restored.
         """
         component_properties = dict(properties or {})
         component_properties.setdefault("follow_camera", follow_camera)
