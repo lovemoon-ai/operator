@@ -177,10 +177,39 @@ is preliminary evidence only. A real session probe on that device (5.15.5,
 runtime 2.2.0, c60d3b2 APK) confirmed `FB_display_refresh_rate=true`, but the
 session enumerated only `[72.0]` and read back 72 Hz. Thus 90 as well as 120
 must remain disabled in that session despite Android advertising 90 Hz.
-The reason for that runtime restriction is not established. USB switched to a
-Mass Storage interface before a usable raw-frame trace was obtained; rendered
-cadence, persistence and physical body freshness are still unverified. Extension-unavailable devices keep their actual
-render cadence and do not pretend a 72 Hz request succeeded.
+This is a session capability restriction, not proof that the hardware cannot
+run at 90 Hz. Godot forwards `xrEnumerateDisplayRefreshRatesFB` without filtering;
+neither the project's frame settings nor XR Tools' default target of 0 creates
+that single-rate list.
+
+A follow-up comparison inspected the local XRoboToolkit PICO 1.1.1 APK and its
+[tagged source](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client/tree/v1.1.1).
+It uses Unity's PICO XR Platform 3.1.2 backend (`PxrPlatform` pre-init), whereas
+Operator uses OpenXR. Its `FPSDisplay.UpdateTime()` is called in the tracking
+socket-send loop (`TcpHandler.cs`), so the app's FPS label measures tracking
+send intervals rather than reading the display rate. Both apps enable
+passthrough; this weakens a blanket explanation based on passthrough alone.
+No explicit 90 Hz request was found in the inspected XRoboToolkit app scripts;
+its SDK display-frequency setting and manifest `display_rate` are both 0.
+
+Offline inspection of a cached PICO OpenXR runtime 2.2.0 native binary found
+that enumeration and requests share a session refresh-rate cap. Session creation
+copies this from the runtime's `sdk_refreshRate` configuration-service value
+(`sdk`, type 3). A cap of 0 enumerates only 72; a cap of 90 includes 72 and 90.
+Thus this cached runtime can hide 90 even when the physical display supports it,
+and requesting 90 directly does not bypass the same cap. This is a strong
+configuration-policy lead, not a verified fix: the cached native binary has not
+been hash-matched to the installed runtime, and the live `sdk_refreshRate`
+value remains unmeasured. The live log's separate per-package performance
+configuration was absent (`refreshRate 0`); that field must not be assumed to
+be identical to the SDK cap.
+
+Next device checks must compare actual display readback against tracking packet
+rate in both apps, inspect SDK and package performance configuration, and repeat
+enumeration in a focused session. USB switched to a Mass Storage interface
+before a usable raw-frame trace was obtained; rendered cadence, persistence and
+physical body freshness are still unverified. Extension-unavailable devices
+keep their actual render cadence and do not pretend a 72 Hz request succeeded.
 See [Godot's OpenXRInterface API](https://docs.godotengine.org/en/4.5/classes/class_openxrinterface.html)
 and [the OpenXR refresh-rate contract](https://registry.khronos.org/OpenXR/specs/1.0/man/html/XR_FB_display_refresh_rate.html).
 
