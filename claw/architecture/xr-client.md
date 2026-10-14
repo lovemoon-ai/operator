@@ -424,8 +424,11 @@ Host control-loop/system performance follows the existing
 `show_system_performance` preference independently of `show_video_panel`.
 It is labeled as host control/system data. Video receive/decode/upload/display
 FPS and latency remain the addon's separate `show_video_performance`
-diagnostics and stay hidden without a displayed video frame. Host performance
-is never calculated from those video rates. Status accepts real host values
+diagnostics and stay hidden without a displayed video frame. If a transport
+retry preserves an old picture, diagnostics show no recent frames after two
+seconds without a newly displayed frame, instead of showing cached latency
+or interval samples as current. Host performance is never calculated from
+those video rates. Status accepts real host values
 only; absent/null/empty optional bindings clear old text, and no empty status
 or performance panel is shown. A nonempty business state remains visible even
 when its message is empty.
@@ -462,7 +465,11 @@ wait/video loss versus business-session invalidation; independent performance
 settings and accurate labels; readable, passive UI with clean Settings/Teleop
 lifecycle; and real Quest/PICO verification (XRoboToolkit on PICO only).
 `teleop.status_without_video` adds scripted runtime/renderer regression
-coverage on the target device. It explicitly separates supplied state/image
+coverage on the target device. `teleop.status_live_host`, driven by
+`cicd/status_live_host.py`, observes the production Teleop scene receiving
+status from two real SDK hosts that record actual XR frame IDs/timestamps.
+The harness accepts repeatable `--intent-extra <key> <value>` arguments for
+explicit test-peer endpoints. It explicitly separates supplied state/image
 tests from live-host/video/physical-input acceptance. Export checks must reject
 script parse errors; an APK alone does not establish runtime correctness.
 Record software checks and real-device screenshots/state transitions

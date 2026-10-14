@@ -31,6 +31,7 @@ const YUV_COLOR_STANDARD_BT709 := "bt709"
 const YUV_COLOR_RANGE_LIMITED := "limited"
 const YUV_COLOR_RANGE_FULL := "full"
 const MAX_DRAW_INTERVAL_SAMPLES := 120
+const VIDEO_DIAGNOSTIC_FRESHNESS_NS: int = 2_000_000_000
 
 @onready var _display_mesh: MeshInstance3D = get_node_or_null("DisplayMesh") as MeshInstance3D
 var _panel_sidecar: Node3D
@@ -605,6 +606,12 @@ func _set_performance_text(text: String) -> void:
 
 
 func _set_performance_metrics() -> void:
+	# A transport retry may preserve the last picture. Do not present its old
+	# latency/interval samples as current video measurements while frames stop.
+	if not _receiving_video or _last_draw_timestamp_ns <= 0 \
+			or VideoLatencyTracker.now_ns() - _last_draw_timestamp_ns > VIDEO_DIAGNOSTIC_FRESHNESS_NS:
+		_set_performance_text(tr("UI_VIDEO_PERFORMANCE_NO_DATA"))
+		return
 	var interval_p50 := _frame_interval_percentile(_draw_intervals_ms, 0.50)
 	var interval_p95 := _frame_interval_percentile(_draw_intervals_ms, 0.95)
 	_set_performance_text(tr("UI_VIDEO_PERFORMANCE_FORMAT") % [

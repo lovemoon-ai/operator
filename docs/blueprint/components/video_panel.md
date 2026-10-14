@@ -15,7 +15,10 @@ Hiding video does not stop status updates or reset recording.
 System performance follows the headset's Show system performance
 setting independently of picture visibility. Video receive/decode/
 display FPS and latency remain separate diagnostics; they do not
-represent host control-loop FPS. Missing/empty host values show no
+represent host control-loop FPS. When a video retry preserves an old
+picture but no new frames have been displayed for two seconds, video
+diagnostics show no recent frames instead of cached latency.
+Missing/empty host values show no
 empty panel. Clear, disconnect and host replacement invalidate old
 data; reconnect waits for current-session state. Without a host
 status source, Teleop does not invent recording or performance data.

@@ -64,6 +64,11 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(status._status_bar.quad_size.is_equal_approx(Vector2(3.2, 0.23)), "visible video restores the existing status size")
 	var layout := video.get_status_layout()
 	t.is_true(status._status_bar.global_transform.is_equal_approx(layout["status_transform"]), "status attaches to the visible video")
+	await tree.create_timer(2.2).timeout
+	video._set_performance_metrics()
+	var diagnostics: Label = video._performance_panel.get("_performance_label")
+	t.eq(diagnostics.text, video.tr("UI_VIDEO_PERFORMANCE_NO_DATA"), "a frozen video picture cannot present cached latency as current")
+	_assert_state(status, "finishing", "REC 00:02", "Control loop 68 Hz", t)
 	var bar_identity := status._status_bar.get_instance_id()
 	var performance_identity := status._performance_panel.get_instance_id()
 	runtime.set_user_visibility_override("video", false)
