@@ -179,10 +179,23 @@ func _capture(status: TeleopStatusView, name: String, tree: SceneTree, t: Operat
 				panel.position = Vector2(0.0, top)
 				panel.size = Vector2(source.size)
 				top += source.size.y + 12.0
+	var frame_seen := [false]
+	var on_draw := func() -> void: frame_seen[0] = true
+	RenderingServer.frame_post_draw.connect(on_draw, CONNECT_ONE_SHOT)
+	print("[TeleopStatusCapture] begin=%s frames=%d" % [name, Engine.get_frames_drawn()])
 	tree.root.add_child(preview)
-	await tree.process_frame
-	await RenderingServer.frame_post_draw
+	var deadline := Time.get_ticks_msec() + 5000
+	while not frame_seen[0] and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	if RenderingServer.frame_post_draw.is_connected(on_draw):
+		RenderingServer.frame_post_draw.disconnect(on_draw)
+	if not t.is_true(frame_seen[0], "device render frame is available for status capture"):
+		print("[TeleopStatusCapture] no-render-frame=%s frames=%d" % [name, Engine.get_frames_drawn()])
+		preview.free()
+		return
+	print("[TeleopStatusCapture] readback=%s" % name)
 	var picture := preview.get_texture().get_image()
+	print("[TeleopStatusCapture] readback-done=%s" % name)
 	if t.is_true(picture != null and not picture.is_empty(), "status renders on the target device GPU"):
 		var foreground := 0
 		for y in range(0, picture.get_height(), 4):
