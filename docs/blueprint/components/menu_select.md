@@ -12,6 +12,9 @@ emits `action` with the chosen option string, even when it equals
 the current value; Cancel, disconnect, a Blueprint replacement or
 `available` turning false closes the dialog without an event. The
 headset never changes `value` itself: publish the accepted choice.
+Empty strings in `options` are selectable and emit `""`. If a
+state update changes the options or selected choice during a pointer
+press, that press is cancelled; press again to confirm the new choice.
 
 | Attribute | Value |
 |---|---|

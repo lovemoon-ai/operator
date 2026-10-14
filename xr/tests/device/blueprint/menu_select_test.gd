@@ -102,6 +102,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	host.update_context(false, false, true)
 	t.is_false(bool(dialog.call("is_open")), "disconnect closes the dialog")
 	t.eq(events.size(), 1, "no lifecycle path sends an event")
+	await _check_live_updates_and_empty_option(host, remote, dialog, router, trackers[1], controllers[1], events, t)
 	host.free()
 	remote.free()
 	router.free()
@@ -109,6 +110,52 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	for tracker in trackers:
 		XRServer.remove_tracker(tracker)
 	t.log_line("Completed menu_select row, ray dialog, confirm/cancel and lifecycle checks")
+
+
+func _check_live_updates_and_empty_option(host: Node, remote: Node, dialog: Node3D,
+		router: Node, tracker: XRPositionalTracker, controller: XRController3D,
+		events: Array, t: OperatorTestAssertions) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	host.call("update_context", true, false, true)
+	_state(remote, 2, ["Pick cup", "Open drawer"], "Pick cup", true)
+	_open(host, remote)
+	await tree.process_frame
+	var before := events.size()
+	_press(tracker, controller, router, dialog, _button_rect(dialog, 0))
+	_state(remote, 3, ["Open drawer", "Pick cup"], "Pick cup", true)
+	router.call("_on_controller_button_released", &"trigger_click", controller)
+	t.eq(dialog.call("selected"), "Pick cup", "an option reorder cancels a held option press")
+	t.eq(events.size(), before, "an options update sends no event")
+
+	var confirm := dialog.get("_confirm") as Button
+	_press(tracker, controller, router, dialog, confirm.get_rect())
+	_state(remote, 4, ["Open drawer"], "Open drawer", true)
+	router.call("_on_controller_button_released", &"trigger_click", controller)
+	t.eq(dialog.call("selected"), "Open drawer", "a withdrawn choice falls back to the offered current value")
+	t.eq(events.size(), before, "a held Confirm cannot confirm a replacement choice")
+	t.is_true(bool(dialog.call("is_open")), "a cancelled Confirm leaves the dialog open")
+
+	# Unchanged choices must still confirm while other bound state updates.
+	_press(tracker, controller, router, dialog, confirm.get_rect())
+	_state(remote, 5, ["Open drawer"], "unoffered", true)
+	router.call("_on_controller_button_released", &"trigger_click", controller)
+	t.eq(events.size(), before + 1, "an unchanged offered choice survives a current-value update during Confirm")
+	if events.size() == before + 1:
+		t.eq(events.back()["value"], "Open drawer", "the fresh Confirm emits the reviewed choice")
+
+	_state(remote, 6, ["", "Pick cup"], "Pick cup", true)
+	_open(host, remote)
+	await tree.process_frame
+	_click(tracker, controller, router, dialog, _button_rect(dialog, 0))
+	t.eq(dialog.call("selected"), "", "a ray click selects the empty-string option")
+	t.is_false(confirm.disabled, "an empty-string option enables Confirm")
+	_state(remote, 7, ["", "Open drawer"], "Open drawer", true)
+	t.eq(dialog.call("selected"), "", "an empty-string selection survives an options update")
+	_click(tracker, controller, router, dialog, confirm.get_rect())
+	t.eq(events.size(), before + 2, "a ray Confirm emits the empty-string option")
+	if events.size() == before + 2:
+		t.eq(events.back()["value"], "", "the event preserves the empty-string value")
+	t.is_false(bool(dialog.call("is_open")), "confirming the empty-string option closes the dialog")
 
 
 func _definition() -> Dictionary:
@@ -152,13 +199,17 @@ func _button_rect(dialog: Node3D, index: int) -> Rect2:
 
 
 func _click(tracker: XRPositionalTracker, controller: XRController3D, router: Node, panel: Node3D, rect: Rect2) -> void:
+	_press(tracker, controller, router, panel, rect)
+	router.call("_on_controller_button_released", &"trigger_click", controller)
+
+
+func _press(tracker: XRPositionalTracker, controller: XRController3D, router: Node, panel: Node3D, rect: Rect2) -> void:
 	var size: Vector2i = panel.get("_viewport_size")
 	var quad: Vector2 = panel.get("quad_size")
 	var local := Vector3((rect.get_center().x / size.x - 0.5) * quad.x, (0.5 - rect.get_center().y / size.y) * quad.y, 0)
 	var point := panel.global_transform * local
 	_set_pose(tracker, Transform3D(panel.global_basis, point + panel.global_basis.z * 0.4))
 	router.call("_on_controller_button_pressed", &"trigger_click", controller)
-	router.call("_on_controller_button_released", &"trigger_click", controller)
 
 
 func _set_pose(tracker: XRPositionalTracker, pose: Transform3D) -> void:

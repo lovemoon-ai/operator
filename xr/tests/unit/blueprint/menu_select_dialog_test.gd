@@ -11,7 +11,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"a selection that is still offered is kept")
 	t.eq(DialogScript.reconcile_selection(offered, "Wipe table", "Pick cup"), "Pick cup",
 		"a withdrawn selection falls back to the current value")
-	t.eq(DialogScript.reconcile_selection(offered, "", "Wipe table"), "",
+	t.eq(DialogScript.reconcile_selection(offered, null, "Wipe table"), null,
 		"nothing is preselected when the current value is not offered")
 	t.eq(DialogScript.page_count(0), 1, "an empty list still has one page")
 	t.eq(DialogScript.page_count(DialogScript.PAGE_SIZE + 1), 2, "options beyond one page are paged")
@@ -51,7 +51,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq((options[0] as Button).text, "Wipe table", "an options refresh redraws the list")
 	row["options"] = ["Pick cup"]
 	dialog.call("update_row", row)
-	t.eq(dialog.call("selected"), "", "a withdrawn selection with no offered value clears")
+	t.eq(dialog.call("selected"), null, "a withdrawn selection with no offered value clears")
 	t.is_true(confirm.disabled, "Confirm is disabled without a selection")
 	confirm.pressed.emit()
 	t.eq(confirmed.size(), 0, "Confirm without a selection emits nothing")
@@ -78,4 +78,26 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	(dialog.get("_previous") as Button).pressed.emit()
 	t.eq(dialog.get("_page"), 0, "the pager moves between pages")
 	t.eq((options[0] as Button).text, "Task 0", "the first page lists the first options")
+	row["options"] = ["", "Pick cup"]
+	row["value"] = "Pick cup"
+	dialog.call("open", row, Transform3D.IDENTITY)
+	(options[0] as Button).pressed.emit()
+	t.eq(dialog.call("selected"), "", "an empty-string option can be selected")
+	t.is_false(confirm.disabled, "an empty-string selection enables Confirm")
+	row["options"] = ["", "Open drawer"]
+	row["value"] = "Open drawer"
+	dialog.call("update_row", row)
+	t.eq(dialog.call("selected"), "", "an offered empty-string selection survives updates")
+	confirm.pressed.emit()
+	t.eq(confirmed.size(), 2, "Confirm emits for the empty-string selection")
+	t.eq(confirmed.back(), "", "Confirm preserves the empty-string event value")
+	row["value"] = ""
+	dialog.call("open", row, Transform3D.IDENTITY)
+	t.is_false(confirm.disabled, "an offered empty current value is preselected")
+	t.is_true((options[0] as Button).button_pressed, "the empty current value is highlighted")
+	row["value"] = "missing"
+	dialog.call("open", row, Transform3D.IDENTITY)
+	t.eq(dialog.call("selected"), null, "a missing current value is distinct from an empty option")
+	t.is_true(confirm.disabled, "an empty option does not imply a selection")
+	t.is_false((options[0] as Button).button_pressed, "no option is highlighted without a selection")
 	dialog.free()

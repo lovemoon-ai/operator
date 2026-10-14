@@ -27,7 +27,8 @@ var _confirm: Button
 var _cancel: Button
 var _token: Dictionary = {}
 var _options: Array[String] = []
-var _selected := ""
+## null means no selection; an empty string is a valid option.
+var _selected: Variant = null
 var _page := 0
 
 
@@ -109,10 +110,11 @@ func _style(color: Color, radius: int = 10) -> StyleBoxFlat:
 
 ## Show `row` (a menu_entries() select row) in front of `head` (global).
 func open(row: Dictionary, head: Transform3D) -> void:
+	clear_pointer()
 	_token = (row.get("token", {}) as Dictionary).duplicate()
-	_selected = ""
-	_apply_row(row)
-	_selected = reconcile_selection(_options, "", str(row.get("value", "")))
+	_options = _row_options(row)
+	_apply_labels(row)
+	_selected = reconcile_selection(_options, null, str(row.get("value", "")))
 	_page = floori(float(maxi(0, _options.find(_selected))) / PAGE_SIZE)
 	_refresh()
 	var forward := -head.basis.z
@@ -131,9 +133,17 @@ func open(row: Dictionary, head: Transform3D) -> void:
 func update_row(row: Dictionary) -> void:
 	if not is_open():
 		return
-	_apply_row(row)
-	_selected = reconcile_selection(_options, _selected, str(row.get("value", "")))
-	_page = clampi(_page, 0, page_count(_options.size()) - 1)
+	var next_options := _row_options(row)
+	var next_selected: Variant = reconcile_selection(next_options, _selected, str(row.get("value", "")))
+	var next_page := clampi(_page, 0, page_count(next_options.size()) - 1)
+	# Cancel the old press before changing its option or confirmed value. A
+	# release must never activate content that changed while the pointer held it.
+	if next_options != _options or next_selected != _selected or next_page != _page:
+		clear_pointer()
+	_options = next_options
+	_selected = next_selected
+	_page = next_page
+	_apply_labels(row)
 	_refresh()
 
 
@@ -151,25 +161,29 @@ func token() -> Dictionary:
 	return _token
 
 
-func selected() -> String:
+func selected() -> Variant:
 	return _selected
 
 
-func _apply_row(row: Dictionary) -> void:
-	_options.clear()
+static func _row_options(row: Dictionary) -> Array[String]:
+	var options: Array[String] = []
 	for option_v: Variant in row.get("options", []) as Array:
-		_options.append(str(option_v))
+		options.append(str(option_v))
+	return options
+
+
+func _apply_labels(row: Dictionary) -> void:
 	_title.text = str(row.get("dialog_title", row.get("title", "")))
 	_confirm.text = str(row.get("confirm_text", "Confirm"))
 	_cancel.text = str(row.get("cancel_text", "Cancel"))
 
 
 ## Keep `selected` when still offered, else fall back to the current value
-## when offered, else nothing (Confirm stays disabled until a choice is made).
-static func reconcile_selection(options: Array[String], selected_value: String, current: String) -> String:
-	if not selected_value.is_empty() and selected_value in options:
+## when offered, else null (Confirm stays disabled until a choice is made).
+static func reconcile_selection(options: Array[String], selected_value: Variant, current: String) -> Variant:
+	if selected_value != null and selected_value in options:
 		return selected_value
-	return current if current in options else ""
+	return current if current in options else null
 
 
 static func page_count(option_count: int) -> int:
@@ -196,7 +210,7 @@ func _refresh() -> void:
 	_previous.disabled = _page <= 0
 	_next.disabled = _page >= pages - 1
 	_page_label.text = "%d / %d" % [_page + 1, pages]
-	_confirm.disabled = _selected.is_empty()
+	_confirm.disabled = _selected == null
 
 
 func _on_option_pressed(index: int) -> void:
@@ -214,10 +228,10 @@ func _on_page_pressed(step: int) -> void:
 
 
 func _on_confirm_pressed() -> void:
-	if not is_open() or _selected.is_empty() or _selected not in _options:
+	if not is_open() or _selected == null or _selected not in _options:
 		return
 	_play_feedback("click", 0.0, self)
-	confirmed.emit(_selected)
+	confirmed.emit(str(_selected))
 
 
 func _on_cancel_pressed() -> void:

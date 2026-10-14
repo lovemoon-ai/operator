@@ -75,6 +75,9 @@ class BlueprintTests(unittest.TestCase):
             "task.current": "string", "task.ready": "boolean"})
         bp.validate_state_values({"task.options": ["Pick cup", "Open drawer"],
             "task.current": "", "task.ready": True})
+        bp.validate_state_values({"task.options": ["", "Pick cup"], "task.current": ""})
+        bp.validate_event(BlueprintEvent(blueprint_id="tasks", blueprint_revision=1,
+            sequence=1, timestamp_ns=1, component_id="task", action="task.select", value=""))
         with self.assertRaises(ValueError):
             bp.validate_state_values({"task.options": "Pick cup"})
         bp.validate_event(BlueprintEvent(blueprint_id="tasks", blueprint_revision=1,
