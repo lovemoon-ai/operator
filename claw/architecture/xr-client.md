@@ -149,6 +149,98 @@ exactly or capture is rejected. No product model, codename, or device serial is
 used to select a camera profile, so the same `Pico` export is shared by PICO
 headsets with different camera shapes.
 
+## XR display and xr_state cadence
+
+Teleop Settings -> Display offers **XR Frame Rate** (72 / 90 / 120 Hz,
+default 72). `XRFrameRate` is an app-wide autoload: it reads
+`settings.xr_frame_rate_hz` from the existing `user://teleop_settings.cfg`,
+applies it after OpenXR session startup, and retains the preference across
+mode changes. A choice saves immediately and preserves the connected endpoint
+and other preferences. Startup uses the saved rate even without opening Settings.
+
+The runtime's `OpenXRInterface.get_available_display_refresh_rates()` is the
+capability authority; unsupported buttons are disabled and grey with
+“Not supported on this device” / “本设备不支持”. No product/serial allowlist
+invents a supported mode. Empty enumeration disables all choices and reports
+that the refresh-rate extension is unavailable. The UI separately shows the
+selected rate and the actual `display_refresh_rate` readback, including failed
+switches and system reductions. It observes `refresh_rate_changed` and polls
+once per second so a missing event cannot leave the effective value stale.
+
+Godot 4.5.1 supplies the `XR_FB_display_refresh_rate` API wrapper in the engine;
+godotopenxrvendors and the custom PICO tracking plugin do not need a second
+refresh-rate implementation. Enumeration, requests and readback still depend on
+the active vendor runtime exposing that extension. Neither Android's
+`dumpsys display` modes nor a loader/plugin version proves the session's
+OpenXR extension support. The attached A9210's reported Android 60–90 Hz range
+is preliminary evidence only; 72/90 OpenXR application and 120 disablement
+require on-device acceptance. Extension-unavailable devices keep their actual
+render cadence and do not pretend a 72 Hz request succeeded.
+See [Godot's OpenXRInterface API](https://docs.godotengine.org/en/4.5/classes/class_openxrinterface.html)
+and [the OpenXR refresh-rate contract](https://registry.khronos.org/OpenXR/specs/1.0/man/html/XR_FB_display_refresh_rate.html).
+
+`XrStateSender` attempts one complete atomic snapshot per distinct render
+frame (guarded by `Engine.get_process_frames()`), without a time accumulator.
+SDK `xr_stream.rate_hz` remains accepted and logged as a legacy advisory hint;
+it does not schedule sending. The source enables `tracking_every_frame`:
+head/controllers/hands/body/motion are sampled afresh in that same tick.
+Tracking readiness, interlocks, requested-stream filtering and timestamp
+semantics are unchanged: predicted display time mapped to Godot ticks when
+available, with the existing sampling-time fallback. Native locate at a fresh
+predicted time can still return unchanged physical sensor data.
+
+There is no protocol field addition: v1 frame shape, SDK descriptor and
+Rust/Python readers remain compatible. Actual display rate is visible in UI
+and `[XRFrameRate]` logs; source and receipt intervals can be measured from
+raw frames. TCP's existing latest-only backpressure policy can replace an
+unsent snapshot. SDK watch/consumer readers can also skip samples. “One attempt
+per render frame” therefore cannot promise lossless delivery under overload.
+
+The shared source defaults to its prior 30 Hz body/motion cache for other
+consumers. XRoboToolkit's 72 Hz tracking and 72 Hz body settings, legacy
+CommandSender/RobotControlSink/PoseSender gates, Inside retargeting and VR pose
+60 Hz limits, video/camera clocks, MP4 controller/body 30 Hz, motion 90 Hz
+limits and native hand 60 Hz clocks are unchanged. A higher display rate naturally raises render-driven
+work; independent recording/video rates are not rewritten.
+
+### Device acceptance after explicit approval
+
+Do not install or launch on a shared headset before the user approves it.
+Keep source SHA, APK SHA256 and logs together. For the attached PICO serial
+`PA9410MGL5160902G`, install with `adb -s SERIAL install --no-incremental APK`
+only after approval. No robot or robot driver is needed.
+
+1. Open Teleop Settings -> Display. Verify 72 and 90 are offered by the active
+   OpenXR session and 120 is grey with “本设备不支持”. Record the runtime
+   enumeration and readback in `[XRFrameRate]` logs. Select 72, then 90;
+   verify “实际生效” reads 72/90 and cross-check read-only `dumpsys display`.
+   Force-stop/relaunch after each selection to verify persistence. Test a failed
+   switch/system reduction when the runtime permits it; UI must show readback.
+2. Connect to a diagnostics-only SDK host requesting head/controllers/hands/body
+   (with no robot adapter); calibrate and confirm PICO tracking normally. Record
+   at least 30 seconds of **every raw TCP XrStateFrame** before SDK latest-only
+   publication, with host monotonic receipt timestamps. Also retain pcap and
+   logcat. Repeat in motion-only mode: the existing PICO body-priority contract
+   intentionally suppresses standalone motion trackers while body mode owns them.
+3. Save JSONL rows `{"frame": <wire dict>, "receipt_monotonic_ns": <host time>}`.
+   Run `python3 scripts/xr_frame_rate_report.py trace.jsonl`. Review source and
+   receipt interval p5/p50/p95: roughly 13.89 ms at 72 and 11.11 ms at 90;
+   look for frame-ID gaps and a long-tail mode at multiples of these intervals.
+   Source intervals isolate sampling cadence; receipt intervals include network
+   jitter. A zero gap count and source intervals at one display period provide
+   the evidence for no missing outgoing render samples in that trace.
+4. During deliberate body motion, review body sample-clock intervals, geometric
+   change Hz and exact identical-position ratio across adjacent consecutive IDs
+   with matching joint sets. Unknown/missing/gapped pairs are reported separately.
+   Geometry repeats while every-frame sample clocks advance can indicate native
+   tracking cadence, but stillness/quantization also cause repeats; timestamps
+   alone do not certify physical sensor freshness. The change-Hz denominator is
+   source duration, matching the reference-rate-report transition convention.
+5. Run `cicd/xr_module_harness.sh --platform pico --suite teleop.frame_rate`
+   and `--suite teleop.compatibility --case teleop.xr_tracking_source` after
+   approval (the latter includes source sampling regression cases). These tests run on the device; no desktop
+   headless XR runtime is used. Quest 120 Hz needs a separate real Quest check.
+
 ## UI Pointer Ownership
 
 `OperatorInteraction` selects the UI input source and supplies the same

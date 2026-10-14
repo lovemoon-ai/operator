@@ -56,9 +56,13 @@ invalid poses are preserved by the host SDK, without earlier-sample substitution
 
 Timestamp provenance is weaker than independent tracking freshness:
 
-- Body is refreshed about 30 Hz and cached between refreshes with its original
-  SensorFrame timestamp. `body.sample_timestamp_ns` is that refresh's predicted
-  display time mapped to godot_ticks_ns, or Godot sampling tick fallback.
+- At the historical `bc58ca` candidate, body was refreshed about 30 Hz and
+  cached between refreshes. Current `xr_state` opts into a fresh native locate
+  every render frame at the UI-selected display cadence (see xr-client.md);
+  compatibility consumers retain their prior configured cache.
+  `body.sample_timestamp_ns` is that locate's predicted display time mapped
+  to godot_ticks_ns, or Godot sampling tick fallback. This change supplies
+  render-cadence queries, not an independent physical sensor-update clock.
 - Native `source_timestamp_ns` is requested OpenXR predicted display time, not a
   measured physical tracking-update timestamp. V1 strips it and rewrites each
   body joint pose timestamp to body.sample_timestamp_ns. Distinct per-bone source
