@@ -173,10 +173,16 @@ refresh-rate implementation. Enumeration, requests and readback still depend on
 the active vendor runtime exposing that extension. Neither Android's
 `dumpsys display` modes nor a loader/plugin version proves the session's
 OpenXR extension support. The attached A9210's reported Android 60–90 Hz range
-is preliminary evidence only. A real session probe on that device (5.15.5,
-runtime 2.2.0, c60d3b2 APK) confirmed `FB_display_refresh_rate=true`, but the
-session enumerated only `[72.0]` and read back 72 Hz. Thus 90 as well as 120
-must remain disabled in that session despite Android advertising 90 Hz.
+is preliminary evidence only. The initial session probe on that device
+(5.15.5, runtime 2.2.0, c60d3b2 APK) confirmed `FB_display_refresh_rate=true`,
+but enumerated only `[72.0]` and read back 72 Hz. A later boot/session probe
+with the same app implementation enumerated `[72.0, 90.0]`; 90 therefore
+becomes selectable while 120 remains disabled. In that later session, 72 Hz
+was applied and cross-checked against Android's active display mode. A
+preliminary uninterrupted 745-packet head/controller/hand trace measured
+71.74 Hz (source interval p5/p50/p95: 12.59/13.94/15.01 ms), with no frame-ID
+gaps. This approximately 10-second segment is not a completed 30-second
+72/90/body acceptance run.
 This is a session capability restriction, not proof that the hardware cannot
 run at 90 Hz. Godot forwards `xrEnumerateDisplayRefreshRatesFB` without filtering;
 neither the project's frame settings nor XR Tools' default target of 0 creates
@@ -198,17 +204,22 @@ copies this from the runtime's `sdk_refreshRate` configuration-service value
 (`sdk`, type 3). A cap of 0 enumerates only 72; a cap of 90 includes 72 and 90.
 Thus this cached runtime can hide 90 even when the physical display supports it,
 and requesting 90 directly does not bypass the same cap. This is a strong
-configuration-policy lead, not a verified fix: the cached native binary has not
-been hash-matched to the installed runtime, and the live `sdk_refreshRate`
-value remains unmeasured. The live log's separate per-package performance
+configuration-policy lead, not a verified fix: the cached runtime has version
+code 200200709; the later installed runtime is version code 200201366, despite
+both reporting 2.2.0. Their arm64 library hashes differ. The cached cap behavior
+therefore cannot establish the installed runtime's restriction, and the live
+`sdk_refreshRate` value remains unmeasured. The live log's separate per-package performance
 configuration was absent (`refreshRate 0`); that field must not be assumed to
 be identical to the SDK cap.
 
 Next device checks must compare actual display readback against tracking packet
-rate in both apps, inspect SDK and package performance configuration, and repeat
-enumeration in a focused session. USB switched to a Mass Storage interface
-before a usable raw-frame trace was obtained; rendered cadence, persistence and
-physical body freshness are still unverified. Extension-unavailable devices
+rate in both apps and inspect SDK and package performance configuration if 90
+is hidden again. The first run lost ADB when USB switched to Mass Storage;
+the resumed run restored ADB and obtained the preliminary trace above. Full
+72/90 cadence, restart persistence and physical body freshness still require
+an uninterrupted focused capture. A system/app-list launch can replace the
+ADB test intent and its explicit localhost endpoint; verify the test-start
+marker and diagnostic descriptor before treating a capture as acceptance. Extension-unavailable devices
 keep their actual render cadence and do not pretend a 72 Hz request succeeded.
 See [Godot's OpenXRInterface API](https://docs.godotengine.org/en/4.5/classes/class_openxrinterface.html)
 and [the OpenXR refresh-rate contract](https://registry.khronos.org/OpenXR/specs/1.0/man/html/XR_FB_display_refresh_rate.html).
@@ -275,7 +286,11 @@ only after approval. No robot or robot driver is needed.
    and `--suite teleop.compatibility --case teleop.xr_tracking_source` after
    approval (the latter includes source sampling regression cases). These two
    cases passed on the attached PICO with the c60d3b2 Test APK.
-   `cicd/xr_frame_rate_probe.py` places a raw TCP tap ahead of the actual
+   `cicd/xr_frame_rate_probe.py` waits for the headset's first complete command
+   before opening the SDK connection, so time spent paused behind a system
+   screen does not consume the SDK's five-second Hello deadline. A six-second
+   delayed-Hello test against the real SDK verified this path.
+   The probe places a raw TCP tap ahead of the actual
    Python SDK, records complete packets with host receipt clocks, and never
    configures a robot adapter. Forward only its diagnostic port 34821 via adb.
    Run the `teleop.frame_rate_live` suite with explicit
@@ -284,7 +299,9 @@ only after approval. No robot or robot driver is needed.
    Teleop/OpenXR scene, presses the production settings buttons, captures the
    settings viewport and compares queued snapshots with rendered ticks for
    30 seconds per offered 72/90 mode. Unsupported modes are logged as not
-   tested. Then launch `teleop.frame_rate_restart` in a new process with the
+   tested. The live test requires a focused session and an accepted SDK
+   descriptor, and rejects windows interrupted by a system pause. Then launch
+   `teleop.frame_rate_restart` in a new process with the
    same extras to verify the saved selection and actual readback. These tests run on the device; no desktop
    headless XR runtime is used. Quest 120 Hz needs a separate real Quest check.
 

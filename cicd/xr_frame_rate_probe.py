@@ -66,10 +66,19 @@ def main():
     workers = []
     def serve(headset, number):
         rows = []
+        peers.append(headset)
+        # A headset can establish TCP and then pause behind system setup for
+        # minutes. Start the SDK's five-second Hello deadline only once a
+        # complete first command is available at the tap.
+        try:
+            first_command = read_command(headset)
+        except (EOFError, OSError):
+            headset.close()
+            return
         sdk = socket.create_connection(("127.0.0.1", config.pose_port))
         sdk.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         headset.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        peers.extend((headset, sdk))
+        peers.append(sdk)
         def downstream():
             try:
                 while not stop.is_set():
@@ -81,8 +90,12 @@ def main():
         relay = threading.Thread(target=downstream, daemon=True)
         relay.start()
         try:
+            pending = first_command
             while not stop.is_set():
-                command, payload, wire = read_command(headset)
+                command, payload, wire = pending
+                if command != "XrStateFrame":
+                    print(json.dumps({"connection": number, "command": command,
+                                      "payload_bytes": len(payload)}), flush=True)
                 receipt = time.monotonic_ns()
                 if command == "XrStateFrame":
                     frame = json.loads(payload)
@@ -91,6 +104,7 @@ def main():
                         print(json.dumps({"connection": number, "frames": len(rows),
                                           "last_frame_id": frame["frame_id"]}), flush=True)
                 sdk.sendall(wire)
+                pending = read_command(headset)
         except (EOFError, OSError):
             pass
         finally:

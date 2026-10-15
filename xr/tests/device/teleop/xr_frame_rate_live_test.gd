@@ -25,10 +25,16 @@ func run(ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		return
 	var tree := Engine.get_main_loop() as SceneTree
 	tree.root.add_child(teleop)
+	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
 	var deadline := Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < deadline and (
-			XRFrameRate.available_rates.is_empty() or not bool(teleop.get("_xr_started"))):
+			XRFrameRate.available_rates.is_empty() or not bool(teleop.get("_xr_started"))
+			or xr == null or xr.get_session_state() != OpenXRInterface.SESSION_STATE_FOCUSED):
 		await tree.process_frame
+	if not t.is_true(xr != null and xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED,
+			"headset must remain focused; complete system setup before cadence testing"):
+		await _cleanup(teleop, tree)
+		return
 	if not t.is_true(not XRFrameRate.available_rates.is_empty(),
 			"live OpenXR enumerates display refresh rates"):
 		await _cleanup(teleop, tree)
@@ -54,9 +60,17 @@ func run(ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var sender: XrStateSender = teleop.get("_xr_state_sender")
 	var tcp: TcpHandler = teleop.get("_tcp_handler")
 	deadline = Time.get_ticks_msec() + 15000
-	while Time.get_ticks_msec() < deadline and not tcp.is_connected_to_robot():
+	while Time.get_ticks_msec() < deadline and (
+			not tcp.is_connected_to_robot() or not bool(teleop.get("_sdk_mode"))):
 		await tree.process_frame
-	t.is_true(tcp.is_connected_to_robot(), "real diagnostic SDK connection established")
+	if not t.is_true(tcp.is_connected_to_robot() and bool(teleop.get("_sdk_mode")),
+			"real diagnostic SDK descriptor accepted before counting frames"):
+		await _cleanup(teleop, tree)
+		return
+	t.log_line("LIVE sender=%s suspended=%s paused=%s unfocused=%s tracking=%s" % [
+		str(sender.is_sending()), str(teleop.get("_teleop_suspended")),
+		str(teleop.get("_app_paused")), str(teleop.get("_app_unfocused")),
+		str(sender.tracking_report())])
 	var last_rate := previous_rate
 	for rate: int in [72, 90]:
 		if (buttons[rate] as Button).disabled:
@@ -90,6 +104,10 @@ func run(ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		await tree.create_timer(30.0).timeout
 		var end_us := Time.get_ticks_usec()
 		var frames := Engine.get_process_frames() - begin_frame
+		t.is_true(xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED,
+			"XR still focused at end of capture")
+		t.is_true(absf(float(end_us - begin_us) / 1_000_000.0 - 30.0) < 1.0,
+			"capture duration excludes system-pause interruptions")
 		sender.frame_sent.disconnect(count)
 		print("[XRFrameRateAcceptance] END rate=%d ticks_ns=%d render_frames=%d queued=%d" % [
 			rate, end_us * 1000, frames, int(sent[0])])
