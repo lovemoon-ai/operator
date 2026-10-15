@@ -10,8 +10,8 @@ signal tracking_invalidated(report: Dictionary)
 ##
 ## Poses are read through TrackingProvider in godot_world: it owns the UI input
 ## capture and controller-mode rules teleop depends on. Body and motion
-## trackers are sampled at a lower cadence under a TrackingSessionService lease
-## and each tick re-delivers the latest sample with its own timestamp.
+## trackers use a TrackingSessionService lease. xr_state opts into fresh sampling
+## every render tick; other consumers retain their configured cached cadence.
 ##
 ## Timebase: every frame of a tick carries one timestamp_ns with PoseSampler's
 ## definition — the OpenXR predicted display time moved into godot_ticks_ns
@@ -43,6 +43,7 @@ var tracking_sessions: Object
 var binding := StreamBinding.new()
 var state_sink := XrStateSink.new()
 var _requested_streams: Dictionary = {}
+var _tracking_every_frame := false
 var _body_sample_interval_us := DEFAULT_BODY_SAMPLE_INTERVAL_US
 var _last_body_sample_us := -DEFAULT_BODY_SAMPLE_INTERVAL_US
 var _body_frame: SensorFrame = null
@@ -64,6 +65,7 @@ func _init() -> void:
 
 func configure(stream_config: Dictionary) -> void:
 	reset()
+	_tracking_every_frame = bool(stream_config.get("tracking_every_frame", false))
 	var body_rate_hz := clampi(
 		int(stream_config.get("body_rate_hz", DEFAULT_BODY_RATE_HZ)), 1, 144)
 	_body_sample_interval_us = maxi(1, int(1_000_000.0 / float(body_rate_hz)))
@@ -172,7 +174,7 @@ func sample() -> void:
 	})
 	var raw := tracking_provider.get_all_tracking_data()
 	if bool(readiness.get("allowed", false)):
-		_refresh_slow_tracking(timestamp_ns)
+		_refresh_tracking(timestamp_ns)
 	binding.on_frame(clock)
 	binding.on_frame(_frame(SensorFrameType.POSE, "head", timestamp_ns, raw.get("head", {})))
 	if _wants("controllers"):
@@ -212,9 +214,9 @@ func _wants(name: String) -> bool:
 	return _requested_streams.is_empty() or _requested_streams.has(name)
 
 
-func _refresh_slow_tracking(timestamp_ns: int) -> void:
+func _refresh_tracking(timestamp_ns: int) -> void:
 	var now_us := _ticks_usec()
-	if now_us - _last_body_sample_us < _body_sample_interval_us:
+	if not _tracking_every_frame and now_us - _last_body_sample_us < _body_sample_interval_us:
 		return
 	_last_body_sample_us = now_us
 	if _wants("body"):

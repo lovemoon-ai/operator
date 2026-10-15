@@ -325,6 +325,27 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/manual_video_reconnect_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate",
+      "level": "unit",
+      "suite": "teleop.frame_rate",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/xr_frame_rate_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate_live",
+      "level": "device",
+      "suite": "teleop.frame_rate_live",
+      "module": "core/teleop",
+      "script": "res://tests/device/teleop/xr_frame_rate_live_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate_restart",
+      "level": "device",
+      "suite": "teleop.frame_rate_restart",
+      "module": "core/teleop",
+      "script": "res://tests/device/teleop/xr_frame_rate_live_test.gd"
     }
   ]
 }

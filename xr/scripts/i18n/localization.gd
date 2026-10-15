@@ -6,6 +6,16 @@ const SUPPORTED_LOCALES: Array[String] = ["en", "zh"]
 # 游戏化文案 — 操作员/链路/机体 世界观
 const MESSAGES := {
 	"en": {
+		"UI_XR_FRAME_RATE": "XR Frame Rate",
+		"UI_XR_RATE_DEVICE_UNSUPPORTED": "Not supported on this device",
+		"UI_XR_RATE_VALUES": "Selected: %d Hz · Effective: %s",
+		"UI_XR_RATE_UNKNOWN": "Unknown",
+		"UI_XR_RATE_WAITING": "Waiting for OpenXR session",
+		"UI_XR_RATE_UNAVAILABLE": "Refresh-rate extension unavailable; sending every render frame",
+		"UI_XR_RATE_UNSUPPORTED": "Saved rate is unsupported; sending at the actual render rate",
+		"UI_XR_RATE_MISMATCH": "Rate not applied or reduced by system; sending at the actual render rate",
+		"UI_XR_RATE_APPLIED": "Sending xr_state once per render frame",
+		"UI_XR_RATE_SAVE_FAILED": "Could not save XR frame rate: %s",
 		"UI_AUTO": "Auto",
 		"UI_ADDRESS_LABEL": "Address: %s",
 		"UI_APPLYING": "Applying...",
@@ -371,6 +381,16 @@ const MESSAGES := {
 			"UI_XR_FAILED_START": "XR Failed to Start",
 	},
 	"zh": {
+		"UI_XR_FRAME_RATE": "XR 帧率",
+		"UI_XR_RATE_DEVICE_UNSUPPORTED": "本设备不支持",
+		"UI_XR_RATE_VALUES": "所选：%d Hz · 实际生效：%s",
+		"UI_XR_RATE_UNKNOWN": "未知",
+		"UI_XR_RATE_WAITING": "等待 OpenXR 会话",
+		"UI_XR_RATE_UNAVAILABLE": "刷新率扩展不可用；按实际渲染帧逐帧发送",
+		"UI_XR_RATE_UNSUPPORTED": "保存的档位不受支持；按实际渲染帧逐帧发送",
+		"UI_XR_RATE_MISMATCH": "未切换到所选档位或系统降频；按实际渲染帧逐帧发送",
+		"UI_XR_RATE_APPLIED": "每个渲染帧发送一次 xr_state",
+		"UI_XR_RATE_SAVE_FAILED": "XR 帧率保存失败：%s",
 		"UI_AUTO": "自动",
 		"UI_ADDRESS_LABEL": "地址：%s",
 		"UI_APPLYING": "应用配置中…",

@@ -242,6 +242,10 @@ var _show_system_performance_toggle: CheckButton
 var _show_video_performance_toggle: CheckButton
 var _show_operation_trajectory_toggle: CheckButton
 var _show_vr_pose_toggle: CheckButton
+const FrameRatePolicy := preload("res://scripts/xr/xr_frame_rate_policy.gd")
+var _xr_rate_buttons: Dictionary = {}
+var _xr_rate_hints: Dictionary = {}
+var _xr_rate_status: Label
 var _menu_lock_buttons: Dictionary = {}
 var _menu_world_locked := DEFAULT_MENU_WORLD_LOCKED
 var _show_on_launch_toggle: CheckButton
@@ -712,6 +716,32 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 
 	# --- Display group -----------------------------------------------------
 	var display := register_group("display", "UI_GROUP_DISPLAY", "settings")
+	var xr_rate_label := Label.new()
+	xr_rate_label.text = tr("UI_XR_FRAME_RATE")
+	xr_rate_label.add_theme_font_size_override("font_size", 19)
+	display.add_child(xr_rate_label)
+	var xr_rate_row := HBoxContainer.new()
+	xr_rate_row.add_theme_constant_override("separation", 10)
+	display.add_child(xr_rate_row)
+	for rate: int in FrameRatePolicy.RATES:
+		var choice := VBoxContainer.new()
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		xr_rate_row.add_child(choice)
+		var button := _add_choice_button(choice, "%d Hz" % rate, _on_xr_rate_pressed.bind(rate))
+		button.add_theme_color_override("font_disabled_color", Color(0.48, 0.48, 0.48))
+		_xr_rate_buttons[rate] = button
+		var hint := Label.new()
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size", 16)
+		hint.add_theme_color_override("font_color", Color(0.48, 0.48, 0.48))
+		choice.add_child(hint)
+		_xr_rate_hints[rate] = hint
+	_xr_rate_status = Label.new()
+	_xr_rate_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_xr_rate_status.add_theme_font_size_override("font_size", 18)
+	display.add_child(_xr_rate_status)
+	XRFrameRate.changed.connect(_refresh_xr_rate)
+	_refresh_xr_rate()
 	_show_operation_trajectory_toggle = add_toggle(
 		display,
 		tr("UI_SHOW_OPERATION_TRAJECTORY"),
@@ -1044,6 +1074,31 @@ func captures_teleop_hover() -> bool:
 	return true
 
 
+func _on_xr_rate_pressed(rate: int) -> void:
+	var result: Error = XRFrameRate.choose(rate)
+	if result != OK:
+		set_status(tr("UI_XR_RATE_SAVE_FAILED") % error_string(result))
+	_refresh_xr_rate()
+
+
+func _refresh_xr_rate() -> void:
+	for rate: int in FrameRatePolicy.RATES:
+		var button: Button = _xr_rate_buttons[rate]
+		var supported: bool = FrameRatePolicy.supports(rate, XRFrameRate.available_rates)
+		button.disabled = not supported
+		var hint: Label = _xr_rate_hints[rate]
+		hint.visible = not supported
+		hint.text = tr(
+			"UI_XR_RATE_WAITING" if XRFrameRate.status_key == "UI_XR_RATE_WAITING"
+			else "UI_XR_RATE_DEVICE_UNSUPPORTED")
+		_set_choice_selected(button, rate == XRFrameRate.selected_hz)
+	_xr_rate_status.text = tr("UI_XR_RATE_VALUES") % [
+		XRFrameRate.selected_hz,
+		("%.1f Hz" % XRFrameRate.effective_hz) if XRFrameRate.effective_hz > 0.0 else tr("UI_XR_RATE_UNKNOWN"),
+	]
+	_xr_rate_status.text += "\n" + tr(XRFrameRate.status_key)
+
+
 func _on_menu_lock_pressed(mode: String) -> void:
 	_menu_world_locked = mode == "world"
 	_refresh_menu_lock_buttons()
@@ -1224,6 +1279,7 @@ func set_discovering(active: bool, text: String = "") -> void:
 
 func get_options() -> Dictionary:
 	return {
+		"xr_frame_rate_hz": XRFrameRate.selected_hz,
 		"target_scope": _target_scope,
 		"protocol": _selected_protocol,
 		"ip": _ip_input.text.strip_edges(),
@@ -1586,6 +1642,7 @@ static func _load_defaults() -> Dictionary:
 
 static func _default_options() -> Dictionary:
 	return {
+		"xr_frame_rate_hz": FrameRatePolicy.DEFAULT_RATE,
 		"target_scope": DEFAULT_TARGET_SCOPE,
 		# `DEFAULT_PROTOCOL` is the Pico fresh-install default (XRoboToolkit
 		# Compatible sits on the left of the row and is what a fresh Pico
