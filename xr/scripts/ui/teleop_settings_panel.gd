@@ -24,6 +24,15 @@ const DEFAULT_TARGET_SCOPE := "outside"
 const PROTOCOL_OPERATOR := "operator"
 const PROTOCOL_XROBOT_TOOLKIT_V1 := "xrobot_toolkit_v1"
 const DEFAULT_PROTOCOL := PROTOCOL_XROBOT_TOOLKIT_V1
+## Outside Robot physical link. `wifi` is the original LAN behaviour
+## (discovery, saved address, descriptor-selected UDP/TCP video). `usb` is the
+## wired link through `adb reverse`: fixed loopback host, Operator protocol
+## only, no discovery. The robot side owns adb and every reverse mapping.
+const LINK_WIFI := "wifi"
+const LINK_USB := "usb"
+const DEFAULT_LINK := LINK_WIFI
+const USB_HOST := "127.0.0.1"
+const DEFAULT_USB_PORT: int = 63901
 const DEFAULT_RETARGETING_BACKEND := "native"
 const DEFAULT_RETARGETING_HOST := "127.0.0.1"
 const DEFAULT_RETARGETING_PORT := 8000
@@ -70,9 +79,11 @@ const WIFI_DISCONNECTED_COLOR := Color(0.45, 0.48, 0.52, 1.0)
 ## control on the next launch.
 const LINK_OPTION_KEYS := [
 	"target_scope",
+	"link",
 	"protocol",
 	"ip",
 	"port",
+	"usb_port",
 	"inside_profile",
 	"retargeting_backend",
 	"retargeting_host",
@@ -189,6 +200,19 @@ var _outside_scope_button: Button
 var _target_scope := DEFAULT_TARGET_SCOPE
 var _outside_box: VBoxContainer
 var _protocol_row: HBoxContainer
+var _link_row: HBoxContainer
+var _link_buttons: Dictionary = {}
+var _selected_link := DEFAULT_LINK
+var _usb_hint_label: Label
+## The endpoint fields show one link at a time. The other link's values are
+## kept here so switching WiFi <-> USB never overwrites the WiFi target with
+## 127.0.0.1 (or the USB control port with a WiFi port).
+var _wifi_ip_text := DEFAULT_IP
+var _wifi_port_text := str(DEFAULT_PORT)
+var _usb_port_text := str(DEFAULT_USB_PORT)
+## A wired link that is connecting or waiting to retry: the bottom action is
+## Disconnect even though no stream is ready yet.
+var _link_intent := false
 var _protocol_buttons: Dictionary = {}
 var _selected_protocol := DEFAULT_PROTOCOL
 var _inside_box: VBoxContainer
@@ -389,6 +413,22 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	robot.add_child(connection)
 	_outside_box = connection
 
+	var link_label := Label.new()
+	link_label.text = tr("UI_LINK_TYPE")
+	link_label.add_theme_font_size_override("font_size", 19)
+	link_label.add_theme_color_override("font_color", COL_SECTION)
+	connection.add_child(link_label)
+
+	_link_row = HBoxContainer.new()
+	_link_row.add_theme_constant_override("separation", 10)
+	_link_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	connection.add_child(_link_row)
+	for link_choice in [[LINK_WIFI, "UI_LINK_WIFI"], [LINK_USB, "UI_LINK_USB"]]:
+		var link_id := str(link_choice[0])
+		_link_buttons[link_id] = _add_choice_button(
+			_link_row, tr(str(link_choice[1])), _on_link_pressed.bind(link_id)
+		)
+
 	var protocol_label := Label.new()
 	protocol_label.text = tr("UI_PROTOCOL")
 	protocol_label.add_theme_font_size_override("font_size", 19)
@@ -418,6 +458,16 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 			str(protocol[1]),
 			_on_protocol_pressed.bind(protocol_id)
 		)
+
+	# Shown only for the wired link: why the protocol row is locked and the
+	# host is fixed, instead of silently connecting with another protocol.
+	_usb_hint_label = Label.new()
+	_usb_hint_label.text = tr("UI_LINK_USB_HINT")
+	_usb_hint_label.add_theme_font_size_override("font_size", 17)
+	_usb_hint_label.add_theme_color_override("font_color", COL_STATUS)
+	_usb_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_usb_hint_label.visible = false
+	connection.add_child(_usb_hint_label)
 
 	_discovery_option = OptionButton.new()
 	_discovery_option.custom_minimum_size.y = 55
@@ -918,7 +968,7 @@ func _on_confirm_requested() -> void:
 
 
 func _on_link_button_pressed() -> void:
-	if _link_active:
+	if _link_active or _link_intent:
 		_on_disconnect_pressed()
 	else:
 		_on_connect_pressed()
@@ -930,7 +980,11 @@ func _on_link_button_pressed() -> void:
 func _on_connect_pressed() -> void:
 	var options := get_options()
 	var scope := str(options.get("target_scope", DEFAULT_TARGET_SCOPE))
-	if scope == "outside":
+	if scope == "outside" and str(options.get("link", DEFAULT_LINK)) == LINK_USB:
+		if not _is_valid_port(int(options.get("usb_port", 0))):
+			set_status(tr("UI_INVALID_PORT"))
+			return
+	elif scope == "outside":
 		var ip := str(options.get("ip", "")).strip_edges()
 		var port := int(options.get("port", 0))
 		if ip.is_empty():
@@ -963,14 +1017,25 @@ func _on_connect_pressed() -> void:
 ## The controller drives it so the action and indicator track the real stream.
 func set_link_active(active: bool) -> void:
 	_link_active = active
-	if _connect_button != null:
-		_connect_button.text = tr("UI_DISCONNECT" if active else "UI_CONNECT")
+	_refresh_link_action()
 	if _send_rate_label != null:
 		_send_rate_label.visible = active
 		_send_rate_label.text = tr("UI_SEND_RATE_IDLE") if active else ""
 	if _network_rate_label != null:
 		_network_rate_label.visible = active
 		_network_rate_label.text = "↑ 0 B/s  ↓ 0 B/s" if active else ""
+
+
+## The controller reports a wired link that wants to be up (connecting,
+## handshaking or waiting to retry) so Disconnect can stop its retries.
+func set_link_intent(active: bool) -> void:
+	_link_intent = active
+	_refresh_link_action()
+
+
+func _refresh_link_action() -> void:
+	if _connect_button != null:
+		_connect_button.text = tr("UI_DISCONNECT" if _link_active or _link_intent else "UI_CONNECT")
 
 
 func _refresh_wifi_status() -> void:
@@ -1278,12 +1343,15 @@ func set_discovering(active: bool, text: String = "") -> void:
 
 
 func get_options() -> Dictionary:
+	var usb := _selected_link == LINK_USB
 	return {
 		"xr_frame_rate_hz": XRFrameRate.selected_hz,
 		"target_scope": _target_scope,
+		"link": _selected_link,
 		"protocol": _selected_protocol,
-		"ip": _ip_input.text.strip_edges(),
-		"port": _port_input.text.strip_edges().to_int(),
+		"ip": (_wifi_ip_text if usb else _ip_input.text).strip_edges(),
+		"port": (_wifi_port_text if usb else _port_input.text).strip_edges().to_int(),
+		"usb_port": (_port_input.text if usb else _usb_port_text).strip_edges().to_int(),
 		"inside_profile": _selected_profile,
 		"retargeting_backend": _selected_backend,
 		"retargeting_host": _retargeting_host_input.text.strip_edges(),
@@ -1310,8 +1378,11 @@ func set_options(options: Dictionary) -> void:
 	if _target_scope != "inside":
 		_target_scope = "outside"
 	_selected_protocol = _normalized_protocol(str(options.get("protocol", DEFAULT_PROTOCOL)))
-	_ip_input.text = str(options.get("ip", DEFAULT_IP))
-	_port_input.text = str(int(options.get("port", DEFAULT_PORT)))
+	_selected_link = normalized_link(str(options.get("link", DEFAULT_LINK)))
+	_wifi_ip_text = str(options.get("ip", DEFAULT_IP))
+	_wifi_port_text = str(int(options.get("port", DEFAULT_PORT)))
+	_usb_port_text = str(normalized_usb_port(int(options.get("usb_port", DEFAULT_USB_PORT))))
+	_show_link_endpoint()
 	_selected_profile = str(options.get("inside_profile", _default_inside_profile()))
 	_refresh_backend_options(str(options.get("retargeting_backend", DEFAULT_RETARGETING_BACKEND)))
 	_retargeting_host_input.text = str(options.get("retargeting_host", DEFAULT_RETARGETING_HOST))
@@ -1342,13 +1413,17 @@ func set_options(options: Dictionary) -> void:
 	)
 	_refresh_menu_lock_buttons()
 	_show_on_launch_toggle.button_pressed = bool(options.get("show_on_launch", DEFAULT_SHOW_ON_LAUNCH))
-	_refresh_protocol_buttons()
+	_refresh_link_ui()
 	_refresh_video_protocol_ui()
 	_refresh_scope_ui()
 	_applying_options = false
 
 
 func _on_discovery_selected(idx: int) -> void:
+	# The wired link has a fixed loopback host: LAN discovery may keep updating
+	# the (hidden) list, but it never edits the USB endpoint or the status.
+	if _selected_link == LINK_USB:
+		return
 	if idx <= 0:
 		_apply_mode_lock()
 		set_status(tr("UI_MANUAL_ENTRY_STATUS"))
@@ -1389,6 +1464,8 @@ func _apply_mode_lock() -> void:
 
 
 func _on_manual_endpoint_changed(_value: String) -> void:
+	if _selected_link == LINK_USB:
+		return
 	if _applying_discovery_selection or _discovery_option == null:
 		return
 	if _discovery_option.selected <= 0:
@@ -1413,6 +1490,10 @@ func _on_ip_input_gui_input(event: InputEvent) -> void:
 	if not mouse.pressed:
 		return
 	if mouse.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _selected_link == LINK_USB:
+		# Fixed host: no discovery list, no keyboard.
+		_ip_input.accept_event()
 		return
 	if _ip_input.editable:
 		# Already in edit mode. Let LineEdit's own handler run so caret
@@ -1440,6 +1521,9 @@ func _on_ip_click_timer_timeout() -> void:
 
 func _show_ip_dropdown() -> void:
 	if _ip_dropdown == null or _ip_input == null:
+		return
+	if _selected_link == LINK_USB:
+		_hide_ip_dropdown()
 		return
 	# Toggle if already open: a second single-click on the IP field is a
 	# natural "put it away" gesture and cheaper than hunting for the
@@ -1503,7 +1587,7 @@ func _on_ip_dropdown_pick(endpoint_id: String) -> void:
 
 
 func _enter_ip_edit_mode() -> void:
-	if _ip_input == null:
+	if _ip_input == null or _selected_link == LINK_USB:
 		return
 	_hide_ip_dropdown()
 	_ip_input.editable = true
@@ -1534,6 +1618,9 @@ func _leave_ip_edit_mode() -> void:
 
 func _refresh_ip_hint(force_empty_prompt: bool = false) -> void:
 	if _ip_hint_label == null:
+		return
+	if _selected_link == LINK_USB:
+		_ip_hint_label.text = tr("UI_IP_HINT_USB")
 		return
 	if _ip_input != null and _ip_input.editable:
 		_ip_hint_label.text = tr("UI_IP_HINT_EDITING")
@@ -1599,13 +1686,57 @@ func _add_option_item(option: OptionButton, label: String, metadata: Variant, ic
 
 
 static func load_settings() -> Dictionary:
+	return load_settings_from(SETTINGS_PATH)
+
+
+## `load_settings` for an explicit file (tests use a scratch path).
+static func load_settings_from(path: String) -> Dictionary:
 	var settings := BaseSettingsPanel.load_settings_from_config(
-		SETTINGS_PATH, SECTION, _load_defaults(), "loaded"
+		path, SECTION, _load_defaults(path), "loaded"
 	)
 	# `loaded` gates launch auto-connect, so it means "Connect saved a link",
 	# not merely "a settings file exists".
-	settings["loaded"] = bool(settings.get("loaded", false)) and _has_confirmed_link()
+	settings["loaded"] = bool(settings.get("loaded", false)) and _has_confirmed_link(path)
+	# A config from a build without the link choice (or a damaged value) keeps
+	# the original WiFi behaviour. Nothing is inferred from the saved address.
+	settings["link"] = normalized_link(str(settings.get("link", DEFAULT_LINK)))
+	settings["usb_port"] = normalized_usb_port(int(settings.get("usb_port", DEFAULT_USB_PORT)))
 	return settings
+
+
+static func normalized_link(link: String) -> String:
+	return LINK_USB if link.strip_edges().to_lower() == LINK_USB else LINK_WIFI
+
+
+static func normalized_usb_port(value: int) -> int:
+	return value if _is_valid_port(value) else DEFAULT_USB_PORT
+
+
+static func _is_valid_port(value: int) -> bool:
+	return value > 0 and value <= 65535
+
+
+## True when `options` start an Outside Robot session over the wired link.
+static func is_usb_link(options: Dictionary) -> bool:
+	return (
+		str(options.get("target_scope", DEFAULT_TARGET_SCOPE)) != "inside"
+		and normalized_link(str(options.get("link", DEFAULT_LINK))) == LINK_USB
+	)
+
+
+## The endpoint a saved/confirmed form actually connects to. The persisted
+## `ip`/`port`/`protocol` always describe the WiFi target, so a wired link is
+## resolved here: loopback host, its own control port, Operator protocol.
+## WiFi and Inside options are returned unchanged (plus a normalized `link`).
+static func resolve_link_options(options: Dictionary) -> Dictionary:
+	var resolved := options.duplicate(true)
+	resolved["link"] = normalized_link(str(options.get("link", DEFAULT_LINK)))
+	if not is_usb_link(resolved):
+		return resolved
+	resolved["ip"] = USB_HOST
+	resolved["port"] = int(options.get("usb_port", DEFAULT_USB_PORT))
+	resolved["protocol"] = PROTOCOL_OPERATOR
+	return resolved
 
 
 func _load_settings() -> Dictionary:
@@ -1614,9 +1745,9 @@ func _load_settings() -> Dictionary:
 
 ## Confirm and the Display toggles can create the file with preferences alone
 ## (see _save_preferences); only a file Connect wrote holds the endpoint.
-static func _has_confirmed_link() -> bool:
+static func _has_confirmed_link(path: String = SETTINGS_PATH) -> bool:
 	var cfg := ConfigFile.new()
-	return cfg.load(SETTINGS_PATH) == OK and cfg.has_section_key(SECTION, "ip")
+	return cfg.load(path) == OK and cfg.has_section_key(SECTION, "ip")
 
 
 ## The first robot this build ships, so a fresh install lands on something
@@ -1633,9 +1764,9 @@ static func _default_inside_profile() -> String:
 ## to XRoboToolkit on upgrade would break auto-connect for anyone whose robot
 ## only speaks the Operator wire protocol — so once a link has been saved,
 ## missing keys fall back to the pre-diff Operator behavior instead.
-static func _load_defaults() -> Dictionary:
+static func _load_defaults(path: String = SETTINGS_PATH) -> Dictionary:
 	var defaults := _default_options()
-	if _has_confirmed_link():
+	if _has_confirmed_link(path):
 		defaults["protocol"] = PROTOCOL_OPERATOR
 	return defaults
 
@@ -1649,8 +1780,10 @@ static func _default_options() -> Dictionary:
 		# install lands on). Non-Pico builds have no XRoboToolkit button at
 		# all, so route through the normalizer to get Operator there.
 		"protocol": _normalized_protocol(DEFAULT_PROTOCOL),
+		"link": DEFAULT_LINK,
 		"ip": DEFAULT_IP,
 		"port": DEFAULT_PORT,
+		"usb_port": DEFAULT_USB_PORT,
 		"inside_profile": _default_inside_profile(),
 		"retargeting_backend": DEFAULT_RETARGETING_BACKEND,
 		"retargeting_host": DEFAULT_RETARGETING_HOST,
@@ -1676,7 +1809,68 @@ func _on_scope_button_pressed(scope: String) -> void:
 	_refresh_scope_ui()
 
 
+func _on_link_pressed(link: String) -> void:
+	var next_link := normalized_link(link)
+	if next_link == _selected_link:
+		_refresh_link_ui()
+		return
+	_stash_link_endpoint()
+	_selected_link = next_link
+	_show_link_endpoint()
+	if next_link == LINK_WIFI and _discovery_option != null:
+		# Keep the restored WiFi address rather than whichever host the hidden
+		# list last pointed at while USB was on screen.
+		_discovery_option.select(0)
+	_refresh_link_ui()
+	set_status(tr("UI_LINK_USB_SELECTED") if next_link == LINK_USB else tr("UI_MANUAL_ENTRY_STATUS"))
+
+
+## Remember what the fields show for the link that is leaving the screen.
+func _stash_link_endpoint() -> void:
+	if _ip_input == null or _port_input == null:
+		return
+	if _selected_link == LINK_USB:
+		_usb_port_text = _port_input.text
+	else:
+		_wifi_ip_text = _ip_input.text
+		_wifi_port_text = _port_input.text
+
+
+## Put the selected link's endpoint into the fields.
+func _show_link_endpoint() -> void:
+	if _ip_input == null or _port_input == null:
+		return
+	if _selected_link == LINK_USB:
+		_ip_input.text = USB_HOST
+		_port_input.text = _usb_port_text
+	else:
+		_ip_input.text = _wifi_ip_text
+		_port_input.text = _wifi_port_text
+
+
+func _refresh_link_ui() -> void:
+	var usb := _selected_link == LINK_USB
+	for link_id in _link_buttons:
+		_set_choice_selected(_link_buttons[link_id] as Button, str(link_id) == _selected_link)
+	if _usb_hint_label != null:
+		_usb_hint_label.visible = usb
+	if _ip_input != null:
+		if usb:
+			_ip_input.editable = false
+			_ip_input.release_focus()
+		_ip_input.focus_mode = Control.FOCUS_NONE if usb else Control.FOCUS_ALL
+		_ip_input.modulate = Color(1, 1, 1, 0.6) if usb else Color(1, 1, 1, 1)
+	if usb:
+		_hide_ip_dropdown()
+	_refresh_protocol_buttons()
+	_refresh_ip_hint()
+
+
 func _on_protocol_pressed(protocol: String) -> void:
+	if _selected_link == LINK_USB:
+		# Locked to Operator; the stored WiFi protocol choice is untouched.
+		_refresh_protocol_buttons()
+		return
 	var next_protocol := _normalized_protocol(protocol)
 	if next_protocol == _selected_protocol:
 		return
@@ -1760,8 +1954,12 @@ func _refresh_video_protocol_ui() -> void:
 
 
 func _refresh_protocol_buttons() -> void:
+	var usb := _selected_link == LINK_USB
+	var shown := _effective_protocol()
 	for protocol in _protocol_buttons:
-		_set_choice_selected(_protocol_buttons[protocol], protocol == _selected_protocol)
+		var button: Button = _protocol_buttons[protocol]
+		button.disabled = usb
+		_set_choice_selected(button, protocol == shown)
 	_refresh_xrobot_toolkit_controls()
 	refresh_keyboard()
 
@@ -1769,7 +1967,7 @@ func _refresh_protocol_buttons() -> void:
 func _refresh_xrobot_toolkit_controls() -> void:
 	var robot_authored_blueprint := (
 		_target_scope == DEFAULT_TARGET_SCOPE
-		and _selected_protocol == PROTOCOL_OPERATOR
+		and _effective_protocol() == PROTOCOL_OPERATOR
 	)
 	for legacy_toggle in [
 		_video_face_toggle,
@@ -1817,6 +2015,11 @@ func set_tracking_status(report: Dictionary, optional_report: Dictionary = {}) -
 
 ## XRoboToolkit compatibility rides Pico vendor APIs, so only Pico builds may
 ## offer or keep it; anywhere else the setting normalizes back to Operator.
+## The wire protocol Connect would use: the wired link is Operator-only.
+func _effective_protocol() -> String:
+	return PROTOCOL_OPERATOR if _selected_link == LINK_USB else _selected_protocol
+
+
 static func _xrt_available() -> bool:
 	return PicoPlatformAdapter.is_pico_build()
 

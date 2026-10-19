@@ -101,7 +101,7 @@ and `media_down`, never `SensorFrame`s.
 | `components/sinks/` (RefCounted) | `live_push_sink.gd` (OLCP `media_up`), `xr_state_sink.gd` (XrStateFrame encoder) alongside `sinks/spatialmp4`, `sinks/upload`, `sinks/robot_control` |
 | `components/views/` (Node3D) | `dense_map_view.gd`, mounted under a Blueprint `dense_map` external view or as the ingest minimap |
 | `components/permissions/` (RefCounted) | `permission_table.gd` (category to policy, grants remembered per host and declaration hash), `stream_planner.gd` (declaration x local limits x permission x advertised capability), `endpoint_registry.gd`, `endpoint_verifier.gd` |
-| `session/` | `host_session.gd` (1:1; the only place ctrl commands are sent and received), `host_discovery.gd`, `ingest_session.gd` (N:1) |
+| `session/` | `host_session.gd` (1:1; the only place ctrl commands are sent and received), `host_discovery.gd`, `usb_link_session.gd` (wired-link connection intent and retry owner), `ingest_session.gd` (N:1) |
 
 Declarations and permissions only enter `StreamPlanner`; it only decides what
 to connect and never touches data.
@@ -379,6 +379,40 @@ Blueprint widgets are suspended and the Revo2 palm unlock re-locks while the
 page is open. The bottom action closes the page and saves display
 preferences, never the endpoint: launch auto-connect only targets an endpoint
 that `Connect` saved.
+
+### Outside Robot wired (USB) link
+
+Outside settings offer `WiFi` (the original discovery/address behaviour) and
+`Wired (USB)`, persisted by `Connect` as `link=wifi|usb` in
+`teleop_settings.cfg`. A config without `link`, and a fresh install, stay on
+WiFi; nothing is inferred from a loopback address. The saved `ip`/`port`/
+`protocol` always describe the WiFi target; USB keeps its own `usb_port`
+(default 63901), so switching links never overwrites the WiFi endpoint.
+
+USB resolves to `127.0.0.1:<usb_port>` with the Operator protocol (the page
+locks the protocol row and says so; XRoboToolkit and Inside Robot have no USB
+path). The robot side owns adb, device selection and every `adb reverse`
+mapping (control port, TCP 63903, the descriptor's TCP video port); the app
+never runs adb. A confirmed USB link skips the discovery window, the
+confirmation prompt and `show_on_launch`; discovery and old launch timers can
+never retarget it. `HostSession.usb_link` pins telemetry to TCP 63903 and video
+to the descriptor's TCP port on loopback: no UDP, no discovery port, no manual
+video override; a feed without a TCP port is reported unavailable.
+
+`UsbLinkSession` is the single owner of the USB connection intent: the first
+attempt is immediate, then failures, timeouts and drops retry after 1 s, 2 s,
+then 3 s (cap) with no attempt limit, one attempt and one timer at a time. An
+open socket is only "connecting" (adb accepts it even when nothing listens);
+the back-off resets when the DeviceDescriptor is accepted. A socket without a
+handshake is dropped after the single-attempt budget (10 s). Operator
+`Disconnect` pauses the intent until `Connect`; switching link, scope,
+protocol or port, and Teleop exit cancel it. Retries go through the ordinary
+connect path but never call `rearm_tracking()`: only an explicit Connect or the
+launch start releases the tracking latch, and the existing disconnect
+freeze/clear and per-descriptor control-mode reset still apply. The local
+state ("USB wired · waiting/connecting/retrying/connected/disconnected") is
+shown in the settings status and as a local notice on the session status bar,
+which needs no video frame and yields to host-published status.
 
 `Display` options are the live view rather than a staged form, so each applies
 and persists the moment it is flipped. `Show VR Pose` renders the canonical

@@ -211,6 +211,27 @@
       "script": "res://tests/unit/teleop/udp_video_transport_test.gd"
     },
     {
+      "id": "teleop.usb_link_session",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/usb_link_session_test.gd"
+    },
+    {
+      "id": "teleop.usb_link_transport",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/usb_link_transport_test.gd"
+    },
+    {
+      "id": "teleop.usb_link_controller",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "app/modes",
+      "script": "res://tests/unit/teleop/usb_link_controller_test.gd"
+    },
+    {
       "id": "teleop.stale_frame_gate",
       "level": "unit",
       "suite": "teleop.lifecycle",
@@ -261,6 +282,14 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/teleop_settings_scope_test.gd"
+    },
+    {
+      "id": "teleop.usb_link_settings",
+      "level": "device",
+      "suite": "teleop.settings",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/usb_link_settings_test.gd"
     },
     {
       "id": "teleop.inside_robot_start",
