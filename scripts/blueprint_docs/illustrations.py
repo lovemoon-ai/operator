@@ -655,3 +655,16 @@ def draw_dense_map():
 def render_all() -> dict[str, tuple[str, str]]:
     return {name.removeprefix("draw_"): func() for name, func in globals().items()
             if name.startswith("draw_") and callable(func)}
+
+def draw_controller_model():
+    body = '<g opacity="0.4">' + controller(190, 130, 1.5) + controller(300, 130, 1.5) + '</g>'
+    body += tag(240, 55, "historical pose + profile", point=(240, 115))
+    body += text(240, 260, "Offline mesh · host decides resume")
+    return svg(body, "controller_model pause ghosts"), "Independent translucent controller snapshots."
+
+
+def draw_hand_model():
+    body = '<g opacity="0.4">' + hand(185, 160, 1.4) + hand(320, 160, 1.4) + '</g>'
+    body += tag(240, 52, "26 spatial joints × 7", point=(250, 120))
+    body += text(240, 260, "Historical skin · no live tracker override")
+    return svg(body, "hand_model pause ghosts"), "Skinned historical hands; each instance retains its own pose."

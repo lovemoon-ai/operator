@@ -11,6 +11,9 @@ signal external_view_changed(
 	properties: Dictionary,
 )
 
+const InputModelScript := preload("res://scripts/blueprint/input_model_view.gd")
+const InputModelContext := preload("res://scripts/blueprint/input_model_context.gd")
+const InputModelCatalog := preload("res://scripts/blueprint/input_model_catalog.gd")
 const RobotModelScript := preload("res://scripts/blueprint/robot_model_view.gd")
 const GroundGridScript := preload("res://scripts/blueprint/ground_grid.gd")
 const ModelLightingScript := preload("res://scripts/blueprint/model_lighting.gd")
@@ -35,6 +38,16 @@ const ANCHOR_IMPLEMENTATIONS := {
 	"right_palm": "hand",
 }
 const NODE_IMPLEMENTATIONS := {
+	"controller_model": {
+		"properties": ["visible", "settings_label", "side", "model", "opacity", "smoothing_ms"],
+		"bindings": ["visible", "pose", "profile", "color"],
+		"events": [],
+	},
+	"hand_model": {
+		"properties": ["visible", "settings_label", "side", "opacity", "smoothing_ms"],
+		"bindings": ["visible", "joints", "color"],
+		"events": [],
+	},
 	"ground_grid": {
 		"properties": ["visible", "settings_label", "size", "spacing", "major_every", "line_width", "color", "major_color", "placement_target"],
 		"bindings": ["visible"],
@@ -111,6 +124,7 @@ const MENU_IMPLEMENTATIONS := {
 }
 const RUNTIME_REVISION := 2
 
+var _ghost_context: RefCounted = InputModelContext.new()
 var _origin: XROrigin3D
 var asset_host := "" # Supplied by the connected transport, never by Blueprint.
 var _camera: XRCamera3D
@@ -155,6 +169,12 @@ func configure(
 	_left_controller = left_controller
 	_right_controller = right_controller
 	_tracking_provider = tracking_provider
+	_ghost_context.call("configure", _origin, _tracking_provider)
+	var xr_interface := XRServer.find_interface("OpenXR")
+	if xr_interface != null and xr_interface.has_signal("pose_recentered"):
+		var callback := Callable(self, "_invalidate_ghost_space")
+		if not xr_interface.is_connected("pose_recentered", callback):
+			xr_interface.connect("pose_recentered", callback)
 	_external_view_implementations.clear()
 	for implementation in external_view_implementations:
 		_external_view_implementations.append(str(implementation))
@@ -324,6 +344,8 @@ func clear() -> void:
 	_last_state_sequence = 0
 	_last_state_received_us = 0
 	_local_view_offsets.clear()
+	_ghost_context = InputModelContext.new()
+	_ghost_context.call("configure", _origin, _tracking_provider)
 	_event_sequence = 0
 	set_process(false)
 	menu_changed.emit()
@@ -430,11 +452,35 @@ func component_visible(component_id: String) -> bool:
 	return node != null and node.visible
 
 
+func _invalidate_ghost_space() -> void:
+	_ghost_context.call("invalidate")
+	var affected := false
+	for entry_v in _components.values():
+		var entry: Dictionary = entry_v
+		if str(entry.get("implementation", "")) in ["controller_model", "hand_model"]:
+			var ghost := entry.get("node") as Node3D
+			if ghost != null:
+				ghost.call("invalidate_space")
+				affected = true
+	if affected:
+		warning_raised.emit("Pause ghosts invalidated by reference-space/recenter change; republish Blueprint revision and valid snapshots")
+
+
+func _poll_ghost_context() -> void:
+	if bool(_ghost_context.call("poll")):
+		_invalidate_ghost_space()
+
+
 func _process(delta: float) -> void:
+	_poll_ghost_context()
 	_frame_hand_joints.clear()
 	for entry_v in _dynamic_components:
 		var entry := entry_v as Dictionary
 		_update_anchor(entry)
+		if str(entry.get("implementation", "")) in ["controller_model", "hand_model"]:
+			var ghost := entry.get("node") as Node3D
+			if ghost != null and ghost.visible:
+				ghost.call("tick", delta)
 		if str(entry.get("implementation", "")) == "status_lamp":
 			_update_lamp(entry)
 	_frame_hand_joints.clear()
@@ -469,6 +515,14 @@ func _create_component(spec: Dictionary) -> Dictionary:
 		entry["menu"] = true
 		return entry # Declarations never allocate panels or input listeners.
 	match implementation:
+		"controller_model", "hand_model":
+			node = InputModelScript.new()
+			node.name = "BlueprintInput_%s" % str(spec.get("id", ""))
+			node.connect("warning_raised", func(message: String) -> void: warning_raised.emit(message))
+			var configured: bool = node.call("configure", implementation, properties, _ghost_context)
+			if not configured:
+				node.free()
+				return {}
 		"ground_grid":
 			node = GroundGridScript.new()
 			node.name = "BlueprintGroundGrid_%s" % str(spec.get("id", ""))
@@ -517,7 +571,7 @@ func _create_component(spec: Dictionary) -> Dictionary:
 	add_child(node)
 	entry["node"] = node
 	entry["local_transform"] = _parse_transform(BlueprintContract.resolved_transform(spec))
-	if implementation == "status_lamp" or BlueprintContract.resolved_anchor(spec) != "world":
+	if implementation in ["status_lamp", "controller_model", "hand_model"] or BlueprintContract.resolved_anchor(spec) != "world":
 		_dynamic_components.append(entry)
 	elif implementation != "fingertip_tactile":
 		_update_anchor(entry)
@@ -642,6 +696,15 @@ func _refresh_component(entry: Dictionary) -> void:
 	else:
 		_update_anchor(entry)
 	match implementation:
+		"controller_model", "hand_model":
+			_poll_ghost_context()
+			if bool(_ghost_context.get("invalidated")):
+				node.call("invalidate_space")
+			else:
+				node.call("update_sample",
+					_bound_value(spec, "pose" if implementation == "controller_model" else "joints", null),
+					_bound_value(spec, "profile", ""),
+					_parse_color(_bound_value(spec, "color", Color.WHITE), Color.WHITE))
 		"model_lighting":
 			node.call("update_lighting", float(_bound_value(spec, "key_energy", properties["key_energy"])),
 				float(_bound_value(spec, "fill_energy", properties["fill_energy"])),
@@ -923,6 +986,7 @@ func recenter_robot(distance: float = 2.0) -> bool:
 	var shift_v: Variant = front_translation(_camera.global_transform, current, distance)
 	if not shift_v is Vector3:
 		return false
+	_invalidate_ghost_space()
 	_local_view_offsets[target] = Vector3(_local_view_offsets.get(target, Vector3.ZERO)) + (shift_v as Vector3)
 	_update_anchor(_components[target])
 	for entry_v in _components.values():

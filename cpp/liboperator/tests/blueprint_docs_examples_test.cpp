@@ -95,6 +95,72 @@ int main() {
 }
 }  // namespace model_lighting
 
+namespace controller_model {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.controller",
+        "type": "controller_model",
+        "properties": {"side": "left", "model": "auto"},
+        "bindings": {
+            "pose": "pause.left.pose",
+            "profile": "pause.left.profile",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+      "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace controller_model
+
+namespace hand_model {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.hand",
+        "type": "hand_model",
+        "properties": {"side": "left"},
+        "bindings": {
+            "joints": "pause.left.joints",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.joints": [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace hand_model
+
 namespace robot_model {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -591,6 +657,8 @@ int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
   if (model_lighting::main() != 0) return 1;
+  if (controller_model::main() != 0) return 1;
+  if (hand_model::main() != 0) return 1;
   if (robot_model::main() != 0) return 1;
   if (label::main() != 0) return 1;
   if (status_lamp::main() != 0) return 1;

@@ -157,6 +157,12 @@ def _validate_value(name: str, value: Any, field_spec: Mapping[str, Any]) -> Non
     length = field_spec.get("length")
     if length is not None and len(value) != int(length):
         raise ValueError(f"Blueprint field {name!r} must contain {length} items")
+    if field_spec.get("pose_array"):
+        if any(abs(float(v)) > 100000 for v in value):
+            raise ValueError(f"Blueprint field {name!r} exceeds pose numeric bounds")
+        for offset in range(0, len(value), 7):
+            if sum(float(v) ** 2 for v in value[offset + 3:offset + 7]) < 1e-12:
+                raise ValueError(f"Blueprint field {name!r} has a zero quaternion")
     max_length = field_spec.get("max_length")
     if max_length is not None and len(value) > int(max_length):
         raise ValueError(f"Blueprint field {name!r} must contain at most {max_length} items")
@@ -412,6 +418,124 @@ class BlueprintComponent:
             bindings=bindings,
             user_overridable=user_overridable,
         )
+
+    @classmethod
+    def controller_model(
+        cls, id: str, *, side: str, pose_binding: str,
+        model: str = "auto", opacity: float = 0.4, smoothing_ms: float = 40,
+        profile_binding: str | None = None, color_binding: str | None = None,
+        visible_binding: str | None = None,
+        transform: BlueprintTransform | None = None,
+        properties: Mapping[str, Any] | None = None,
+        user_overridable: bool | None = None,
+    ) -> "BlueprintComponent":
+        """Offline translucent controller ghost at a historical xr_state pose.
+
+        World anchor only; same-side multiple instances are independent.
+        side is left/right. model IDs: auto, pico_4, pico_4_ultra, quest_2,
+        quest_3, quest_3s, quest_pro, generic. Explicit model wins; auto uses
+        nonempty bound profile first, then that side's runtime profile, then
+        generic. Bind the full OpenXR profile captured with the pause pose,
+        never a WebXR asset ID. Shared profiles cannot identify every hardware
+        generation; specify model when known. Explicit/runtime mismatches keep
+        the requested mesh and report approximate registration.
+
+        pose is exactly [x,y,z,qx,qy,qz,qw], metres and the same action/space
+        as xr_state.controllers[side].pose, not the UI ray. The APK applies
+        inverse(reported_runtime) * grip_runtime from valid same-tick poses.
+        No host grip conversion/offset is needed. A captured relation is frozen
+        per instance/profile/space/session. Without it the mesh is placed at
+        the reported pose and marked approximate, never following live hands.
+
+        Color defaults to white and multiplies texture RGB. Final alpha is
+        texture alpha * material alpha * color alpha * opacity.
+        opacity is 0..1 (default .4). No shadows, depth writes, collisions or
+        input interception; actual visual occlusion/alignment needs device QA.
+        smoothing_ms is 0..1000 (default 40): render-frame exponential position
+        interpolation and shortest-arc slerp. Zero and the first sample snap.
+
+        A valid static target persists without sample tokens or stale expiry,
+        including tracking loss. Bad arrays/nonfinite/zero quaternions do not
+        replace valid targets. Hiding/suspension preserves the instance target;
+        replacement/clear/disconnect destroys it. Space changes invalidate
+        targets until a new Blueprint revision/snapshot. Component transform
+        left-multiplies the bound world pose; identity reproduces xr_state
+        without applying XROrigin twice.
+
+        New SDK support does not imply old APK support. Use the dedicated
+        blueprint_pause_ghost_v1 capability or explicit lines/models mode
+        with a verified installed APK. Retain legacy lines for old APKs.
+        Render-only: matching, safety and resume remain host-owned.
+        """
+        if side not in ("left", "right"):
+            raise ValueError("side must be left or right")
+        if model not in ("auto", "pico_4", "pico_4_ultra", "quest_2",
+                          "quest_3", "quest_3s", "quest_pro", "generic"):
+            raise ValueError("unsupported controller model")
+        props = dict(properties or {})
+        props.update(side=side, model=model, opacity=opacity, smoothing_ms=smoothing_ms)
+        bindings = {"pose": pose_binding}
+        bindings.update({key: value for key, value in dict(
+            profile=profile_binding, color=color_binding, visible=visible_binding
+        ).items() if value})
+        return cls(id=id, type="controller_model",
+                   transform=transform or BlueprintTransform(), properties=props,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
+    def hand_model(
+        cls, id: str, *, side: str, joints_binding: str,
+        opacity: float = 0.4, smoothing_ms: float = 40,
+        color_binding: str | None = None, visible_binding: str | None = None,
+        transform: BlueprintTransform | None = None,
+        properties: Mapping[str, Any] | None = None,
+        user_overridable: bool | None = None,
+    ) -> "BlueprintComponent":
+        """Offline skinned hand ghost driven only by this instance's history.
+
+        World anchor only; left/right and same-side instances are independent.
+        joints is exactly 182 numbers: 26 spatial poses [x,y,z,qx,qy,qz,qw],
+        in xr_state.hands tracking space, metres. OpenXR order: palm=0,
+        wrist=1; thumb metacarpal/proximal/distal/tip=2..5; index metacarpal/
+        proximal/intermediate/distal/tip=6..10; middle=11..15; ring=16..20;
+        little=21..25. These are spatial poses, never parent-local rotations.
+        The APK converts to skeleton parent-local poses with imported inverse
+        binds and handedness mapping. It never modifies the live tracker or
+        uses a live XRHandModifier3D to drive historical instances.
+
+        No validity mask: capture only all 26 valid positions AND orientations.
+        Never zero-pad lost joints. Keep the historical snapshot through
+        subsequent live tracking loss. Until a complete snapshot exists,
+        publish visible=false and omit joints.
+
+        Color defaults to white and multiplies texture RGB; final alpha is
+        texture alpha * material alpha * color alpha * opacity.
+        opacity is 0..1, default .4. No shadows, depth writes, collisions or
+        input interception. smoothing_ms is 0..1000, default 40: render-frame
+        exponential position interpolation/shortest-arc slerp; zero and the
+        first sample snap. Static targets have no sample/stale expiry.
+        Bad lengths/nonfinite/zero quaternions retain valid targets.
+
+        Component transform left-multiplies each spatial joint pose; the APK
+        maps tracking space to scene world once, with identity preserving the
+        xr_state.hands space. Space/origin changes invalidate targets until a
+        new Blueprint revision/snapshot. Hiding/suspension preserves targets;
+        replacement/clear/disconnect destroys them.
+        Use blueprint_pause_ghost_v1 or verified explicit models/lines mode,
+        not local retain_supported, to select legacy lines on old APKs.
+        Matching, safety and resume remain host-owned.
+        """
+        if side not in ("left", "right"):
+            raise ValueError("side must be left or right")
+        props = dict(properties or {})
+        props.update(side=side, opacity=opacity, smoothing_ms=smoothing_ms)
+        bindings = {"joints": joints_binding}
+        bindings.update({key: value for key, value in dict(
+            color=color_binding, visible=visible_binding
+        ).items() if value})
+        return cls(id=id, type="hand_model",
+                   transform=transform or BlueprintTransform(), properties=props,
+                   bindings=bindings, user_overridable=user_overridable)
 
     @classmethod
     def label(

@@ -1,0 +1,864 @@
+{
+  "feature": "Blueprint controller_model / hand_model pause ghosts",
+  "status": "implementation_candidate_device_acceptance_pending",
+  "source_commit": "84da5c27f265dcf69e1174af403b8102eed62d67",
+  "source_branch": "e462c7",
+  "base_main": "7a932917b0b6ffb249c337e4b7f9ff6d7f33ebd2",
+  "sdk_version": "1.1.0-rc.1",
+  "publishable": false,
+  "published": false,
+  "capability": "blueprint_pause_ghost_v1",
+  "spec_sha256": "983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa",
+  "artifact_root": "ubuntu:/home/duino/operator-sdk-artifacts/e462c7/84da5c27f265dcf69e1174af403b8102eed62d67",
+  "recorded_at_utc": "2026-10-26T07:33:50.879999+00:00",
+  "checks": {
+    "python_blueprint_docs_and_ghosts": {
+      "result": "pass",
+      "tests": 36,
+      "subtests": 268,
+      "log": "logs/python-final.log",
+      "command": "PYTHONPATH=python python/.venv/bin/python -m pytest python/tests/test_blueprint.py python/tests/test_blueprint_docs.py python/tests/test_blueprint_pause_ghost.py --no-cov -q"
+    },
+    "rust_operator_xr_and_teleop_protocol": {
+      "result": "pass",
+      "tests": 96,
+      "log": "logs/rust-final.log",
+      "command": "cargo test --manifest-path rust/Cargo.toml -p operator-xr -p teleop-protocol"
+    },
+    "liboperator_cmake_ctest": {
+      "result": "pass",
+      "tests": 5,
+      "log": "logs/ctest-final.log"
+    },
+    "generators_assets_versions_xr_features_manifests_mujoco_package": {
+      "result": "pass",
+      "log": "logs/static.log",
+      "commands": [
+        "python3 scripts/generate_blueprint_spec.py --check",
+        "python3 scripts/generate_blueprint_docs.py --check",
+        "python3 scripts/import_blueprint_input_models.py --check",
+        "python3 scripts/version.py check",
+        "python3 cicd/validate_xr_features.py",
+        "python3 cicd/validate_xr_test_manifests.py",
+        "bash cicd/03_godot_mujoco_static.sh"
+      ]
+    },
+    "fresh_python_wheel_install_native_spec_and_publish": {
+      "result": "pass",
+      "log": "logs/wheel-install.log"
+    },
+    "independent_rust_archived_source_consumer_offline_locked": {
+      "result": "pass",
+      "log": "logs/rust-consumer.log"
+    },
+    "independent_cpp_installed_package_consumer": {
+      "result": "pass",
+      "log": "logs/cpp-consumer.log"
+    },
+    "exports": {
+      "pico": {
+        "result": "pass",
+        "command": "make -C xr build-pico",
+        "strict_script_error_matches": 0,
+        "log": "logs/build-pico-candidate.log"
+      },
+      "quest": {
+        "result": "pass",
+        "command": "make -C xr build-quest",
+        "strict_script_error_matches": 0,
+        "log": "logs/build-quest-candidate.log"
+      },
+      "pico_test": {
+        "result": "pass",
+        "command": "make -C xr build-pico-test",
+        "strict_script_error_matches": 0,
+        "log": "logs/build-pico-test-candidate.log"
+      }
+    },
+    "apk_offline_resource_and_source_audit": {
+      "result": "pass",
+      "log": "logs/apk-bundle-audit.json"
+    }
+  },
+  "apks": {
+    "pico": {
+      "path": "apks/pico/Operator.apk",
+      "sha256": "f7a304fdc8b9a69725174f917a9bc5112a38b98e55eeaf26bc99e301f72f913f",
+      "package": "package: name='com.lovemoon.operator' versionCode='467' versionName='1.1.0-rc.1' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+      "build_info": "[build]\n\ncommit=\"84da5c2\"\ntime=1792999060\n",
+      "resources": [
+        {
+          "model": "pico_4",
+          "side": "left",
+          "source_sha256": "0a0cc5101dcc192e30007db6fdcf7bd1a04b2c08bd7c05add8608138f30adb53",
+          "packed_scene": ".godot/imported/pico_4_left.glb-2242a8f8a7d5bdfb95fe03569d47b6b9.scn",
+          "packed_scene_sha256": "b634fb804b00642c3ac667ee6dd74a6ec1a039ae745ac87c8c514c9131fdae93"
+        },
+        {
+          "model": "pico_4",
+          "side": "right",
+          "source_sha256": "5b5e334bd9b4ea764e88ddf9ed37183e7d56d01d8493bd50273d9dfae8cc5460",
+          "packed_scene": ".godot/imported/pico_4_right.glb-405ffbef77ff3197bfdd38e33cafac28.scn",
+          "packed_scene_sha256": "4df3dc239f95e2b7d55470a571c65db0eb896a7f1b7abc0bd09857760d243fa5"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "left",
+          "source_sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+          "packed_scene": ".godot/imported/pico_4_ultra_left.glb-40c1a5ea8e6380f9b7942ce4de0b6c6d.scn",
+          "packed_scene_sha256": "608383e282afc00c699398148f1238825fde6459f61517979d4d3a402e3a4fd6"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "right",
+          "source_sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+          "packed_scene": ".godot/imported/pico_4_ultra_right.glb-c6eb830c98dedacedb3bd8ec37873b60.scn",
+          "packed_scene_sha256": "caeb8cbe9e09ef02009cc15ea38f755cda571e155ce6cb8110a72c8940272441"
+        },
+        {
+          "model": "quest_2",
+          "side": "left",
+          "source_sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+          "packed_scene": ".godot/imported/quest_2_left.glb-0ec787dae5361eaf3bea97a7c276a8bb.scn",
+          "packed_scene_sha256": "7e80b75205438eb004890887300e738df7d64f70495d5c5b6452ae012899fc7d"
+        },
+        {
+          "model": "quest_2",
+          "side": "right",
+          "source_sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+          "packed_scene": ".godot/imported/quest_2_right.glb-af5c38fc01ff5e60f8fcad7cd2fe50dd.scn",
+          "packed_scene_sha256": "06ed4b7c7f4f9967e7e60aa1eaf255e394a8d128479c72b16807ade7060ddc45"
+        },
+        {
+          "model": "quest_3",
+          "side": "left",
+          "source_sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+          "packed_scene": ".godot/imported/quest_3_left.glb-3ef9653cc7b6fc58a404c66039d62d00.scn",
+          "packed_scene_sha256": "f3f5b7a9a8b45ed59af120c74fd1a4be543522d402257fc65e23cc0df01df399"
+        },
+        {
+          "model": "quest_3",
+          "side": "right",
+          "source_sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+          "packed_scene": ".godot/imported/quest_3_right.glb-61b76db809f3e31f64e1a3680614232e.scn",
+          "packed_scene_sha256": "476f235b3bfa2c623e825f80895aa7bbd2b01f417ceed93dc194ac5af4823a6f"
+        },
+        {
+          "model": "quest_3s",
+          "side": "left",
+          "source_sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+          "packed_scene": ".godot/imported/quest_3s_left.glb-04dd7e71e7572fcf863abf4c46f129f2.scn",
+          "packed_scene_sha256": "d48536827b35a283b81a88551d19d4a7095e502d76b5812e69fdf8cbafa14bee"
+        },
+        {
+          "model": "quest_3s",
+          "side": "right",
+          "source_sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+          "packed_scene": ".godot/imported/quest_3s_right.glb-d0f1322639892428204941ea6f6a0aab.scn",
+          "packed_scene_sha256": "490d39256936af7dc6003645723da7bad95602e0e9e4e20ae2f89ad9ec48c4d5"
+        },
+        {
+          "model": "quest_pro",
+          "side": "left",
+          "source_sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+          "packed_scene": ".godot/imported/quest_pro_left.glb-7030f5fe580b19f381457b4d3bfdeea7.scn",
+          "packed_scene_sha256": "efc4db7417a9b2a7e82a1ad593cf1d8e30a24f2acb6b1f3af897b09aa9788c05"
+        },
+        {
+          "model": "quest_pro",
+          "side": "right",
+          "source_sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+          "packed_scene": ".godot/imported/quest_pro_right.glb-4becf0ee8d6d404d92e1d3ca089b48c7.scn",
+          "packed_scene_sha256": "543b4603181c96f3f8153c950bcaa0b6b438c519671673d0e2ab070c8aed0307"
+        },
+        {
+          "model": "generic",
+          "side": "left",
+          "source_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+          "packed_scene": ".godot/imported/generic_left.glb-cb62cdb385cfebbc53ce0a4d22d4e045.scn",
+          "packed_scene_sha256": "03196a96acd281818c1b96507dfec6202fdbf2fb977d41143ee2b1dd47715033"
+        },
+        {
+          "model": "generic",
+          "side": "right",
+          "source_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+          "packed_scene": ".godot/imported/generic_right.glb-f4d5d6be25a2133c84a7660447f4ee34.scn",
+          "packed_scene_sha256": "78b6d441b992b469e3b13e4366df78bce8738bdfb3a49b7c3cf1808243e718fd"
+        },
+        {
+          "model": "hand",
+          "side": "left",
+          "source_sha256": "bc67783144944ea1cda54d9247885825ea5fb9d4651469fe7d00be517a5c2b87",
+          "packed_scene": ".godot/imported/hand_left.glb-a740f60ed549b04861506e1158fba0de.scn",
+          "packed_scene_sha256": "79915a0203f1e6bd8438b8e6c0ef00f97e10791a8d6549313a005d2120adac19"
+        },
+        {
+          "model": "hand",
+          "side": "right",
+          "source_sha256": "291790c14f7f88a7f9bd35330c47392ed8e8d395ae6728f4bb7089f1bc1f2b96",
+          "packed_scene": ".godot/imported/hand_right.glb-db6861efd51bd9376995ab653a56164d.scn",
+          "packed_scene_sha256": "9b8d051818ed66ac7bee7d8de9b0c3dc3b9d9c1036e7d7b7c9292a694a9164ed"
+        }
+      ]
+    },
+    "quest": {
+      "path": "apks/quest/Operator.apk",
+      "sha256": "a3f1eb0c329910248ddc1ce3e68a6e2d98dfda5f75293c3a22fd8b0f8e635680",
+      "package": "package: name='com.lovemoon.operator' versionCode='467' versionName='1.1.0-rc.1' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+      "build_info": "[build]\n\ncommit=\"84da5c2\"\ntime=1792999340\n",
+      "resources": [
+        {
+          "model": "pico_4",
+          "side": "left",
+          "source_sha256": "0a0cc5101dcc192e30007db6fdcf7bd1a04b2c08bd7c05add8608138f30adb53",
+          "packed_scene": ".godot/imported/pico_4_left.glb-2242a8f8a7d5bdfb95fe03569d47b6b9.scn",
+          "packed_scene_sha256": "b634fb804b00642c3ac667ee6dd74a6ec1a039ae745ac87c8c514c9131fdae93"
+        },
+        {
+          "model": "pico_4",
+          "side": "right",
+          "source_sha256": "5b5e334bd9b4ea764e88ddf9ed37183e7d56d01d8493bd50273d9dfae8cc5460",
+          "packed_scene": ".godot/imported/pico_4_right.glb-405ffbef77ff3197bfdd38e33cafac28.scn",
+          "packed_scene_sha256": "4df3dc239f95e2b7d55470a571c65db0eb896a7f1b7abc0bd09857760d243fa5"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "left",
+          "source_sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+          "packed_scene": ".godot/imported/pico_4_ultra_left.glb-40c1a5ea8e6380f9b7942ce4de0b6c6d.scn",
+          "packed_scene_sha256": "608383e282afc00c699398148f1238825fde6459f61517979d4d3a402e3a4fd6"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "right",
+          "source_sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+          "packed_scene": ".godot/imported/pico_4_ultra_right.glb-c6eb830c98dedacedb3bd8ec37873b60.scn",
+          "packed_scene_sha256": "caeb8cbe9e09ef02009cc15ea38f755cda571e155ce6cb8110a72c8940272441"
+        },
+        {
+          "model": "quest_2",
+          "side": "left",
+          "source_sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+          "packed_scene": ".godot/imported/quest_2_left.glb-0ec787dae5361eaf3bea97a7c276a8bb.scn",
+          "packed_scene_sha256": "7e80b75205438eb004890887300e738df7d64f70495d5c5b6452ae012899fc7d"
+        },
+        {
+          "model": "quest_2",
+          "side": "right",
+          "source_sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+          "packed_scene": ".godot/imported/quest_2_right.glb-af5c38fc01ff5e60f8fcad7cd2fe50dd.scn",
+          "packed_scene_sha256": "06ed4b7c7f4f9967e7e60aa1eaf255e394a8d128479c72b16807ade7060ddc45"
+        },
+        {
+          "model": "quest_3",
+          "side": "left",
+          "source_sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+          "packed_scene": ".godot/imported/quest_3_left.glb-3ef9653cc7b6fc58a404c66039d62d00.scn",
+          "packed_scene_sha256": "f3f5b7a9a8b45ed59af120c74fd1a4be543522d402257fc65e23cc0df01df399"
+        },
+        {
+          "model": "quest_3",
+          "side": "right",
+          "source_sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+          "packed_scene": ".godot/imported/quest_3_right.glb-61b76db809f3e31f64e1a3680614232e.scn",
+          "packed_scene_sha256": "476f235b3bfa2c623e825f80895aa7bbd2b01f417ceed93dc194ac5af4823a6f"
+        },
+        {
+          "model": "quest_3s",
+          "side": "left",
+          "source_sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+          "packed_scene": ".godot/imported/quest_3s_left.glb-04dd7e71e7572fcf863abf4c46f129f2.scn",
+          "packed_scene_sha256": "d48536827b35a283b81a88551d19d4a7095e502d76b5812e69fdf8cbafa14bee"
+        },
+        {
+          "model": "quest_3s",
+          "side": "right",
+          "source_sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+          "packed_scene": ".godot/imported/quest_3s_right.glb-d0f1322639892428204941ea6f6a0aab.scn",
+          "packed_scene_sha256": "490d39256936af7dc6003645723da7bad95602e0e9e4e20ae2f89ad9ec48c4d5"
+        },
+        {
+          "model": "quest_pro",
+          "side": "left",
+          "source_sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+          "packed_scene": ".godot/imported/quest_pro_left.glb-7030f5fe580b19f381457b4d3bfdeea7.scn",
+          "packed_scene_sha256": "efc4db7417a9b2a7e82a1ad593cf1d8e30a24f2acb6b1f3af897b09aa9788c05"
+        },
+        {
+          "model": "quest_pro",
+          "side": "right",
+          "source_sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+          "packed_scene": ".godot/imported/quest_pro_right.glb-4becf0ee8d6d404d92e1d3ca089b48c7.scn",
+          "packed_scene_sha256": "543b4603181c96f3f8153c950bcaa0b6b438c519671673d0e2ab070c8aed0307"
+        },
+        {
+          "model": "generic",
+          "side": "left",
+          "source_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+          "packed_scene": ".godot/imported/generic_left.glb-cb62cdb385cfebbc53ce0a4d22d4e045.scn",
+          "packed_scene_sha256": "03196a96acd281818c1b96507dfec6202fdbf2fb977d41143ee2b1dd47715033"
+        },
+        {
+          "model": "generic",
+          "side": "right",
+          "source_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+          "packed_scene": ".godot/imported/generic_right.glb-f4d5d6be25a2133c84a7660447f4ee34.scn",
+          "packed_scene_sha256": "78b6d441b992b469e3b13e4366df78bce8738bdfb3a49b7c3cf1808243e718fd"
+        },
+        {
+          "model": "hand",
+          "side": "left",
+          "source_sha256": "bc67783144944ea1cda54d9247885825ea5fb9d4651469fe7d00be517a5c2b87",
+          "packed_scene": ".godot/imported/hand_left.glb-a740f60ed549b04861506e1158fba0de.scn",
+          "packed_scene_sha256": "79915a0203f1e6bd8438b8e6c0ef00f97e10791a8d6549313a005d2120adac19"
+        },
+        {
+          "model": "hand",
+          "side": "right",
+          "source_sha256": "291790c14f7f88a7f9bd35330c47392ed8e8d395ae6728f4bb7089f1bc1f2b96",
+          "packed_scene": ".godot/imported/hand_right.glb-db6861efd51bd9376995ab653a56164d.scn",
+          "packed_scene_sha256": "9b8d051818ed66ac7bee7d8de9b0c3dc3b9d9c1036e7d7b7c9292a694a9164ed"
+        }
+      ]
+    },
+    "pico_test": {
+      "path": "apks/pico_test/Operator.apk",
+      "sha256": "1a147730d72a7abfb7d697752a0d3ff53362050118472754b23006bc6563030f",
+      "package": "package: name='com.lovemoon.operator' versionCode='467' versionName='1.1.0-rc.1' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+      "build_info": "[build]\n\ncommit=\"84da5c2\"\ntime=1792999440\n",
+      "resources": [
+        {
+          "model": "pico_4",
+          "side": "left",
+          "source_sha256": "0a0cc5101dcc192e30007db6fdcf7bd1a04b2c08bd7c05add8608138f30adb53",
+          "packed_scene": ".godot/imported/pico_4_left.glb-2242a8f8a7d5bdfb95fe03569d47b6b9.scn",
+          "packed_scene_sha256": "b634fb804b00642c3ac667ee6dd74a6ec1a039ae745ac87c8c514c9131fdae93"
+        },
+        {
+          "model": "pico_4",
+          "side": "right",
+          "source_sha256": "5b5e334bd9b4ea764e88ddf9ed37183e7d56d01d8493bd50273d9dfae8cc5460",
+          "packed_scene": ".godot/imported/pico_4_right.glb-405ffbef77ff3197bfdd38e33cafac28.scn",
+          "packed_scene_sha256": "4df3dc239f95e2b7d55470a571c65db0eb896a7f1b7abc0bd09857760d243fa5"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "left",
+          "source_sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+          "packed_scene": ".godot/imported/pico_4_ultra_left.glb-40c1a5ea8e6380f9b7942ce4de0b6c6d.scn",
+          "packed_scene_sha256": "608383e282afc00c699398148f1238825fde6459f61517979d4d3a402e3a4fd6"
+        },
+        {
+          "model": "pico_4_ultra",
+          "side": "right",
+          "source_sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+          "packed_scene": ".godot/imported/pico_4_ultra_right.glb-c6eb830c98dedacedb3bd8ec37873b60.scn",
+          "packed_scene_sha256": "caeb8cbe9e09ef02009cc15ea38f755cda571e155ce6cb8110a72c8940272441"
+        },
+        {
+          "model": "quest_2",
+          "side": "left",
+          "source_sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+          "packed_scene": ".godot/imported/quest_2_left.glb-0ec787dae5361eaf3bea97a7c276a8bb.scn",
+          "packed_scene_sha256": "7e80b75205438eb004890887300e738df7d64f70495d5c5b6452ae012899fc7d"
+        },
+        {
+          "model": "quest_2",
+          "side": "right",
+          "source_sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+          "packed_scene": ".godot/imported/quest_2_right.glb-af5c38fc01ff5e60f8fcad7cd2fe50dd.scn",
+          "packed_scene_sha256": "06ed4b7c7f4f9967e7e60aa1eaf255e394a8d128479c72b16807ade7060ddc45"
+        },
+        {
+          "model": "quest_3",
+          "side": "left",
+          "source_sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+          "packed_scene": ".godot/imported/quest_3_left.glb-3ef9653cc7b6fc58a404c66039d62d00.scn",
+          "packed_scene_sha256": "f3f5b7a9a8b45ed59af120c74fd1a4be543522d402257fc65e23cc0df01df399"
+        },
+        {
+          "model": "quest_3",
+          "side": "right",
+          "source_sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+          "packed_scene": ".godot/imported/quest_3_right.glb-61b76db809f3e31f64e1a3680614232e.scn",
+          "packed_scene_sha256": "476f235b3bfa2c623e825f80895aa7bbd2b01f417ceed93dc194ac5af4823a6f"
+        },
+        {
+          "model": "quest_3s",
+          "side": "left",
+          "source_sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+          "packed_scene": ".godot/imported/quest_3s_left.glb-04dd7e71e7572fcf863abf4c46f129f2.scn",
+          "packed_scene_sha256": "d48536827b35a283b81a88551d19d4a7095e502d76b5812e69fdf8cbafa14bee"
+        },
+        {
+          "model": "quest_3s",
+          "side": "right",
+          "source_sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+          "packed_scene": ".godot/imported/quest_3s_right.glb-d0f1322639892428204941ea6f6a0aab.scn",
+          "packed_scene_sha256": "490d39256936af7dc6003645723da7bad95602e0e9e4e20ae2f89ad9ec48c4d5"
+        },
+        {
+          "model": "quest_pro",
+          "side": "left",
+          "source_sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+          "packed_scene": ".godot/imported/quest_pro_left.glb-7030f5fe580b19f381457b4d3bfdeea7.scn",
+          "packed_scene_sha256": "efc4db7417a9b2a7e82a1ad593cf1d8e30a24f2acb6b1f3af897b09aa9788c05"
+        },
+        {
+          "model": "quest_pro",
+          "side": "right",
+          "source_sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+          "packed_scene": ".godot/imported/quest_pro_right.glb-4becf0ee8d6d404d92e1d3ca089b48c7.scn",
+          "packed_scene_sha256": "543b4603181c96f3f8153c950bcaa0b6b438c519671673d0e2ab070c8aed0307"
+        },
+        {
+          "model": "generic",
+          "side": "left",
+          "source_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+          "packed_scene": ".godot/imported/generic_left.glb-cb62cdb385cfebbc53ce0a4d22d4e045.scn",
+          "packed_scene_sha256": "03196a96acd281818c1b96507dfec6202fdbf2fb977d41143ee2b1dd47715033"
+        },
+        {
+          "model": "generic",
+          "side": "right",
+          "source_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+          "packed_scene": ".godot/imported/generic_right.glb-f4d5d6be25a2133c84a7660447f4ee34.scn",
+          "packed_scene_sha256": "78b6d441b992b469e3b13e4366df78bce8738bdfb3a49b7c3cf1808243e718fd"
+        },
+        {
+          "model": "hand",
+          "side": "left",
+          "source_sha256": "bc67783144944ea1cda54d9247885825ea5fb9d4651469fe7d00be517a5c2b87",
+          "packed_scene": ".godot/imported/hand_left.glb-a740f60ed549b04861506e1158fba0de.scn",
+          "packed_scene_sha256": "79915a0203f1e6bd8438b8e6c0ef00f97e10791a8d6549313a005d2120adac19"
+        },
+        {
+          "model": "hand",
+          "side": "right",
+          "source_sha256": "291790c14f7f88a7f9bd35330c47392ed8e8d395ae6728f4bb7089f1bc1f2b96",
+          "packed_scene": ".godot/imported/hand_right.glb-db6861efd51bd9376995ab653a56164d.scn",
+          "packed_scene_sha256": "9b8d051818ed66ac7bee7d8de9b0c3dc3b9d9c1036e7d7b7c9292a694a9164ed"
+        }
+      ]
+    }
+  },
+  "sdk_platforms": {
+    "linux_x86_64": "built_and_host_tested",
+    "linux_aarch64": "not_built_or_tested",
+    "python_wheel": "cp39-abi3-manylinux_2_34_x86_64",
+    "android_arm64_apks": "built_only_no_runtime_tests"
+  },
+  "model_manifest": "models/manifest.json",
+  "model_revision": "f4992299601614adbfefd398dc8e281556bb7444",
+  "derived_textures": [
+    {
+      "file": "generic_left_generic_trigger_BaseColor_inverted.jpg",
+      "sha256": "70a9356fdbdebb7df9d203c2995eb1b28b55df4c1ff6d453b36f3a3742bac2f2",
+      "derived_from": "generic_left.glb",
+      "source_glb_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "generic_left_generic_trigger_Normal.jpg",
+      "sha256": "6306e90fca4d1d710b8c45d3a7fd6f4a588c5deda9fed66a3ec1223553b7be1b",
+      "derived_from": "generic_left.glb",
+      "source_glb_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "generic_left_generic_trigger_Roughness.jpg",
+      "sha256": "ce4dd17d27fcaa0b1d37482de08298d943563525016e9e870ba5348deb2cd17c",
+      "derived_from": "generic_left.glb",
+      "source_glb_sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "generic_right_generic_trigger_BaseColor.jpg",
+      "sha256": "affaaca4dd73d3ee58e90d1f70be3bfbeec3ab8b028fee2bc901fd261f38ad66",
+      "derived_from": "generic_right.glb",
+      "source_glb_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "generic_right_generic_trigger_Normal.jpg",
+      "sha256": "6306e90fca4d1d710b8c45d3a7fd6f4a588c5deda9fed66a3ec1223553b7be1b",
+      "derived_from": "generic_right.glb",
+      "source_glb_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "generic_right_generic_trigger_Roughness.jpg",
+      "sha256": "ce4dd17d27fcaa0b1d37482de08298d943563525016e9e870ba5348deb2cd17c",
+      "derived_from": "generic_right.glb",
+      "source_glb_sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_left_PICO4_Controller_Albedo.png",
+      "sha256": "43012d5c153f64f411be1cc0290d69cf2e68ed78fd4cb1e67e757475a090fdab",
+      "derived_from": "pico_4_left.glb",
+      "source_glb_sha256": "0a0cc5101dcc192e30007db6fdcf7bd1a04b2c08bd7c05add8608138f30adb53",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_right_PICO4_Controller_Albedo.png",
+      "sha256": "43012d5c153f64f411be1cc0290d69cf2e68ed78fd4cb1e67e757475a090fdab",
+      "derived_from": "pico_4_right.glb",
+      "source_glb_sha256": "5b5e334bd9b4ea764e88ddf9ed37183e7d56d01d8493bd50273d9dfae8cc5460",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_ultra_left_Map #1.jpg",
+      "sha256": "c2e8b93699255aa5123b1d76cadfc512bc1dae7b2b72704b09e1674c8a96f14d",
+      "derived_from": "pico_4_ultra_left.glb",
+      "source_glb_sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_ultra_left_Map #1_1.jpg",
+      "sha256": "40c8e834eb33a200a4aea7f3242a763b73b63845759f91b0f2a1814623f21e0f",
+      "derived_from": "pico_4_ultra_left.glb",
+      "source_glb_sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_ultra_right_Map #1.jpg",
+      "sha256": "40c8e834eb33a200a4aea7f3242a763b73b63845759f91b0f2a1814623f21e0f",
+      "derived_from": "pico_4_ultra_right.glb",
+      "source_glb_sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "pico_4_ultra_right_Map #1_1.jpg",
+      "sha256": "c2e8b93699255aa5123b1d76cadfc512bc1dae7b2b72704b09e1674c8a96f14d",
+      "derived_from": "pico_4_ultra_right.glb",
+      "source_glb_sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_2_left_ao_met_rough_nextControllerBoth_properties512_gltf_nextControllerBoth_properties512_gltf.jpg",
+      "sha256": "ab8c28ba6cd99566f08c0b3650404f5d563746d49713ddda74e42926854f7411",
+      "derived_from": "quest_2_left.glb",
+      "source_glb_sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_2_left_nextControllerBoth_color512_png.png",
+      "sha256": "3d63c42f09c6a7fd10c19658547d878c679df3d39fa59137510cb9819cf6741a",
+      "derived_from": "quest_2_left.glb",
+      "source_glb_sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_2_right_ao_met_rough_nextControllerBoth_properties512_gltf_nextControllerBoth_properties512_gltf.jpg",
+      "sha256": "ab8c28ba6cd99566f08c0b3650404f5d563746d49713ddda74e42926854f7411",
+      "derived_from": "quest_2_right.glb",
+      "source_glb_sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_2_right_nextControllerBoth_color512_png.png",
+      "sha256": "3d63c42f09c6a7fd10c19658547d878c679df3d39fa59137510cb9819cf6741a",
+      "derived_from": "quest_2_right.glb",
+      "source_glb_sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3_left_crystalControllers_left_BaseColor.png",
+      "sha256": "94503df522002c65fcf3e24595adfa498857beea40255627894d40fdc139e071",
+      "derived_from": "quest_3_left.glb",
+      "source_glb_sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3_right_crystalControllers_right_BaseColor.png",
+      "sha256": "a565866f3f38e2dc8c96e6771455ffb7093df4d82d494f99d4308073997f573d",
+      "derived_from": "quest_3_right.glb",
+      "source_glb_sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3s_left_Image_1.png",
+      "sha256": "18ac87b3ce735bd74b53dbacc82c11e84a481af6fd3521db6bafe7114dd3fe99",
+      "derived_from": "quest_3s_left.glb",
+      "source_glb_sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3s_left_Image_1_1.png",
+      "sha256": "49affae39b86f180952d51e1fc026bea0bfdcd345dcc5cd03bf818f2755546cd",
+      "derived_from": "quest_3s_left.glb",
+      "source_glb_sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3s_right_Image_1.png",
+      "sha256": "53fa2af6ced1ddb855b3b861aa4b0ccbecb353239c83f8382f81f3a8b6d90144",
+      "derived_from": "quest_3s_right.glb",
+      "source_glb_sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_3s_right_Image_1_1.png",
+      "sha256": "9b3a4b47457a3d9217a841218f0d879f96f87a82c50722297c86403368f44a5d",
+      "derived_from": "quest_3s_right.glb",
+      "source_glb_sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_pro_left_Image_0.png",
+      "sha256": "d1c388ee11af9ecd3cf6c2ecaaaa42841d249038dfd39ed008da876755f8fe13",
+      "derived_from": "quest_pro_left.glb",
+      "source_glb_sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    },
+    {
+      "file": "quest_pro_right_Image_0.png",
+      "sha256": "b0f8afbffba4ac27af7a06a0e24bd9c6ac68ae298a4997ca7d30b5ec545d8f03",
+      "derived_from": "quest_pro_right.glb",
+      "source_glb_sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+      "tool": "Godot 4.5.1 glTF embedded-image extraction"
+    }
+  ],
+  "consumption": {
+    "python": "Install the wheel in sdk/; version 1.1.0rc1 (PEP 440), not a PyPI release.",
+    "rust": "Extract the immutable source archive. Use package operator-xr =1.1.0-rc.1 at the relative rust/crates/operator path; preserve the archive workspace. consumer-examples/rust-consumer demonstrates --offline --locked consumption. This commit has not been pushed as a public dependency.",
+    "cpp": "Extract the C++ SDK archive; pass its prefix to CMAKE_PREFIX_PATH and find_package(OperatorXR CONFIG REQUIRED). Link OperatorXR::operator_xr.",
+    "compatibility": "Default lines without actual peer capability evidence. Explicit models requires a pinned/verified installed APK; local retain_supported and differing spec hashes do not query a peer."
+  },
+  "compatibility_evidence": {
+    "new_sdk_new_apk": "host schema/publisher/selector and package export pass; headset runtime not run",
+    "old_sdk_new_component_candidates": "real pruning implementation tested against the prior primitive set; shared keys retained",
+    "new_sdk_old_apk": "host auto/explicit lines fallback selection tested; an old APK was not run",
+    "no_blueprint_v1": "host selector chooses off; no device runtime was run"
+  },
+  "devices": {
+    "PICO 4": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    },
+    "PICO 4 Ultra": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    },
+    "Quest 2": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    },
+    "Quest 3": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    },
+    "Quest 3S": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    },
+    "Quest Pro": {
+      "runtime": "not_run",
+      "alignment": "not_verified",
+      "reason": "No connected ADB XR headset"
+    }
+  },
+  "xr_runtime_tests": {
+    "blueprint.runtime": "implemented and strictly exported in Pico Test, not executed",
+    "teleop.xr_tracking_source": "orientation-validity regression added and strictly exported, not executed",
+    "device_run_command": "bash cicd/xr_module_harness.sh --platform pico --case blueprint.runtime --skip-build --serial <PICO_4_SERIAL>",
+    "worn_device_checklist": "claw/architecture/blueprint.md: Historical Input-device Models / Validation and Asset Provenance"
+  },
+  "remaining": [
+    "PICO 4 worn-device pause/alignment/host resume and reported/aim/grip measurement, with OS/runtime/profile/visual/log evidence.",
+    "Separate PICO 4 Ultra and Quest 2/3/3S/Pro runtime coverage; no Ultra result substitutes for PICO 4.",
+    "Real-hand/controller/UI/passthrough occlusion, hand gestures, source switching and long static-pause validation.",
+    "Formal SDK/APK release gates, public immutable dependency publication and any Linux aarch64 SDK delivery.",
+    "Holodeploy vendored SDK migration, Pause ghost contract, and gated removal of only its temporary GLB/HTTP/offset scheme."
+  ],
+  "not_performed": [
+    "headset_install",
+    "xr_runtime_on_desktop",
+    "headset_runtime",
+    "deployment",
+    "merge_to_main",
+    "push",
+    "formal_release",
+    "holodeploy_changes",
+    "downstream_messages"
+  ],
+  "prior_attempt_notes": [
+    "Fresh-worktree SVG import-cache failure was rejected by strict export; imported resources and re-exported.",
+    "A GDScript cache_key type-inference error was fixed before successful candidate exports.",
+    "Python legacy width and Rust generated JSON macro recursion failures were fixed before passing host suites.",
+    "One static validator ran while export temporarily populated AndroidManifest.xml; final validators ran after all exports restored it and passed."
+  ],
+  "artifacts": [
+    {
+      "path": "sdk/operator-xr-1.1.0-rc.1-cpp-linux-x86_64.tar.gz",
+      "size": 3006146,
+      "sha256": "82ee737a2cc3b9c34e644fa4b03ee780c2d5603e04cf7d69930f4defcef9389a"
+    },
+    {
+      "path": "sdk/operator-xr-1.1.0-rc.1-source-84da5c2.tar.gz",
+      "size": 16668311,
+      "sha256": "213ae613e228b1d89d680b0855aa6a6427f1614284324bcedb4403efa33093b8"
+    },
+    {
+      "path": "sdk/operator_xr-1.1.0rc1-cp39-abi3-manylinux_2_34_x86_64.whl",
+      "size": 1508603,
+      "sha256": "5f9f1deb790b282edd50366085c27c516b16a737a5fb4f0c00984626f61807b0"
+    },
+    {
+      "path": "apks/pico/Operator.apk",
+      "size": 111183039,
+      "sha256": "f7a304fdc8b9a69725174f917a9bc5112a38b98e55eeaf26bc99e301f72f913f"
+    },
+    {
+      "path": "apks/quest/Operator.apk",
+      "size": 111051711,
+      "sha256": "a3f1eb0c329910248ddc1ce3e68a6e2d98dfda5f75293c3a22fd8b0f8e635680"
+    },
+    {
+      "path": "apks/pico_test/Operator.apk",
+      "size": 111740381,
+      "sha256": "1a147730d72a7abfb7d697752a0d3ff53362050118472754b23006bc6563030f"
+    },
+    {
+      "path": "logs/build-pico-candidate.log",
+      "size": 323941,
+      "sha256": "5f02f63475db7e563c2acf0c21100e11fa920b2c5baaea78447292bc5a4b2d1d"
+    },
+    {
+      "path": "logs/build-quest-candidate.log",
+      "size": 367654,
+      "sha256": "2c1be83bbc43b255559c854733e3b18e2dfff878661ce3cae520addb92b4a898"
+    },
+    {
+      "path": "logs/build-pico-test-candidate.log",
+      "size": 376304,
+      "sha256": "6b8c460f5db9b17c7990bb6e4f12a0a3ea3c8eab0eea3a0729db8c2c3512f39d"
+    },
+    {
+      "path": "logs/python-final.log",
+      "size": 140,
+      "sha256": "7668254cf55246d690f0d41aa902c9875a04d7a9a66c53b5ff865d0a549b3bfa"
+    },
+    {
+      "path": "logs/rust-final.log",
+      "size": 8857,
+      "sha256": "6781cbea2aa018552171323bdf569e8e88fe77d8227c26c247f1c7c905bde448"
+    },
+    {
+      "path": "logs/ctest-final.log",
+      "size": 871,
+      "sha256": "2b5054ee56c196ad78853ed5536d2f52345d92b5dc72d02e3feb151478a9aa5a"
+    },
+    {
+      "path": "logs/cmake-final.log",
+      "size": 577,
+      "sha256": "0f5693dc8a59fb21cfb660e2699ce04b3f4f375879086957b28a116de0e76d3d"
+    },
+    {
+      "path": "logs/c-library-final.log",
+      "size": 525,
+      "sha256": "c0fa2e31d6c120ad4e1866b4413bad653482cfcbd22d39629e12ca16e55b28d3"
+    },
+    {
+      "path": "logs/wheel-final.log",
+      "size": 510,
+      "sha256": "80328743c3196da9cc24c1788e4cd34a01bc2c88cac90d301358217205fd122b"
+    },
+    {
+      "path": "logs/wheel-install.log",
+      "size": 651,
+      "sha256": "06a4a35917ac09ae284a9cad2221e2020dd0bbb395b93ae629d2ca3f038897e0"
+    },
+    {
+      "path": "logs/cpp-install.log",
+      "size": 1261,
+      "sha256": "c146f009e0d493e2a0fa7a1f353ec2d412f2f179d93ef1d3bbac1baa0f5b26c2"
+    },
+    {
+      "path": "logs/cpp-consumer.log",
+      "size": 698,
+      "sha256": "9368c02da62d26e48af180957b5f4350ac139ee0055227e08b907dbd04d26814"
+    },
+    {
+      "path": "logs/rust-consumer.log",
+      "size": 2944,
+      "sha256": "397ee842622c09f3ca7f69088d766f48495d3b5ab486946c22651b145d4be697"
+    },
+    {
+      "path": "logs/static.log",
+      "size": 291,
+      "sha256": "8148b6633540a388010970a84ebb756977a42e719a6c4c776d3c984e87542f2a"
+    },
+    {
+      "path": "logs/devices.log",
+      "size": 26,
+      "sha256": "36f15c2fe32964a6fbe902e914a47739d4e6304b0d3e812bf08096ff0419b7ae"
+    },
+    {
+      "path": "logs/apk-bundle-audit.json",
+      "size": 18591,
+      "sha256": "b5013ee9f07e46f54876da917a54ce843a1284652cf19186cab6620026e205b3"
+    },
+    {
+      "path": "prior-attempts/build-pico.log",
+      "size": 747272,
+      "sha256": "d52d88a9476d9b636a3fa3c28f43f0c9677c93b4881758657a18a52383a32fa0"
+    },
+    {
+      "path": "prior-attempts/build-pico-final.log",
+      "size": 327337,
+      "sha256": "e90592db04b0fb39a9aa62a5d92abceea119ed327ea8dfe2dfaca571e14e437f"
+    },
+    {
+      "path": "prior-attempts/build-pico-test.log",
+      "size": 376794,
+      "sha256": "1ec4a72793a7308eb9edc702f909855de276c9da874a30b3be0e88f12965908e"
+    },
+    {
+      "path": "prior-attempts/static-during-export.log",
+      "size": 822,
+      "sha256": "83249945510a10410f66edcadea298a337cce9ea4b8962a81e623d592e593293"
+    },
+    {
+      "path": "models/manifest.json",
+      "size": 6511,
+      "sha256": "5fab25ec8dbdfc42c5bfb4810bcd63581418a7c06d104c166db0991ceb172f23"
+    },
+    {
+      "path": "models/LICENSE.txt",
+      "size": 1094,
+      "sha256": "0ef0c87e8ffdd0681f332dc3b39f284dee2166d1f853fabc3853884fe81a6f30"
+    },
+    {
+      "path": "consumer-examples/cpp-consumer/CMakeLists.txt",
+      "size": 273,
+      "sha256": "7d5f537cb63d8befb003d1c474aed68092001b0f39a8b9bf314b1d45f1003109"
+    },
+    {
+      "path": "consumer-examples/cpp-consumer/main.cpp",
+      "size": 675,
+      "sha256": "3ff70ebad003c9be52020e14c4074f93fee2c7ad1b0ad93c145c38842d7029b8"
+    },
+    {
+      "path": "consumer-examples/rust-consumer/Cargo.lock",
+      "size": 29031,
+      "sha256": "043c16755aafb4531de7fde8103749dd7b4af190c631695348eacfdf18693358"
+    },
+    {
+      "path": "consumer-examples/rust-consumer/Cargo.toml",
+      "size": 200,
+      "sha256": "5f5f9dd740006170270cc00c90310fcb0c087f56393a5da34b23a79287576369"
+    },
+    {
+      "path": "consumer-examples/rust-consumer/src/main.rs",
+      "size": 868,
+      "sha256": "7ac38154afcab6235ad3fad4cc2c04cccb72af1fcfaea3079a922a17505a1308"
+    }
+  ]
+}

@@ -316,6 +316,16 @@ static func _field_value_error(value: Variant, field_spec: Dictionary) -> String
 	if field_spec.has("length"):
 		if not value is Array or (value as Array).size() != int(field_spec["length"]):
 			return "invalid length"
+	if bool(field_spec.get("pose_array", false)):
+		for item in value as Array:
+			if absf(float(item)) > 100000.0:
+				return "pose exceeds numeric bounds"
+		for offset in range(0, (value as Array).size(), 7):
+			var norm := 0.0
+			for index in range(offset + 3, offset + 7):
+				norm += float(value[index]) * float(value[index])
+			if norm < 1e-12:
+				return "zero quaternion"
 	if field_spec.has("max_length"):
 		if not value is Array or (value as Array).size() > int(field_spec["max_length"]):
 			return "too many items"

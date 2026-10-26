@@ -134,6 +134,14 @@ def _raw_cpp(text: str) -> str:
     return f'R"{delimiter}({text}){delimiter}"'
 
 
+def _raw_rust(text: str) -> str:
+    # A long pose array must not expand serde_json::json! recursively.
+    hashes = "#"
+    while '"' + hashes in text:
+        hashes += "#"
+    return "r" + hashes + '"' + text + '"' + hashes
+
+
 def rust_example(wire: dict, state: dict) -> str:
     lines = [
         "use operator_xr::BlueprintPublisher;",
@@ -155,7 +163,7 @@ def rust_example(wire: dict, state: dict) -> str:
         lines += [
             "",
             "    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;",
-            f"    publisher.update_values_json(&json!({pretty_json(state, ' ' * 8)}).to_string(), now_ns)?;",
+            f"    publisher.update_values_json({_raw_rust(pretty_json(state, ' ' * 8))}, now_ns)?;",
         ]
     lines += [
         "",
