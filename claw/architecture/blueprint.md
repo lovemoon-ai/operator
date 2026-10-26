@@ -291,6 +291,208 @@ The canonical spec currently defines `robot_model`, `ground_grid`, `model_lighti
 property, binding, anchor, event, and constraint definitions; prose documents
 must not duplicate those tables as normative definitions.
 
+## Pending: Pause Ghost Input-device Models
+
+**Status: P1 / todo; requirement registration only (2026-10-26).**
+Conductor Issue `d497a587-18ae-4ae5-b5c3-95bf99db5b62`
+("[Feature] Blueprint 暂停姿态虚影：controller_model 与 hand_model（holodeploy）")
+holds the full requested contract and acceptance criteria. This section records
+work still required, not an available SDK/APK feature or a development,
+installation, merge, or release claim. Manage it separately from PICO USB,
+the independent status bar, and the historical unified-SDK delivery.
+
+HoloMotion needs historical input-device ghosts for pause → operator alignment
+→ host-decided resume. The proposed `controller_model` and `hand_model` are
+render-only, APK-owned input-device presentation. The host sends Blueprint and
+state, without device GLBs, an HTTP model port, skeleton assets, or calibration
+offsets. Outside Robot `robot_model` assets remain host-owned under
+`AGENTS.md`; this does not permit bundling external robot assets in the APK.
+Matching, resume, robot control, safety unlock, deadman, and recording remain
+outside these renderers.
+
+### Requested Contract, Not Yet Implemented
+
+Both primitives must support only `world`, be non-singletons, allow multiple
+instances of the same side, and follow common Blueprint `visible` rules.
+Each has `side=left|right`, `opacity` in 0..1 (requested default approximately
+0.4), and an optional existing Blueprint `color` binding. The host supplies
+light blue for pause and green/red for match status; the renderer makes no
+matching decision.
+
+- `controller_model`: `model=auto` or a stable explicit model identifier;
+  `pose` is exactly seven finite numbers, `x y z qx qy qz qw`;
+  optional `profile` is the full OpenXR interaction-profile path captured
+  with that hand's pause snapshot. Explicit model selection takes precedence.
+  In auto mode, a nonempty bound profile takes precedence over the current
+  runtime profile for that side. Publish stable model IDs and an OpenXR-profile
+  mapping; WebXR asset IDs are not OpenXR paths. Bundle left/right PICO 4,
+  PICO 4 Ultra, Quest 2, Quest 3/3S, Quest Pro, and an offline generic fallback.
+  Document explicit-model/runtime-profile mismatches without silently claiming
+  exact registration for a substituted model.
+- `hand_model`: `joints` is exactly 182 finite numbers (26 spatial poses,
+  seven numbers each), in OpenXR `XR_HAND_JOINT` order, with palm=0 and
+  wrist=1. Publish the complete remaining enumeration. These are spatial
+  joint poses in the same space as `xr_state.hands`, not parent-local bone
+  transforms. Bundle skinned left/right meshes; spheres, sticks, or lines alone
+  do not satisfy the hand-model requirement. The APK owns space-to-bone-local,
+  rest/bind-pose, and handedness adaptation.
+
+Controller bound poses must preserve the corresponding
+`xr_state.controllers` semantics: coordinate space, metres, quaternion order,
+and actual reported pose action. Do not make the host switch to grip, add
+offsets, or substitute the UI ray. With a grip-origin model, the user's requested
+aim-based relationship is:
+
+```text
+T_world_model = T_bound_pose * (inverse(T_aim_runtime) * T_grip_runtime)
+```
+
+Verify the actual export path first. If the reported action is not aim, use
+`inverse(T_reported_runtime) * T_grip_runtime`. Account for imported model
+units, axes, and origin inside the APK. Relative transforms must come from the
+same side, profile, reference space, and valid sampling instant. Define verified
+relation caching/reuse boundaries and degradation for profile mismatch,
+unavailable aim/grip, reconnect, and simultaneous historical instances from
+different profiles. Preserve existing ghosts without making them follow the
+live hand. Identity or a generic mesh is not proof of grip registration.
+
+Ghost skeletons must consume their instance's historical joints independently.
+Do not let the live tracker or a default `XRHandModifier3D` overwrite them,
+or mutate the system's real-hand source. Since the input has no validity mask,
+the integration contract must explain how to capture all 26 valid positions and
+orientations, retain a valid historical snapshot, and use `visible=false` when
+none exists; never pad invalid joints with zero poses.
+
+### Rendering, State, and Lifecycle Requirements
+
+Interpolate approximately 15 Hz host updates every rendered frame, independently
+per instance. Specify `smoothing_ms` in schema/docstrings (suggested default
+40, range 0..1000); zero disables smoothing. Use position interpolation and
+shortest-arc quaternion interpolation, with the first valid sample placed
+directly at its target. Reject wrong lengths, nonfinite values, and zero/invalid
+quaternions without corrupting an existing valid instance.
+
+A valid unchanged snapshot remains visible even when the host deduplicates
+updates, a real hand moves, or live tracking temporarily disappears. Do not
+copy `robot_model`'s `sample` refresh-token/`stale_after_ms` gate or demand
+synthetic sample increments. Hiding, removal, Blueprint replacement/clear,
+session suspension, disconnect, and host changes must clean up appropriately;
+redisplay uses only that instance's valid target/interpolation state. Define
+component-transform composition and reference-space/XROrigin handling, plus
+snapshot invalidation/recreation after recenter, relocalization, or space changes.
+
+Specify the optional color default, texture tinting, and final alpha/opacity
+composition. Materials must be translucent, cast no shadows, write no depth
+that occludes other elements, and have no collision/ray/input interception.
+Validate actual ordering against system controllers, real-hand meshes, and UI,
+and passthrough occlusion visually on each target device.
+
+### Implementation and Compatibility Gates
+
+Change the canonical `specs/blueprint/v1.json` and regenerate its digest and
+Python/Rust/Godot consumers with `scripts/generate_blueprint_spec.py`. Add
+public Python builders/docstrings; Rust/C++ continue through the public
+Blueprint JSON entry point. Keep the existing wire protocol. In the same
+implementation change, generate all `docs/blueprint/` references, per-type
+Python examples and illustrations, and Rust/C++ compiled examples.
+
+`retain_supported` filters against the **linked SDK's local spec**. It does
+not query the connected APK. A new SDK retaining a ghost component cannot imply
+that an older APK supports it or that a line fallback has been selected.
+Provide and verify reliable support detection or an explicit compatibility
+mode; a differing spec digest must not disable all of `blueprint_v1`.
+
+Test new SDK/new APK, old SDK/new component candidates, new SDK/old APK, and
+peers without `blueprint_v1`. Unknown-component pruning must remove state keys
+used only by dropped bindings, preserve keys shared with retained components,
+and keep unrelated components/state working. Old APKs prune by their own spec.
+Holodeploy must retain its existing line ghosts for the appropriate legacy mode.
+
+Candidate model assets may come from
+[WebXR input-profiles assets](https://github.com/immersive-web/webxr-input-profiles/tree/main/packages/assets),
+whose README describes MIT-licensed assets. Before delivery, verify every
+left/right asset, record its fixed revision/hash, source and license, and record
+import/origin adaptation in a manifest. Do not infer hardware generation solely
+from a profile. The unknown-profile model must also work offline.
+[Godot's XRHandModifier3D documentation](https://docs.godotengine.org/en/4.5/classes/class_xrhandmodifier3d.html)
+describes live XRHandTracker-driven skeleton updates; historical instance
+isolation requires an explicit implementation.
+
+### Verification and Handoff Still Required
+
+- Contract/behavior coverage: both sides and same-side multi-instance rendering,
+  selection precedence and generic fallback, malformed samples, color/opacity,
+  visibility, independent interpolation, 15 Hz updates, a fully static ghost
+  beyond the existing robot-model stale timeout, replacement/clear, reconnect,
+  source-mode switching, suspension, and recenter.
+- Run spec/docs generators with `--check`, Blueprint schema/behavior tests,
+  `python/tests/test_blueprint_docs.py`, `cargo test -p operator-xr`,
+  liboperator CMake/CTest, and XR feature/test-manifest static validators.
+  After XR script changes, run the relevant strict `make build-pico` /
+  `make build-quest` exports and reject `SCRIPT ERROR`, `Parse Error`,
+  and `Could not resolve class`. An emitted APK alone is insufficient.
+- PICO 4 is the priority device. Validate PICO 4 Ultra and each Quest target
+  separately and label uncovered devices. Exercise pause/alignment/host resume,
+  left/right close alignment, translation/rotation and reported/aim/grip
+  relationships, hand poses, controller↔hand switching, long static pauses,
+  and nonocclusion of real devices/UI. Record model, OS/runtime, full profile,
+  effective poses, APK origin/logs, and visual evidence. Screenshots or host
+  tests alone cannot establish worn alignment. XR runtime tests run only on
+  target headsets; desktop headless/fixtures do not replace them.
+- Deliver full source SHA, SDK version and immutable consumption pins/artifacts,
+  spec digest, APK path/version/versionCode/SHA256, model manifest, strict
+  export logs, and executed/unexecuted tests. Separate candidate SDK artifacts
+  from formal release, and PICO passes from untested Quest coverage. Old
+  unified-SDK archives are not this feature's release artifacts.
+- After a supporting SDK release and required APK are available, holodeploy
+  upgrades its vendored SDK and adds `contracts/operator_blueprint.md` →
+  "Pause ghost": component IDs/state keys, coordinates and full joint order,
+  pause snapshots/profile binding, hide-on-resume, compatibility selection,
+  and version policy. Only then remove this temporary ghost scheme's GLB
+  conversion, HTTP port, and offsets; preserve other `robot_model` uses and
+  legacy line fallback. This registration sends no downstream task/message.
+
+### Read-only Evidence and Limits (2026-10-26)
+
+The registration was rechecked against Operator
+`7a932917b0b6ffb249c337e4b7f9ff6d7f33ebd2`. Canonical spec, Python builders,
+and `BlueprintRuntime.NODE_IMPLEMENTATIONS` contain neither primitive.
+`rust/crates/teleop-protocol/src/blueprint.rs` implements local-spec
+`retain_supported`, and `xr/scripts/contracts/blueprint/blueprint_contract.gd`
+implements headset-side unknown-field pruning.
+`robot_model_view.gd` uses 40 ms smoothing, a 500 ms default stale timeout,
+and sample-token freshness, so it cannot be reused unchanged for static ghosts.
+
+The static controller path is
+`xr/scripts/xr/tracking_provider.gd` →
+`xr/scripts/components/sources/xr_tracking_source.gd` →
+`xr/scripts/components/sinks/xr_state_sink.gd`: controller pose comes from
+`XRController3D.global_transform`, with short-lived cached-pose reuse; the source
+passes pose/profile and the sink serializes them. Hands read 26 XRHandTracker
+joint transforms. This does not establish identical controller/hand reference
+spaces after an origin offset, or a valid simultaneous reported/aim/grip sample.
+The source/sink's frame timestamp alone cannot prove that a cached pose and a
+fresh pose were sampled together.
+
+`xr/openxr_action_map.tres` binds `default_pose` to aim paths for the PICO
+and Quest controller profiles and also declares aim/grip actions. PICO 4 uses
+`/interaction_profiles/bytedance/pico4_controller`; Ultra uses
+`/interaction_profiles/bytedance/pico4s_controller`.
+[Lesson 006](../lessons/006-pico4-ultra-controller-profile-and-pose-fallback.md)
+records a historical Ultra runtime with default/grip but no aim, requiring a
+UI-pointer fallback. Neither configuration nor that old result establishes
+current PICO 4 runtime semantics or worn registration.
+
+The supplied earlier holodeploy audit used main
+`0b8b9e5e6e73555a93fccbf4fb3ff434d4c96cc5`. The checkout read during this
+registration had advanced to clean main
+`c19d351182ba682a821b1db3c76dabd39a4d5872`; its
+`contracts/operator_blueprint.md` still lacks "Pause ghost", and Degradation
+explicitly says older-APK pruning is invisible to the host. Only that checkout
+was inspected; other maintenance branches are outside this evidence.
+No runtime, device, model-import, build, installation, or release result is
+claimed by this registration.
+
 ## Navigation Overlays: Path, Marker, and Dense Map
 
 `path` and `marker` let a host such as a navigation service draw a route and
