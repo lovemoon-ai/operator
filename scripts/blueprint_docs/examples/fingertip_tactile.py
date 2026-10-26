@@ -8,10 +8,10 @@ component = BlueprintComponent.fingertip_tactile(
 )
 
 state = {  # thumb, index, middle, ring, little
-    "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-    "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+    "tactile.left.normal": [65535, 4000, 100, 0, 0],
+    "tactile.left.tangential": [1200, 200, 0, 0, 0],
     "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
     "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-    "tactile.left.status": [1, 1, 1, 1, 1],
+    "tactile.left.status": [0, 0, 0, 0, 0],
     "tactile.seq": 5812,
 }

@@ -1,6 +1,6 @@
 class_name DexterousHandTactileOverlay
 extends Node3D
-## Revo2 TOUCH feedback attached to the operator's tracked fingertips.
+## Fingertip feedback: tactile sensors or a host-authored motor-load estimate.
 ## Raw sensor values stay raw on the wire; logarithmic display mapping avoids
 ## claiming calibrated force while preserving both light and strong contacts.
 
@@ -13,12 +13,14 @@ const HIDE_AFTER_USEC := 3_000_000
 const VISIBLE_INTENSITY := 0.08
 const SHEAR_VISIBLE_INTENSITY := 0.10
 const STRONG_CONTACT_INTENSITY := 0.55
-const ONLINE_MARKER_ALPHA := 0.42
+const ONLINE_MARKER_ALPHA := 0.08
 const FINGERTIP_SURFACE_OFFSET_M := 0.010
 const MAX_TRACKED_POSITION_SQUARED := 1_000_000.0
 const MAX_FINGER_SEGMENT_SQUARED := 0.25
-const DOT_MIN_SCALE := 0.72
-const DOT_MAX_SCALE := 1.65
+const REST_RADIUS_M := 0.0005
+const CONTACT_MIN_RADIUS_M := 0.012
+const CONTACT_MAX_RADIUS_M := 0.026
+const FAULT_RADIUS_M := 0.002
 const SHEAR_MIN_SCALE := 0.65
 const SHEAR_MAX_SCALE := 2.25
 
@@ -300,6 +302,18 @@ static func tactile_state(
 	return STATE_ONLINE
 
 
+static func feedback_radius(normal: float, tangential: float, fault: bool = false) -> float:
+	# Reuse the contact state so normal and shear retain their own thresholds.
+	var state := tactile_state(normal, tangential, 0.0, fault)
+	if state == STATE_STALE or state == STATE_ERROR:
+		return FAULT_RADIUS_M
+	if state == STATE_ONLINE:
+		return REST_RADIUS_M
+	var response := maxf(normal, tangential)
+	var contact := clampf((response - VISIBLE_INTENSITY) / (1.0 - VISIBLE_INTENSITY), 0.0, 1.0)
+	return lerpf(CONTACT_MIN_RADIUS_M, CONTACT_MAX_RADIUS_M, contact)
+
+
 static func tactile_state_color(state: StringName) -> Color:
 	match state:
 		STATE_SHEAR:
@@ -351,16 +365,22 @@ func _build_markers() -> void:
 			marker.visible = false
 			side_node.add_child(marker)
 
-			var dot := Label3D.new()
-			dot.name = "ContactDot"
-			dot.text = "●"
-			dot.font_size = 48
-			dot.pixel_size = 0.00038
-			dot.outline_size = 4
-			dot.modulate = PROXIMITY_COLOR
-			dot.outline_modulate = Color(0.01, 0.02, 0.03, 0.86)
-			dot.no_depth_test = true
-			dot.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			var dot := MeshInstance3D.new()
+			dot.name = "ContactSphere"
+			var sphere := SphereMesh.new()
+			sphere.radius = 1.0
+			sphere.height = 2.0
+			sphere.radial_segments = 20
+			sphere.rings = 10
+			dot.mesh = sphere
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.no_depth_test = true
+			material.albedo_color = PROXIMITY_COLOR
+			dot.material_override = material
+			dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dot.scale = Vector3.ONE * REST_RADIUS_M
 			marker.add_child(dot)
 
 			var shear := Label3D.new()
@@ -490,7 +510,7 @@ func _update_marker(
 	if not is_finite(normal) or not is_finite(tangential) or not is_finite(proximity):
 		return false
 	var marker_node := marker.get("node") as Node3D
-	var dot := marker.get("dot") as Label3D
+	var dot := marker.get("dot") as MeshInstance3D
 	var shear := marker.get("shear") as Label3D
 	if marker_node == null or dot == null or shear == null:
 		return false
@@ -500,19 +520,16 @@ func _update_marker(
 	)
 	if not color_is_finite(color):
 		return false
-	var response := maxf(normal, proximity * 0.65)
-	if not is_finite(response):
+	# Proximity alone must not inflate a contact ball. An online hand at rest
+	# has a nearly invisible 0.5 mm point; contact/load jumps to a 12–26 mm sphere.
+	var fault := stale or state == STATE_ERROR
+	var radius := feedback_radius(normal, tangential, fault)
+	color.a = 0.4 if fault else (ONLINE_MARKER_ALPHA if state == STATE_ONLINE else 0.95)
+	var material := dot.material_override as StandardMaterial3D
+	if material == null or not is_finite(radius):
 		return false
-	response = clampf(response, 0.0, 1.0)
-	color.a = maxf(
-		ONLINE_MARKER_ALPHA,
-		lerpf(ONLINE_MARKER_ALPHA, 1.0, response),
-	)
-	dot.modulate = color
-	var dot_scale := lerpf(DOT_MIN_SCALE, DOT_MAX_SCALE, response)
-	if not is_finite(dot_scale):
-		return false
-	dot.scale = Vector3.ONE * dot_scale
+	material.albedo_color = color
+	dot.scale = Vector3.ONE * radius
 
 	var show_shear := (
 		not stale

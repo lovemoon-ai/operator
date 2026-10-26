@@ -442,6 +442,22 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq(TactileOverlay.tactile_state(0.0, 0.0, 0.0, true),
 		TactileOverlay.STATE_STALE,
 		"stale telemetry uses the explicit stale state")
+	t.almost_eq(TactileOverlay.feedback_radius(0.0, 0.0), 0.0005, 0.000001,
+		"rest is a nearly invisible half-millimetre point")
+	t.is_true(TactileOverlay.feedback_radius(0.2, 0.0) >= 0.012,
+		"light contact grows to a clearly visible sphere")
+	t.is_true(TactileOverlay.feedback_radius(1.0, 0.0) > TactileOverlay.feedback_radius(0.2, 0.0),
+		"increased contact increases the sphere radius")
+	t.almost_eq(TactileOverlay.feedback_radius(1.0, 0.0, true), 0.002, 0.000001,
+		"stale/error markers cannot masquerade as strong contact")
+	t.almost_eq(TactileOverlay.feedback_radius(0.079999, 0.0), 0.0005, 0.000001,
+		"normal feedback stays tiny immediately below its contact threshold")
+	t.is_true(TactileOverlay.feedback_radius(0.08, 0.0) >= 0.012,
+		"normal feedback enlarges at its contact threshold")
+	t.almost_eq(TactileOverlay.feedback_radius(0.0, 0.099999), 0.0005, 0.000001,
+		"shear feedback stays tiny immediately below its own contact threshold")
+	t.is_true(TactileOverlay.feedback_radius(0.0, 0.10) >= 0.012,
+		"shear feedback enlarges at its own contact threshold")
 	var tactile_overlay := TactileOverlay.new()
 	tactile_overlay._build_markers()
 	tactile_overlay.update_telemetry(tactile_payload)
@@ -456,12 +472,12 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(tactile_overlay._update_marker(
 		tactile_marker, 1200.0, 3000.0, 90.0, 40000.0, 0.0, false
 	), "finite tactile data updates the fingertip marker")
-	var tactile_dot := tactile_marker.get("dot") as Label3D
+	var tactile_dot := tactile_marker.get("dot") as MeshInstance3D
 	var tactile_shear := tactile_marker.get("shear") as Label3D
-	t.is_true(tactile_dot.modulate.a >= TactileOverlay.ONLINE_MARKER_ALPHA,
-		"fresh fingertips remain visible even at low contact")
-	t.is_true(tactile_dot.scale.x > TactileOverlay.DOT_MIN_SCALE,
-		"normal and proximity intensity scale the fingertip dot")
+	t.is_true((tactile_dot.material_override as StandardMaterial3D).albedo_color.a >= 0.9,
+		"contact sphere has a strong visible color")
+	t.is_true(tactile_dot.scale.x >= TactileOverlay.CONTACT_MIN_RADIUS_M,
+		"contact creates a sphere with at least 12 mm radius")
 	t.is_true(tactile_shear.visible,
 		"tangential contact renders a directional shear bar")
 	t.almost_eq(tactile_shear.rotation.z, PI * 0.5, 0.001,
@@ -471,6 +487,41 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.is_true(not tactile_shear.visible,
 		"stale tactile telemetry hides its directional shear bar")
+	tactile_overlay._update_marker(tactile_marker, 0.0, 0.0, 0.0, 4294967295.0, 0.0, false)
+	t.almost_eq(tactile_dot.scale.x, TactileOverlay.REST_RADIUS_M, 0.000001,
+		"maximum proximity with no force leaves the tiny resting point")
+	t.is_true(tactile_dot.mesh is SphereMesh, "contact indicator is a 3D sphere")
+	# Raw shear 2 maps to ~0.099, below the 0.10 shear threshold but above
+	# the 0.08 normal threshold. Exercise both channels through real markers.
+	var boundary_cases: Array[Dictionary] = [
+		{"normal": 0.0, "shear": 2.0, "state": TactileOverlay.STATE_ONLINE,
+			"contact": false, "show_shear": false},
+		{"normal": 0.0, "shear": 3.0, "state": TactileOverlay.STATE_SHEAR,
+			"contact": true, "show_shear": true},
+		{"normal": 2.0, "shear": 0.0, "state": TactileOverlay.STATE_CONTACT,
+			"contact": true, "show_shear": false},
+		{"normal": 1.0, "shear": 0.0, "state": TactileOverlay.STATE_ONLINE,
+			"contact": false, "show_shear": false},
+	]
+	for boundary in boundary_cases:
+		t.is_true(tactile_overlay._update_marker(
+			tactile_marker, float(boundary["normal"]), float(boundary["shear"]),
+			90.0, 0.0, 0.0, false
+		), "threshold sample updates the marker")
+		t.eq(tactile_marker["state"], boundary["state"],
+			"raw threshold sample has the expected contact state")
+		if bool(boundary["contact"]):
+			t.is_true(tactile_dot.scale.x >= 0.012,
+				"contact state has a clearly visible sphere")
+			t.almost_eq((tactile_dot.material_override as StandardMaterial3D).albedo_color.a,
+				0.95, 0.000001, "contact state has strong opacity")
+		else:
+			t.almost_eq(tactile_dot.scale.x, 0.0005, 0.000001,
+				"online state keeps the tiny resting point")
+			t.almost_eq((tactile_dot.material_override as StandardMaterial3D).albedo_color.a,
+				0.08, 0.000001, "online state keeps the faint resting opacity")
+		t.eq(tactile_shear.visible, boundary["show_shear"],
+			"shear direction visibility agrees with the contact state")
 	tactile_overlay.free()
 
 	var discovery := RobotDiscoveryScript.new()

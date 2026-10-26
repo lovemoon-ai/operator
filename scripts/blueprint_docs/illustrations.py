@@ -503,8 +503,8 @@ def draw_input_binding():
 
 
 def draw_fingertip_tactile():
-    heat = (RED, "#f97316", "#facc15", "#fde68a", None)
-    sizes = (10, 9, 7.5, 6, 0)
+    heat = (RED, "#f97316", "#facc15", CYAN, CYAN)
+    sizes = (14, 11, 8, 0.8, 0.8)
 
     def make_tip(color, size, shear=False, near=False):
         def tip(x, y):
@@ -527,7 +527,7 @@ def draw_fingertip_tactile():
     body = (
         hand(170, 206, 1.7, rotate=-6, tips=tips)
         + panel(310, 76, 150, 170)
-        + text(385, 104, "normal force", size=12, weight="700") + legend
+        + text(385, 104, "touch / load", size=12, weight="700") + legend
         + text(330, 148, "light", size=11, fill=MUTED, anchor="start") + text(434, 148, "strong", size=11, fill=MUTED, anchor="end")
         + arrow(330, 172, 360, 166, width=2.5, head=7) + text(370, 175, "shear", size=12, anchor="start")
         + f'<circle cx="344" cy="200" r="9" fill="none" stroke="{CYAN}" stroke-width="2" stroke-dasharray="3 3"/>'
@@ -535,7 +535,7 @@ def draw_fingertip_tactile():
         + text(385, 232, "per fingertip ×5", size=11, fill=MUTED)
         + tag(160, 30, "sample ← tactile.seq (freshness)", color=PURPLE)
     )
-    return svg(body, "fingertip_tactile: touch on your fingertips", floor=False), "Robot touch sensors light up on your own tracked fingertips."
+    return svg(body, "fingertip_tactile: touch on your fingertips", floor=False), "A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small."
 
 
 def draw_video_panel():

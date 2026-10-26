@@ -849,6 +849,13 @@ class BlueprintComponent:
     ) -> "BlueprintComponent":
         """Per-fingertip tactile feedback drawn on the operator's tracked hands.
 
+        Rest is a nearly invisible point (0.5 mm radius). Contact or shear
+        produces a solid-looking sphere (12–26 mm radius); proximity alone
+        does not enlarge it. Sphere size and opacity use the same contact
+        state, with separate normal and shear thresholds. A host may
+        explicitly map motor current to a dimensionless load estimate;
+        that is not measured contact force.
+
         Each hand's bindings map ``normal``, ``tangential``, ``direction``,
         ``proximity`` (5 numbers) and ``status`` (5 integers) to state keys;
         at least one complete hand is required. The optional ``sample``

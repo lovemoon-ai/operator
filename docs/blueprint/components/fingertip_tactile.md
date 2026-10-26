@@ -4,6 +4,13 @@
 
 Per-fingertip tactile feedback drawn on the operator's tracked hands.
 
+Rest is a nearly invisible point (0.5 mm radius). Contact or shear
+produces a solid-looking sphere (12–26 mm radius); proximity alone
+does not enlarge it. Sphere size and opacity use the same contact
+state, with separate normal and shear thresholds. A host may
+explicitly map motor current to a dimensionless load estimate;
+that is not measured contact force.
+
 Each hand's bindings map `normal`, `tangential`, `direction`,
 `proximity` (5 numbers) and `status` (5 integers) to state keys;
 at least one complete hand is required. The optional `sample`
@@ -19,9 +26,9 @@ binding is a freshness token: tactile age refreshes only when it changes.
 
 ## Example
 
-![fingertip_tactile: Robot touch sensors light up on your own tracked fingertips.](../illustrations/fingertip_tactile.svg)
+![fingertip_tactile: A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.](../illustrations/fingertip_tactile.svg)
 
-*Robot touch sensors light up on your own tracked fingertips.*
+*A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.*
 
 ### Python
 
@@ -36,11 +43,11 @@ component = BlueprintComponent.fingertip_tactile(
 )
 
 state = {  # thumb, index, middle, ring, little
-    "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-    "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+    "tactile.left.normal": [65535, 4000, 100, 0, 0],
+    "tactile.left.tangential": [1200, 200, 0, 0, 0],
     "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
     "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-    "tactile.left.status": [1, 1, 1, 1, 1],
+    "tactile.left.status": [0, 0, 0, 0, 0],
     "tactile.seq": 5812,
 }
 ```
@@ -76,11 +83,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
     publisher.update_values_json(r#"{
-        "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-        "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+        "tactile.left.normal": [65535, 4000, 100, 0, 0],
+        "tactile.left.tangential": [1200, 200, 0, 0, 0],
         "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
         "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-        "tactile.left.status": [1, 1, 1, 1, 1],
+        "tactile.left.status": [0, 0, 0, 0, 0],
         "tactile.seq": 5812
     }"#, now_ns)?;
 
@@ -120,11 +127,11 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-      "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+      "tactile.left.normal": [65535, 4000, 100, 0, 0],
+      "tactile.left.tangential": [1200, 200, 0, 0, 0],
       "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
       "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-      "tactile.left.status": [1, 1, 1, 1, 1],
+      "tactile.left.status": [0, 0, 0, 0, 0],
       "tactile.seq": 5812
   })", now_ns);
 
