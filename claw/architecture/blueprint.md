@@ -520,6 +520,10 @@ hand switching, hand poses, long static pauses, and real-device/UI/passthrough
 occlusion. Neither screenshots nor host tests alone prove registration.
 No device result is implied by a successful export.
 
+The candidate source pin, SDK/APK artifacts, hashes, strict export logs, executed
+host checks and outstanding device matrix are recorded in
+[the candidate verification manifest](blueprint-pause-ghost-verification.json).
+
 ## Navigation Overlays: Path, Marker, and Dense Map
 
 `path` and `marker` let a host such as a navigation service draw a route and
