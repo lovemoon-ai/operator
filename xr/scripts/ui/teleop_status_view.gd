@@ -19,6 +19,10 @@ var _status_state := ""
 var _status_text := ""
 var _performance_text := ""
 var _local_notice := ""
+## Headset-local link state (wired USB: waiting/connecting/retrying/connected).
+## Shown whenever the host publishes no status of its own, so it needs neither
+## a connected robot, a Blueprint nor a decoded video frame.
+var _link_notice := ""
 
 
 func _init() -> void:
@@ -55,12 +59,13 @@ func apply_host_properties(properties: Dictionary) -> void:
 	var state := _text(properties.get("status_state"))
 	var message := _text(properties.get("status_text"))
 	var performance := _text(properties.get("system_performance_text"))
-	if state != _status_state or message != _status_text or not _local_notice.is_empty():
-		_status_bar.set_status(state, message)
+	var changed := state != _status_state or message != _status_text or not _local_notice.is_empty()
 	_status_state = state
 	_status_text = message
 	_performance_text = performance
 	_local_notice = ""
+	if changed:
+		_apply_status_bar()
 	_performance_panel.set_performance_text(
 		tr("UI_SYSTEM_PERFORMANCE_TITLE") + "\n" + performance if not performance.is_empty() else ""
 	)
@@ -76,7 +81,7 @@ func invalidate(message: String) -> void:
 	_status_text = ""
 	_performance_text = ""
 	_local_notice = message if had_data else ""
-	_status_bar.set_status("", _local_notice)
+	_apply_status_bar()
 	_performance_panel.set_performance_text("")
 	_refresh_presentation()
 
@@ -87,9 +92,32 @@ func clear() -> void:
 	_status_text = ""
 	_performance_text = ""
 	_local_notice = ""
+	_link_notice = ""
 	_status_bar.set_status("", "")
 	_performance_panel.set_performance_text("")
 	_refresh_presentation()
+
+
+## Local link state; empty clears it. Host status, when present, wins.
+func set_link_notice(text: String) -> void:
+	if text == _link_notice:
+		return
+	_link_notice = text
+	_apply_status_bar()
+	_refresh_presentation()
+
+
+func get_link_notice() -> String:
+	return _link_notice
+
+
+func _apply_status_bar() -> void:
+	if not _status_state.is_empty() or not _status_text.is_empty():
+		_status_bar.set_status(_status_state, _status_text)
+	elif not _local_notice.is_empty():
+		_status_bar.set_status("", _local_notice)
+	else:
+		_status_bar.set_status("", _link_notice)
 
 
 func _process(_delta: float) -> void:
@@ -98,7 +126,7 @@ func _process(_delta: float) -> void:
 
 func _refresh_presentation() -> void:
 	var has_status := not _status_state.is_empty() or not _status_text.is_empty() \
-		or not _local_notice.is_empty()
+		or not _local_notice.is_empty() or not _link_notice.is_empty()
 	var has_performance := _show_system_performance and not _performance_text.is_empty()
 	visible = _presentation_enabled and (has_status or has_performance)
 	_status_bar.visible = visible and has_status

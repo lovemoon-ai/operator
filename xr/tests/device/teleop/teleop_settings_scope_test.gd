@@ -26,6 +26,15 @@ class TestPanel:
 		saved_options = options.duplicate(true)
 		return OK
 
+	# This case covers the optional rows themselves, so show them unless a
+	# call says otherwise (teleop.choice_rows covers the hidden defaults).
+	func set_options(raw_options: Dictionary) -> void:
+		var shown := raw_options.duplicate(true)
+		for key in [KEY_SHOW_SCOPE_CHOICE, KEY_SHOW_PROTOCOL_CHOICE, KEY_SHOW_LINK_CHOICE]:
+			if not shown.has(key):
+				shown[key] = true
+		super.set_options(shown)
+
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var panel := TestPanel.new()
