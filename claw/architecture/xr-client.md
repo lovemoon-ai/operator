@@ -349,9 +349,18 @@ The settings page has one `Robot Control` group. Its first row picks the
 type — `Inside` or `Outside` — and only that side's settings are shown: the
 robot picker and retargeting backend for Inside, or discovery, address, and
 connection state for Outside. The Inside/Outside, Protocol and WiFi/USB rows
-are build options (`operator_ui_show_*`, off by default); a hidden row fixes
-its value to Outside, Operator and `operator_ui_default_link`
-(`claw/architecture/build-and-deploy.md`).
+stay on the page but are shown only when their switch in the `Startup` group
+is on (`show_scope_choice`, `show_protocol_choice`, `show_link_choice`, all off
+by default, saved when flipped). A hidden row fixes its value to Outside,
+Operator and WiFi; switching it off again applies that value to the form.
+
+The `Startup` group of Teleop and of Ego capture also offers "open directly
+(hide launcher)". It is an app-level preference
+(`scripts/app/launcher/startup_preferences.gd`, `user://operator_startup.cfg`)
+so only one mode holds it and the launcher can read it before loading a mode.
+While a mode holds it, every launcher visit opens that mode (an explicit
+automation/test request still wins), and that mode's settings Back is
+relabelled "Exit app" and quits instead of returning to the launcher.
 
 The discovered-host list belongs to one wire protocol at a time. A host only
 answers the protocol its beacon announced, so choosing a protocol re-lists the

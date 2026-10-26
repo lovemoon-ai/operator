@@ -14,7 +14,7 @@ signal display_options_changed(options: Dictionary)
 
 const SETTINGS_PATH := "user://teleop_settings.cfg"
 const SECTION := "settings"
-const ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
+const StartupPreferences := preload("res://scripts/app/launcher/startup_preferences.gd")
 const RobotProfileRegistryScript := preload(
 	"res://scripts/teleop/retargeting/robot_profile_registry.gd"
 )
@@ -34,6 +34,11 @@ const LINK_USB := "usb"
 const DEFAULT_LINK := LINK_WIFI
 const USB_HOST := "127.0.0.1"
 const DEFAULT_USB_PORT: int = 63901
+## Startup-group switches that show optional Robot rows. Off (the default)
+## hides the row and fixes its value: Outside, Operator, WiFi.
+const KEY_SHOW_SCOPE_CHOICE := "show_scope_choice"
+const KEY_SHOW_PROTOCOL_CHOICE := "show_protocol_choice"
+const KEY_SHOW_LINK_CHOICE := "show_link_choice"
 const DEFAULT_RETARGETING_BACKEND := "native"
 const DEFAULT_RETARGETING_HOST := "127.0.0.1"
 const DEFAULT_RETARGETING_PORT := 8000
@@ -202,8 +207,12 @@ var _target_scope := DEFAULT_TARGET_SCOPE
 var _outside_box: VBoxContainer
 var _protocol_row: HBoxContainer
 var _link_row: HBoxContainer
-## Optional rows the build can hide (ProductUiOptions); hidden means the
-## value is fixed: scope Outside, protocol Operator, link = build default.
+## Optional rows the Startup switches show; hidden means the value is fixed:
+## scope Outside, protocol Operator, link WiFi.
+var _show_scope_toggle: CheckButton
+var _show_protocol_toggle: CheckButton
+var _show_link_toggle: CheckButton
+var _direct_entry_toggle: CheckButton
 var _scope_label: Label
 var _scope_row: HBoxContainer
 var _protocol_label: Label
@@ -860,6 +869,14 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	# --- Startup group -----------------------------------------------------
 	var startup := register_group("startup", "UI_GROUP_STARTUP", "power")
 	_show_on_launch_toggle = add_toggle(startup, tr("UI_SHOW_SETTINGS_ON_LAUNCH"), DEFAULT_SHOW_ON_LAUNCH, 22)
+	# Not a teleop_settings.cfg key: the launcher reads it (StartupPreferences).
+	_direct_entry_toggle = add_toggle(startup, tr("UI_DIRECT_ENTRY_TELEOP"), false, 22)
+	_direct_entry_toggle.toggled.connect(_on_direct_entry_toggled)
+	_show_scope_toggle = add_toggle(startup, tr("UI_SHOW_SCOPE_CHOICE"), false, 22)
+	_show_protocol_toggle = add_toggle(startup, tr("UI_SHOW_PROTOCOL_CHOICE"), false, 22)
+	_show_link_toggle = add_toggle(startup, tr("UI_SHOW_LINK_CHOICE"), false, 22)
+	for choice_toggle: CheckButton in [_show_scope_toggle, _show_protocol_toggle, _show_link_toggle]:
+		choice_toggle.toggled.connect(_on_choice_rows_toggled)
 	register_build_info_group()
 
 	# The robot group is shown by default (first registered).
@@ -1379,7 +1396,10 @@ func get_options() -> Dictionary:
 		"show_operation_trajectory": _show_operation_trajectory_toggle.button_pressed,
 		"show_vr_pose": _show_vr_pose_toggle.button_pressed,
 		"menu_world_locked": _menu_world_locked,
-		"show_on_launch": _show_on_launch_toggle.button_pressed
+		"show_on_launch": _show_on_launch_toggle.button_pressed,
+		KEY_SHOW_SCOPE_CHOICE: _show_scope_toggle.button_pressed,
+		KEY_SHOW_PROTOCOL_CHOICE: _show_protocol_toggle.button_pressed,
+		KEY_SHOW_LINK_CHOICE: _show_link_toggle.button_pressed,
 	}
 
 
@@ -1425,6 +1445,11 @@ func set_options(raw_options: Dictionary) -> void:
 	)
 	_refresh_menu_lock_buttons()
 	_show_on_launch_toggle.button_pressed = bool(options.get("show_on_launch", DEFAULT_SHOW_ON_LAUNCH))
+	_show_scope_toggle.button_pressed = bool(options.get(KEY_SHOW_SCOPE_CHOICE, false))
+	_show_protocol_toggle.button_pressed = bool(options.get(KEY_SHOW_PROTOCOL_CHOICE, false))
+	_show_link_toggle.button_pressed = bool(options.get(KEY_SHOW_LINK_CHOICE, false))
+	_direct_entry_toggle.button_pressed = StartupPreferences.is_direct(StartupPreferences.MODE_TELEOP)
+	set_exit_quits_app(_direct_entry_toggle.button_pressed)
 	_refresh_link_ui()
 	_refresh_video_protocol_ui()
 	_refresh_scope_ui()
@@ -1702,24 +1727,52 @@ static func load_settings() -> Dictionary:
 	return apply_ui_policy(load_settings_from(SETTINGS_PATH))
 
 
-## Fixes every value whose row this build hides (ProductUiOptions): no
-## Inside/Outside row -> Outside, no protocol row -> Operator, no link row ->
-## the build's default link. Visible rows keep the saved choice.
+## Fixes every value whose row the Startup switches hide: no Inside/Outside
+## row -> Outside, no protocol row -> Operator, no link row -> WiFi. Visible
+## rows keep the saved choice.
 static func apply_ui_policy(options: Dictionary) -> Dictionary:
 	var out := options.duplicate(true)
-	if not ProductUiOptions.show_target_scope():
+	if not bool(options.get(KEY_SHOW_SCOPE_CHOICE, false)):
 		out["target_scope"] = DEFAULT_TARGET_SCOPE
-	if not ProductUiOptions.show_protocol():
+	if not bool(options.get(KEY_SHOW_PROTOCOL_CHOICE, false)):
 		out["protocol"] = PROTOCOL_OPERATOR
-	if not ProductUiOptions.show_link():
-		out["link"] = ProductUiOptions.default_link()
+	if not bool(options.get(KEY_SHOW_LINK_CHOICE, false)):
+		out["link"] = LINK_WIFI
 	return out
 
 
+## A Startup switch changed: show/hide its row, apply the fixed value of a row
+## that was just hidden, and persist the switches (preferences, not the link —
+## the next Connect saves the endpoint).
+func _on_choice_rows_toggled(_pressed: bool) -> void:
+	if _applying_options:
+		return
+	if not _show_scope_toggle.button_pressed and _target_scope != DEFAULT_TARGET_SCOPE:
+		_target_scope = DEFAULT_TARGET_SCOPE
+		_refresh_scope_ui()
+	if not _show_link_toggle.button_pressed and _selected_link != LINK_WIFI:
+		_on_link_pressed(LINK_WIFI)
+	if not _show_protocol_toggle.button_pressed and _selected_protocol != PROTOCOL_OPERATOR:
+		_selected_protocol = PROTOCOL_OPERATOR
+		_refresh_protocol_buttons()
+		if _discovery_option != null:
+			_discovery_option.select(0)
+			_rebuild_discovery_items()
+	_apply_optional_row_visibility()
+	_save_preferences(get_options())
+
+
+func _on_direct_entry_toggled(pressed: bool) -> void:
+	set_exit_quits_app(pressed)
+	if _applying_options:
+		return
+	StartupPreferences.set_direct(StartupPreferences.MODE_TELEOP, pressed)
+
+
 func _apply_optional_row_visibility() -> void:
-	var show_scope := ProductUiOptions.show_target_scope()
-	var show_protocol := ProductUiOptions.show_protocol()
-	var show_link := ProductUiOptions.show_link()
+	var show_scope := _show_scope_toggle == null or _show_scope_toggle.button_pressed
+	var show_protocol := _show_protocol_toggle == null or _show_protocol_toggle.button_pressed
+	var show_link := _show_link_toggle == null or _show_link_toggle.button_pressed
 	for node: Control in [_scope_label, _scope_row]:
 		if node != null:
 			node.visible = show_scope
@@ -1822,8 +1875,7 @@ static func _default_options() -> Dictionary:
 		# install lands on). Non-Pico builds have no XRoboToolkit button at
 		# all, so route through the normalizer to get Operator there.
 		"protocol": _normalized_protocol(DEFAULT_PROTOCOL),
-		# A build may make USB its default link; otherwise the original WiFi.
-		"link": ProductUiOptions.default_link(),
+		"link": DEFAULT_LINK,
 		"ip": DEFAULT_IP,
 		"port": DEFAULT_PORT,
 		"usb_port": DEFAULT_USB_PORT,
@@ -1843,7 +1895,10 @@ static func _default_options() -> Dictionary:
 		"show_operation_trajectory": DEFAULT_SHOW_OPERATION_TRAJECTORY,
 		"show_vr_pose": DEFAULT_SHOW_VR_POSE,
 		"menu_world_locked": DEFAULT_MENU_WORLD_LOCKED,
-		"show_on_launch": DEFAULT_SHOW_ON_LAUNCH
+		"show_on_launch": DEFAULT_SHOW_ON_LAUNCH,
+		KEY_SHOW_SCOPE_CHOICE: false,
+		KEY_SHOW_PROTOCOL_CHOICE: false,
+		KEY_SHOW_LINK_CHOICE: false,
 	}
 
 

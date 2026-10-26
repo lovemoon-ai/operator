@@ -8,7 +8,6 @@ extends RefCounted
 
 const CASE_ID := "teleop.settings_scope"
 const BuildInfo := preload("res://scripts/app/build_info.gd")
-const ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 
 
 class TestPanel:
@@ -27,15 +26,17 @@ class TestPanel:
 		saved_options = options.duplicate(true)
 		return OK
 
+	# This case covers the optional rows themselves, so show them unless a
+	# call says otherwise (teleop.choice_rows covers the hidden defaults).
+	func set_options(raw_options: Dictionary) -> void:
+		var shown := raw_options.duplicate(true)
+		for key in [KEY_SHOW_SCOPE_CHOICE, KEY_SHOW_PROTOCOL_CHOICE, KEY_SHOW_LINK_CHOICE]:
+			if not shown.has(key):
+				shown[key] = true
+		super.set_options(shown)
+
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
-	# This case covers the scope/protocol rows themselves; show them whatever
-	# the build's product UI options say (teleop.product_ui_rows covers hiding).
-	ProductUiOptions.overrides = {
-		ProductUiOptions.TAG_SHOW_PROTOCOL: true,
-		ProductUiOptions.TAG_SHOW_TARGET_SCOPE: true,
-		ProductUiOptions.TAG_SHOW_LINK: true,
-	}
 	var panel := TestPanel.new()
 	if not t.is_true(panel != null, "teleop settings panel instantiates"):
 		return
@@ -883,7 +884,6 @@ func _first_button(node: Node) -> Button:
 
 
 func _dispose(panel: Node) -> void:
-	ProductUiOptions.overrides = {}
 	if panel.get_parent() != null:
 		panel.get_parent().remove_child(panel)
 	panel.queue_free()

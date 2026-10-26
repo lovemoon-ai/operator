@@ -4,7 +4,6 @@ class_name BaseSettingsPanel
 signal confirmed
 signal exit_requested
 
-const _ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 const COL_PANEL_BG := Color(0.055, 0.067, 0.08, 0.96)
 const COL_PANEL_BORDER := Color(0.18, 0.22, 0.26, 1.0)
 const COL_TITLE := Color(0.94, 0.96, 0.98)
@@ -27,6 +26,7 @@ const COL_SCROLL_GRABBER_PRESSED := Color(1.0, 0.82, 0.45, 1.0)
 # `_exit_holding`/`_exit_hold_seconds` machinery were removed along with
 # `EXIT_HOLD_SECONDS`.
 
+var _exit_button: Button
 var _content: VBoxContainer
 var _scroll_container: ScrollContainer
 var _highlighted_slot: PanelContainer
@@ -608,9 +608,8 @@ func _build_panel(viewport: SubViewport, title_key: String, confirm_key: String,
 	_configure_action_slot(add_interactive(actions, confirm_button))
 
 	var exit_button := Button.new()
-	# With the launcher hidden there is nothing to go back to: the same button
-	# quits the app, and says so.
-	exit_button.text = tr("UI_EXIT_APP" if _ProductUiOptions.hide_launcher() else "UI_EXIT")
+	_exit_button = exit_button
+	exit_button.text = tr("UI_EXIT")
 	_apply_button_icon(exit_button, "power")
 	exit_button.clip_text = true
 	exit_button.custom_minimum_size = Vector2(ACTION_BUTTON_MIN_WIDTH, ACTION_BUTTON_HEIGHT)
@@ -662,6 +661,17 @@ func _configure_action_slot(slot: PanelContainer) -> void:
 func _on_confirm_button_pressed() -> void:
 	_play_ui_sound("confirm")
 	_on_confirm_requested()
+
+
+## A mode opened directly at startup (no launcher) quits on Back; the button
+## says so. Modes call this when their direct-entry switch changes.
+func set_exit_quits_app(quits: bool) -> void:
+	if _exit_button != null:
+		_exit_button.text = tr("UI_EXIT_APP" if quits else "UI_EXIT")
+
+
+func exit_quits_app_label() -> String:
+	return _exit_button.text if _exit_button != null else ""
 
 
 func _on_exit_button_pressed() -> void:

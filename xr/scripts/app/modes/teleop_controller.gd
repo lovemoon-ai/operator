@@ -38,7 +38,7 @@ const INSIDE_ROBOT_TARGET_PATH := "res://scripts/teleop/targets/inside_robot_tar
 ## can drop it (they then never advertise capture_streams_v1).
 const HOST_CAPTURE_COMPOSITION_PATH := "res://scripts/app/composition/host_capture_composition.gd"
 const UsbLinkSessionScript = preload("res://scripts/session/usb_link_session.gd")
-const ProductUiOptions = preload("res://scripts/app/launcher/product_ui_options.gd")
+const StartupPreferences = preload("res://scripts/app/launcher/startup_preferences.gd")
 
 const VIDEO_PROTOCOL_OPERATOR := "operator_timed_h264"
 const VIDEO_PROTOCOL_XROBOT_TOOLKIT := "xrobot_toolkit_fpv"
@@ -1385,9 +1385,9 @@ func _on_settings_exit_requested() -> void:
 		_host_session.disconnect_all()
 	if _xrt_video_session:
 		_xrt_video_session.call("stop")
-	if ProductUiOptions.hide_launcher():
-		# No launcher to return to in this build: Back leaves the app.
-		print("[Operator] Launcher hidden — quitting app")
+	if StartupPreferences.is_direct(StartupPreferences.MODE_TELEOP):
+		# Teleop is the direct entry: there is no launcher to return to.
+		print("[Operator] Teleop is the direct entry — quitting app")
 		get_tree().quit()
 		return
 	get_tree().change_scene_to_file("res://scenes/main.tscn")

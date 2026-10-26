@@ -58,18 +58,6 @@ endif
 
 export OPERATOR_BUILD_PROFILE
 export OPERATOR_QUICK_ENTRY
-# Optional single-build overrides of the preset's product UI options (see
-# claw/architecture/build-and-deploy.md). Empty = use the preset value.
-#   OPERATOR_HIDE_LAUNCHER=1      open the quick-entry mode, Back quits the app
-#   OPERATOR_SHOW_PROTOCOL=1      show Teleop Operator/XRoboToolkit protocol row
-#   OPERATOR_SHOW_TARGET_SCOPE=1  show Teleop Inside/Outside row
-#   OPERATOR_SHOW_LINK=1          show Outside WiFi/Wired (USB) row
-#   OPERATOR_DEFAULT_LINK=usb     link used when the row is hidden (wifi|usb)
-export OPERATOR_HIDE_LAUNCHER
-export OPERATOR_SHOW_PROTOCOL
-export OPERATOR_SHOW_TARGET_SCOPE
-export OPERATOR_SHOW_LINK
-export OPERATOR_DEFAULT_LINK
 
 # ---------------------------------------------------------------------------
 # Pinned Android NDK — single source of truth: android/build/config.gradle
@@ -301,11 +289,6 @@ build-pico-test: $(FULL_PICO_BUILD_DEPS)
 print-build-profile:
 	@echo "OPERATOR_BUILD_PROFILE=$(OPERATOR_BUILD_PROFILE)"
 	@echo "OPERATOR_QUICK_ENTRY=$(if $(OPERATOR_QUICK_ENTRY),$(OPERATOR_QUICK_ENTRY),(preset default))"
-	@echo "OPERATOR_HIDE_LAUNCHER=$(if $(OPERATOR_HIDE_LAUNCHER),$(OPERATOR_HIDE_LAUNCHER),(preset default))"
-	@echo "OPERATOR_SHOW_PROTOCOL=$(if $(OPERATOR_SHOW_PROTOCOL),$(OPERATOR_SHOW_PROTOCOL),(preset default))"
-	@echo "OPERATOR_SHOW_TARGET_SCOPE=$(if $(OPERATOR_SHOW_TARGET_SCOPE),$(OPERATOR_SHOW_TARGET_SCOPE),(preset default))"
-	@echo "OPERATOR_SHOW_LINK=$(if $(OPERATOR_SHOW_LINK),$(OPERATOR_SHOW_LINK),(preset default))"
-	@echo "OPERATOR_DEFAULT_LINK=$(if $(OPERATOR_DEFAULT_LINK),$(OPERATOR_DEFAULT_LINK),(preset default))"
 	@echo "QUEST_EXPORT_PRESET=$(QUEST_EXPORT_PRESET)"
 	@echo "PICO_EXPORT_PRESET=$(PICO_EXPORT_PRESET)"
 	@echo "CAPTURE_STACK=$(PROFILE_CAPTURE_STACK)"

@@ -32,22 +32,6 @@ class OperatorFeaturesExportPlugin:
 	# from the editor and `make build-pico-teleop` produce the same APK.
 	const QUICK_ENTRY_ENV := "OPERATOR_QUICK_ENTRY"
 	const CAPTURE_STACK_FEATURE := "operator_capture_stack"
-	# Product UI options. Each enabled bool emits a feature tag of the same
-	# name; `operator_ui_default_link=usb` emits `operator_ui_default_link_usb`.
-	# Each can be overridden for one build by its env variable (1/0, true/false,
-	# wifi/usb), like OPERATOR_QUICK_ENTRY.
-	# KEEP IN SYNC with xr/scripts/app/launcher/product_ui_options.gd.
-	const UI_BOOL_OPTIONS := [
-		{"name": "operator_hide_launcher", "default": false, "env": "OPERATOR_HIDE_LAUNCHER"},
-		{"name": "operator_ui_show_protocol", "default": false, "env": "OPERATOR_SHOW_PROTOCOL"},
-		{"name": "operator_ui_show_target_scope", "default": false, "env": "OPERATOR_SHOW_TARGET_SCOPE"},
-		{"name": "operator_ui_show_link", "default": false, "env": "OPERATOR_SHOW_LINK"},
-	]
-	const DEFAULT_LINK_OPTION := "operator_ui_default_link"
-	const DEFAULT_LINK_VALUES := ["wifi", "usb"]
-	const DEFAULT_LINK_DEFAULT := "wifi"
-	const DEFAULT_LINK_ENV := "OPERATOR_DEFAULT_LINK"
-	const DEFAULT_LINK_USB_TAG := "operator_ui_default_link_usb"
 	const QUICK_ENTRY_REQUIRED_FEATURE := {
 		"teleop": "operator_feature_mode_teleop",
 		"ego_capture": "operator_feature_mode_ego_capture",
@@ -176,29 +160,11 @@ class OperatorFeaturesExportPlugin:
 			},
 			"default_value": QUICK_ENTRY_DEFAULT,
 		})
-		for ui_option in UI_BOOL_OPTIONS:
-			options.append({
-				"option": {"name": String(ui_option["name"]), "type": TYPE_BOOL},
-				"default_value": bool(ui_option["default"]),
-			})
-		options.append({
-			"option": {
-				"name": DEFAULT_LINK_OPTION,
-				"type": TYPE_STRING,
-				"hint": PROPERTY_HINT_ENUM,
-				"hint_string": ",".join(DEFAULT_LINK_VALUES),
-			},
-			"default_value": DEFAULT_LINK_DEFAULT,
-		})
 		return options
 
 	func _get_export_option_warning(
 		_platform: EditorExportPlatform, option: String
 	) -> String:
-		if option == "operator_hide_launcher":
-			if _ui_bool("operator_hide_launcher") and _selected_quick_entry() == QUICK_ENTRY_DEFAULT:
-				return "operator_hide_launcher needs %s=teleop or ego_capture" % QUICK_ENTRY_OPTION
-			return ""
 		if option != QUICK_ENTRY_OPTION \
 				and not option.begins_with("operator_feature_mode_"):
 			return ""
@@ -242,36 +208,7 @@ class OperatorFeaturesExportPlugin:
 		# library selection, so deriving that tag dynamically would strip native
 		# capture libraries from otherwise complete builds.
 		features.append(QUICK_ENTRY_TAG_PREFIX + _selected_quick_entry())
-		for ui_option in UI_BOOL_OPTIONS:
-			var ui_name := String(ui_option["name"])
-			if _ui_bool(ui_name):
-				features.append(ui_name)
-		if _selected_default_link() == "usb":
-			features.append(DEFAULT_LINK_USB_TAG)
 		return features
-
-	func _ui_bool(option_name: String) -> bool:
-		var env_name := ""
-		for ui_option in UI_BOOL_OPTIONS:
-			if String(ui_option["name"]) == option_name:
-				env_name = String(ui_option["env"])
-		var override := OS.get_environment(env_name).strip_edges().to_lower() if not env_name.is_empty() else ""
-		if override in ["1", "true", "yes", "on"]:
-			return true
-		if override in ["0", "false", "no", "off"]:
-			return false
-		if not override.is_empty():
-			push_warning("[operator-features] Ignoring invalid %s=%s" % [env_name, override])
-		return bool(get_option(option_name))
-
-	func _selected_default_link() -> String:
-		var override := OS.get_environment(DEFAULT_LINK_ENV).strip_edges().to_lower()
-		if DEFAULT_LINK_VALUES.has(override):
-			return override
-		if not override.is_empty():
-			push_warning("[operator-features] Ignoring invalid %s=%s" % [DEFAULT_LINK_ENV, override])
-		var configured := String(get_option(DEFAULT_LINK_OPTION)).strip_edges().to_lower()
-		return configured if DEFAULT_LINK_VALUES.has(configured) else DEFAULT_LINK_DEFAULT
 
 	func _selected_quick_entry() -> String:
 		var configured := String(get_option(QUICK_ENTRY_OPTION)).strip_edges().to_lower()

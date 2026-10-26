@@ -28,7 +28,7 @@ const ViewportTemplate := preload("res://scenes/ui/viewport_2d_in_3d_clean.tscn"
 const CardSceneTemplate := preload("res://scenes/ui/mode_select_ui.tscn")
 const CardUIScript := preload("res://scripts/ui/mode_select_ui.gd")
 const QuickEntryConfigScript := preload("res://scripts/app/launcher/quick_entry_config.gd")
-const ProductUiOptionsScript := preload("res://scripts/app/launcher/product_ui_options.gd")
+const StartupPreferencesScript := preload("res://scripts/app/launcher/startup_preferences.gd")
 
 const CARD_VIEWPORT_SIZE := Vector2(420, 540)
 const CARD_SCREEN_SIZE := Vector2(0.30, 0.38)
@@ -97,7 +97,7 @@ func _ready() -> void:
 		quick_entry_mode = startup_quick_entry(
 			get_tree().root,
 			QuickEntryConfigScript.from_export_tags(),
-			ProductUiOptionsScript.launcher_hidden_mode(),
+			StartupPreferencesScript.direct_mode(),
 		)
 	var startup_mode := resolve_startup_route(
 		automation_mode, quick_entry_mode, _features, automation_requested)
@@ -482,15 +482,15 @@ static func _mode_available(mode: String, features: FeatureSet) -> bool:
 	return _mode_feature_enabled(mode, features)
 
 
-## The quick-entry mode for this launcher visit. A hidden launcher always
-## routes to its mode (every visit, not once per process), so the launcher is
-## never shown; otherwise the preset's quick entry is honoured once per
-## process and later visits show the launcher.
+## The quick-entry mode for this launcher visit. A mode the operator made the
+## direct entry (its settings "Startup" switch) is opened on every visit, so
+## the launcher is never shown; otherwise the preset's quick entry is honoured
+## once per process and later visits show the launcher.
 static func startup_quick_entry(
-	root: Node, configured_mode: String, launcher_hidden_mode: String
+	root: Node, configured_mode: String, direct_mode: String
 ) -> String:
-	if not launcher_hidden_mode.is_empty():
-		return launcher_hidden_mode
+	if not direct_mode.is_empty():
+		return direct_mode
 	return QuickEntryConfigScript.consume_for_process(root, configured_mode)
 
 
