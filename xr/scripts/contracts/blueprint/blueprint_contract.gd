@@ -307,6 +307,8 @@ static func _field_value_error(value: Variant, field_spec: Dictionary) -> String
 	var value_type := str(field_spec.get("type", ""))
 	if not value_matches_type(value, value_type):
 		return "invalid type"
+	if field_spec.has("enum") and value not in field_spec["enum"]:
+		return "not in enum"
 	if _is_finite_number(value):
 		var number := float(value)
 		if field_spec.has("minimum") and number < float(field_spec["minimum"]):

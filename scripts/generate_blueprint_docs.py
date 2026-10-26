@@ -225,6 +225,8 @@ def collect(spec: dict | None = None) -> dict:
 
 def _placeholder(field_name: str, field_spec: dict) -> object:
     value_type = field_spec["type"]
+    if "enum" in field_spec:
+        return field_spec["enum"][0]
     if value_type == "boolean":
         return True
     if value_type == "string":
@@ -287,6 +289,8 @@ def field_constraints(field_spec: dict) -> str:
         parts.append(f"≥ {field_spec['minimum']}")
     elif "maximum" in field_spec:
         parts.append(f"≤ {field_spec['maximum']}")
+    if "enum" in field_spec:
+        parts.append("one of " + ", ".join(field_spec["enum"]))
     if "length" in field_spec:
         parts.append(f"length = {field_spec['length']}")
     if "max_length" in field_spec:

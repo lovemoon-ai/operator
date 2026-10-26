@@ -1,6 +1,6 @@
 # `video_panel`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned first-person video view (singleton).
 

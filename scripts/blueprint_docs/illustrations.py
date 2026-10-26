@@ -668,3 +668,13 @@ def draw_hand_model():
     body += tag(240, 52, "26 spatial joints × 7", point=(250, 120))
     body += text(240, 260, "Historical skin · no live tracker override")
     return svg(body, "hand_model pause ghosts"), "Skinned historical hands; each instance retains its own pose."
+
+
+def draw_controller_haptic():
+    body = controller(160, 135, 1.5) + controller(335, 135, 1.5)
+    body += tag(150, 55, "left pulse: 0 → 1", color=BLUE)
+    body += tag(340, 55, "right pulse: 0", color=MUTED)
+    body += '<path d="M100 115 Q75 140 100 165 M85 100 Q45 140 85 180" stroke="#3b82f6" stroke-width="4" fill="none"/>'
+    body += text(240, 245, "60 ms · 0.6 amplitude · no queue")
+    body += text(240, 275, "First token is silent; sides are independent", size=12)
+    return svg(body, "controller_haptic token feedback"), "Only a changed token pulses the tracked physical controller."

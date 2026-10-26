@@ -1,6 +1,6 @@
 """Generated from specs/blueprint/v1.json. Do not edit."""
 
-SPEC_SHA256 = "983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
+SPEC_SHA256 = "cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da"
 SPEC_VERSION = 1
 SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
  'version': 1,
@@ -111,6 +111,47 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                                                 'minimum': 0,
                                                                 'maximum': 2}},
                                    'events': {}},
+                'controller_haptic': {'host': 'node3d',
+                                      'implementation': 'controller_haptic',
+                                      'singleton': False,
+                                      'default_anchor': 'world',
+                                      'anchors': ['world'],
+                                      'user_visibility_override': False,
+                                      'properties': {'visible': {'type': 'boolean',
+                                                                 'default': True},
+                                                     'settings_label': {'type': 'string',
+                                                                        'default': ''},
+                                                     'side': {'type': 'string',
+                                                              'required': True,
+                                                              'enum': ['left', 'right']},
+                                                     'amplitude': {'type': 'number',
+                                                                   'default': 0.5,
+                                                                   'minimum': 0,
+                                                                   'maximum': 1},
+                                                     'duration_ms': {'type': 'number',
+                                                                     'default': 50,
+                                                                     'minimum': 10,
+                                                                     'maximum': 1000},
+                                                     'enabled': {'type': 'boolean',
+                                                                 'default': True}},
+                                      'bindings': {'visible': {'type': 'boolean',
+                                                               'required': False},
+                                                   'pulse': {'type': 'integer',
+                                                             'required': True,
+                                                             'semantics': 'refresh_token',
+                                                             'minimum': -9007199254740991,
+                                                             'maximum': 9007199254740991},
+                                                   'amplitude': {'type': 'number',
+                                                                 'required': False,
+                                                                 'minimum': 0,
+                                                                 'maximum': 1},
+                                                   'duration_ms': {'type': 'number',
+                                                                   'required': False,
+                                                                   'minimum': 10,
+                                                                   'maximum': 1000},
+                                                   'enabled': {'type': 'boolean',
+                                                               'required': False}},
+                                      'events': {}},
                 'controller_model': {'host': 'node3d',
                                      'implementation': 'controller_model',
                                      'singleton': False,
@@ -594,7 +635,7 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                            'display': {'type': 'string', 'required': False}},
                               'events': {}}}}
 WIRE = SPEC["wire"]
-SPEC_CAPABILITY = WIRE["capability"] + "@sha256:983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
+SPEC_CAPABILITY = WIRE["capability"] + "@sha256:cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da"
 LIMITS = SPEC["limits"]
 WIRE_INTEGER_CONFORMANCE = SPEC["wire_integer_conformance"]
 ANCHOR_SPECS = SPEC["anchors"]

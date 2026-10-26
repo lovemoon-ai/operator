@@ -19,7 +19,7 @@ Inside Robot remains independent because it has no external robot session.
 - supported anchors and transform fields;
 - every primitive's host kind, implementation key, singleton rule, and allowed
   anchors;
-- property names, types, defaults, numeric ranges, and array length bounds;
+- property names, types, defaults, string enumerations, numeric ranges, and array length bounds;
 - state bindings, required bindings, binding groups, and emitted events;
 - whether a primitive supports headset-side visibility overrides.
 
@@ -161,8 +161,9 @@ and `required` in the same state update. Only a current, matched, successful ack
 with `required=false` produces confirmation vibration on both controllers.
 Failures/timeouts use error feedback and retain an uncertain/reset-required
 state. Replayed, late or post-disconnect acknowledgements cannot confirm a new
-request. The headset supplies bounded haptic presets; robot state cannot request
-arbitrary vibration intensity or duration. `target_component` optionally names
+request. This input-binding acknowledgement uses fixed local haptic presets.
+Independent host feedback uses the separately capability-gated `controller_haptic`
+primitive described below. `target_component` optionally names
 the associated model, gating input until its asset is ready and selecting the
 local recenter target.
 A recognized hold that is not currently available is rejected locally with error
@@ -285,11 +286,45 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `palm_menu`, `controller_menu`, `input_binding`,
+The canonical spec currently defines `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `palm_menu`, `controller_menu`, `input_binding`,
 `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents
 must not duplicate those tables as normative definitions.
+
+## Host-triggered Controller Feedback
+
+`controller_haptic` is a world Node3D with no geometry, collision or input
+interception. The canonical spec and generated component reference define its
+side, bounded parameters and required integer `pulse` refresh token. Tokens are
+restricted to the exact JSON double range ±(2**53−1). Each new instance's first
+valid value is silent; observed changes submit once with that same snapshot's
+latest parameters. Parameter-only changes never emit. Disabled, hidden,
+suspended, unbound, untracked and gesture samples consume tokens without replay.
+
+Each eligible change calls existing `Haptics.pulse` with duration converted
+from milliseconds to seconds. Same-side submissions immediately replace active
+OpenXR output; Blueprint array order determines the last eligible winner. There
+is no periodic scheduler, event queue or catch-up. Both sides are independent.
+Every accepted Blueprint, including identical ID/revision resend, deliberately
+rebuilds instances. Clear/removal/recreation/disconnect/host or connection
+change resets to a fresh silent baseline; already submitted bounded hardware
+output may finish. Existing UI haptic calls and gates stay unchanged.
+
+The APK advertises `blueprint_controller_haptic_v1` alongside
+`blueprint_pause_ghost_v1`. The bridge exposes the actual connected Hello via
+`SessionStats.peer_capabilities` in Rust and Python (and session stats JSON in
+C++). Offline/replaced/restarted connections cannot inherit an earlier peer's
+capabilities. The bridge gates initial and subsequent outgoing Blueprint/state
+messages per connection: peers lacking the dedicated haptic capability receive
+other components plus all shared state keys, with only haptics and their
+exclusive keys removed. The Session-to-Runtime boundary retains the original
+validated declaration so two parsing passes do not lose unknown-only key
+metadata. Spec hash differences remain diagnostic; local `retain_supported`
+is never a peer-support query. Pause ghosts and legacy line selection remain
+independent. See [SDK usage and examples](../../docs/sdk/controller_haptic.md).
+Physical left/right replacement and tactile acceptance still require a real
+headset and wearer; software checks do not establish those results.
 
 ## Historical Input-device Models
 
@@ -463,8 +498,9 @@ keys and other components remain intact.
 The executable host example provides explicit modes `lines`, `models`,
 `off`, plus conservative `auto`. Auto needs the actual peer Hello capability
 list to choose models; absent that evidence it chooses lines. A peer without
-`blueprint_v1` gets off. Integrations whose public session surface does not
-expose peer Hello must default to lines, or explicitly configure models after
+`blueprint_v1` gets off. The current Rust/Python session exposes this through
+`stats.peer_capabilities`. Integrations whose session surface does not expose
+peer Hello must default to lines, or explicitly configure models after
 verifying/pinning the installed APK. Do not infer support from SDK version,
 local retained components, or hash equality/difference.
 

@@ -333,3 +333,25 @@ fn input_null_is_still_invalid_wire_and_legacy_models_have_no_presence_field() {
     let input = serde_json::to_value(crate::xr_state::ControllerInput::default()).unwrap();
     assert!(input.get("present").is_none());
 }
+
+#[test]
+fn real_hello_capability_storage_is_scoped_to_connection_and_run() {
+    use xr_bridge::sdk::XrStateObserver;
+    let shared = SharedState::default();
+    shared.connection(true);
+    shared.blueprint_support(true);
+    shared.peer_capabilities(vec![
+        "blueprint_v1".into(),
+        "blueprint_controller_haptic_v1".into(),
+    ]);
+    assert_eq!(shared.latest.lock().unwrap().peer_capabilities.len(), 2);
+    shared.connection(false);
+    assert!(shared.latest.lock().unwrap().peer_capabilities.is_empty());
+    assert!(!shared.latest.lock().unwrap().blueprint_supported);
+    shared.connection(true); // old APK does not inherit the previous peer capability
+    shared.peer_capabilities(vec!["blueprint_v1".into()]);
+    assert_eq!(
+        shared.latest.lock().unwrap().peer_capabilities,
+        ["blueprint_v1"]
+    );
+}

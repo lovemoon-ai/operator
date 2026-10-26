@@ -69,6 +69,7 @@ struct LatestState {
     frame_connection_generation: u64,
     connected: bool,
     blueprint_supported: bool,
+    peer_capabilities: Vec<String>,
     receive_sequence: u64,
     received_timestamp_ns: u64,
     origin: Option<std::time::Instant>,
@@ -539,6 +540,11 @@ impl XrSession {
                 "capture_streams_supported": capture_streams_supported,
             })
         };
+        value["peer_capabilities"] = if latest.running && latest.connected {
+            serde_json::json!(latest.peer_capabilities)
+        } else {
+            serde_json::json!([])
+        };
         value["blueprint_supported"] = (latest.connected && latest.blueprint_supported).into();
         value["generation"] = latest.generation.into();
         value["connection_generation"] = latest.connection_generation.into();
@@ -711,6 +717,8 @@ fn reset_for_start(
     latest.generation += 1;
     latest.connection_generation = 0;
     latest.connected = false;
+    latest.peer_capabilities.clear();
+    latest.blueprint_supported = false;
     latest.received_timestamp_ns = 0;
     latest.origin = Some(std::time::Instant::now());
     latest.inputs.clear();
@@ -927,6 +935,9 @@ pub struct SessionStats {
     pub last_timestamp_ns: u64,
     pub last_error: Option<String>,
     pub blueprint_supported: bool,
+    /// Capabilities from this connection's actual headset Hello; empty offline.
+    #[serde(default)]
+    pub peer_capabilities: Vec<String>,
     pub capture_streams_supported: bool,
     pub media_up_connected: bool,
     pub media_down_connected: bool,
@@ -977,9 +988,16 @@ impl xr_bridge::sdk::XrStateObserver for SharedState {
             state.blueprint_supported = supported;
         }
     }
+    fn peer_capabilities(&self, capabilities: Vec<String>) {
+        if let Ok(mut state) = self.latest.lock() {
+            state.peer_capabilities = capabilities;
+        }
+    }
     fn connection(&self, connected: bool) {
         if let Ok(mut state) = self.latest.lock() {
             state.connected = connected;
+            state.peer_capabilities.clear();
+            state.blueprint_supported = false;
             state.inputs.clear();
             state.input_action_bytes = 0;
             state.input_baseline_exhausted = false;

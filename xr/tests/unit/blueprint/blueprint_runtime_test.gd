@@ -16,6 +16,7 @@ const SystemMenuBlueprintScript = preload("res://scripts/blueprint/system_menu_b
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	_check_haptics(t)
 	var rigid_view := RobotModelScript.new()
 	t.is_true(
 		rigid_view.configure(
@@ -425,6 +426,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 				"id": "goal", "type": "marker", "properties": {"shape": "ring", "text": "Goal"},
 				"bindings": {"position": "nav.goal", "text": "nav.goal_text"},
 			},
+			{"id": "feedback", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "feedback.pulse"}},
 			{"id": "controller_ghost", "type": "controller_model", "properties": {"side": "left"}, "bindings": {"pose": "ghost.pose"}},
 			{"id": "hand_ghost", "type": "hand_model", "properties": {"side": "right"}, "bindings": {"joints": "ghost.joints"}},
 			{
@@ -459,7 +461,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 20, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 21, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
@@ -891,3 +893,116 @@ func _check_input_models(t: OperatorTestAssertions) -> void:
 		hand.call("invalidate_space")
 		t.is_false(hand.call("update_sample", joints), "invalidated coordinates require a new Blueprint generation")
 	parent.free()
+
+
+# Software reducer probes only. Physical tracking, OpenXR replacement and tactile
+# feedback still require the real headset + wearer; never infer those from this.
+class HapticProbe:
+	extends "res://scripts/blueprint/controller_haptic.gd"
+	var feedback_ready := true
+	var pulses: Array = []
+	func _controller_ready() -> bool:
+		return feedback_ready
+	func _play_pulse(amplitude: float, duration_seconds: float) -> void:
+		pulses.append([amplitude, duration_seconds])
+
+
+func _check_haptics(t: OperatorTestAssertions) -> void:
+	var left := HapticProbe.new()
+	var right := HapticProbe.new()
+	left.update_sample(0, 0.5, 50, true, true)
+	right.update_sample(0, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 0, "first haptic sample is silent")
+	left.update_sample(0, 0.8, 100, true, true)
+	t.eq(left.pulses.size(), 0, "parameters alone do not pulse")
+	left.update_sample(9, 0.6, 60, true, true)
+	t.eq(left.pulses, [[0.6, 0.06]], "jump emits once with latest parameters in seconds")
+	t.eq(right.pulses.size(), 0, "left does not affect right")
+	left.update_sample(-1, 0, 10, true, true)
+	t.eq(left.pulses.size(), 2, "decrease is a new token, zero amplitude is valid")
+	left.update_sample(5, 1, 1000, false, true)
+	left.update_sample(5, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 2, "disabled token is consumed without replay")
+	left.feedback_ready = false # no controller / untracked / gesture readiness gate
+	left.update_sample(6, 0.5, 50, true, true)
+	left.feedback_ready = true
+	left.update_sample(6, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "readiness recovery does not replay")
+	left.update_sample(7, 0.5, 50, true, false)
+	left.update_sample(7, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "suspension consumes without replay")
+	for invalid: Variant in [null, true, "8", 1.5, NAN, INF, -INF, 9007199254740992, -9007199254740992]:
+		left.update_sample(invalid, .5, 50, true, true)
+	for bad: Variant in [null, true, "0.5", NAN, INF, -.01, 1.01]:
+		left.update_sample(8, bad, 50, true, true)
+	for bad: Variant in [null, true, "50", NAN, INF, 9.99, 1000.01]:
+		left.update_sample(8, .5, bad, true, true)
+	left.update_sample(8, .5, 50, 1, true)
+	t.eq(left.get("_token"), 7, "invalid dynamic values do not advance baseline")
+	left.update_sample(null, .5, 50, true, true)
+	left.update_sample(7, .5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "missing pulse preserves baseline")
+	for token in range(8, 23): # 15 updates, no deferred work is installed
+		left.update_sample(token, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 17, "each of 15 changes submits once without catch-up")
+	left.update_sample(9007199254740991, 1, 1000, true, true)
+	left.update_sample(-9007199254740991, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 19, "safe integer endpoints accepted")
+	t.eq(left.get_child_count(), 0, "haptic has no geometry, collision or timers")
+	left.free()
+	right.free()
+	var fresh := HapticProbe.new()
+	fresh.update_sample(22, .5, 50, true, true)
+	t.eq(fresh.pulses.size(), 0, "recreated instance establishes a silent baseline")
+	fresh.free()
+	var runtime := RuntimeScript.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(runtime)
+	var blueprint := {"schema": "operator.blueprint.v1", "blueprint_id": "haptic", "revision": 1,
+		"components": [
+			{"id": "left", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "left.pulse"}},
+			{"id": "other.left", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "left.pulse"}},
+			{"id": "right", "type": "controller_haptic", "properties": {"side": "right"}, "bindings": {"pulse": "right.pulse"}},
+		]}
+	blueprint["components"][0]["properties"]["amplitude"] = .3
+	blueprint["components"][1]["properties"]["amplitude"] = .8
+	t.is_true(runtime.apply_blueprint(blueprint), "multiple haptic instances accepted")
+	var ordered_pulses: Array = []
+	var entries: Dictionary = runtime.get("_components")
+	for id: String in ["left", "other.left", "right"]:
+		var entry: Dictionary = entries[id]
+		(entry["node"] as Node).free()
+		var probe := HapticProbe.new()
+		probe.pulses = ordered_pulses
+		runtime.add_child(probe)
+		entry["node"] = probe
+	runtime.apply_state(_state("haptic", 1, 1, {"left.pulse": 0, "right.pulse": 0}))
+	runtime.apply_state(_state("haptic", 1, 2, {"left.pulse": 1, "right.pulse": 0}))
+	t.eq(ordered_pulses, [[.3, .05], [.8, .05]], "same-side changes submit in declaration order, last replaces first")
+	t.eq(runtime.component_node("left").get("_token"), 1, "left consumes changed token")
+	t.eq(runtime.component_node("other.left").get("_token"), 1, "same-side baselines are independent")
+	t.eq(runtime.component_node("right").get("_token"), 0, "right baseline independent")
+	runtime.apply_blueprint(blueprint) # same ID + revision resend deliberately rebuilds
+	t.is_false(runtime.component_node("left").get("_has_token"), "resend rebuilds baseline")
+	runtime.apply_state(_state("haptic", 1, 1, {"left.pulse": 1}))
+	t.eq(runtime.component_node("left").get("_token"), 1, "replayed snapshot only establishes baseline")
+	runtime.clear() # disconnect / host or connection generation switch clears ownership
+	t.eq(runtime.component_count(), 0, "disconnect clear removes haptic instances")
+	runtime.apply_blueprint(blueprint)
+	t.is_false(runtime.component_node("left").get("_has_token"), "reconnection starts without old tokens")
+	runtime.clear()
+	# Exercise the actual Session -> Runtime double-parse boundary for a future
+	# unknown component. Known components may share keys with ignored entries.
+	var session := SessionScript.new()
+	session.set("_blueprint_enabled", true)
+	session.blueprint_received.connect(func(source: Dictionary) -> void: runtime.apply_blueprint(source))
+	var future := {"schema": "operator.blueprint.v1", "blueprint_id": "future", "revision": 1,
+		"components": [
+			{"id": "label", "type": "label", "bindings": {"visible": "shared"}},
+			{"id": "future", "type": "future_haptic", "bindings": {"enabled": "shared", "pulse": "ignored.pulse"}},
+		]}
+	session.handle_command("Blueprint", JSON.stringify(future).to_utf8_buffer())
+	t.eq(runtime.component_count(), 1, "Session preserves known components alongside unknown type")
+	t.is_true(runtime.apply_state(_state("future", 1, 1, {"shared": true, "ignored.pulse": 10})), "ignored-only keys survive the Session Runtime boundary without rejecting shared state")
+	runtime.clear()
+	session.free()
+	runtime.free()
