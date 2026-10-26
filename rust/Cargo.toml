@@ -15,7 +15,7 @@ resolver = "2"
 
 # Every crate inherits this; it must equal /VERSION (scripts/version.py).
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0-rc.1"
 
 [profile.release]
 opt-level = 3

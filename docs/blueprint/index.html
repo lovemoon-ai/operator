@@ -51,7 +51,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <!-- Generated from specs/blueprint/v1.json and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 <nav>
 <h1>Blueprint</h1>
-<div class="ver">spec v1 · 18 components</div>
+<div class="ver">spec v1 · 20 components</div>
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
@@ -62,6 +62,8 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h4>Scene components</h4>
 <a href="#ground_grid">ground_grid</a>
 <a href="#model_lighting">model_lighting</a>
+<a href="#controller_model">controller_model</a>
+<a href="#hand_model">hand_model</a>
 <a href="#robot_model">robot_model</a>
 <a href="#label">label</a>
 <a href="#status_lamp">status_lamp</a>
@@ -83,7 +85,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 </nav>
 <main>
 <section id="overview"><h1>Operator Blueprint Components</h1>
-<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb</code> · 18 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
+<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa</code> · 20 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
 <p>A host publishes a <code>Blueprint</code> (a list of components), latest-wins <code>BlueprintState</code> snapshots whose keys feed component bindings, and receives ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders. Every component accepts the <code>visible</code> and <code>settings_label</code> properties and a <code>visible</code> binding.</p>
 <p>Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.</p>
 <h3 id="quickstart">Quick start</h3>
@@ -171,7 +173,7 @@ blueprint = <span class="t">Blueprint</span>(
 }
 </code></pre></div></div>
 </section>
-<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu." id="card-menu_select"><img src="illustrations/menu_select.svg" alt="" loading="lazy"><span class="card-name">menu_select</span><span class="card-sum">Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Content-sized read-only host status cards move below the main view when video is hidden or absent.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
+<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#controller_model" data-search="controller_model offline translucent controller ghost at a historical xr_state pose." id="card-controller_model"><img src="illustrations/controller_model.svg" alt="" loading="lazy"><span class="card-name">controller_model</span><span class="card-sum">Independent translucent controller snapshots.</span></a><a class="card" href="#hand_model" data-search="hand_model offline skinned hand ghost driven only by this instance&#x27;s history." id="card-hand_model"><img src="illustrations/hand_model.svg" alt="" loading="lazy"><span class="card-name">hand_model</span><span class="card-sum">Skinned historical hands; each instance retains its own pose.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu." id="card-menu_select"><img src="illustrations/menu_select.svg" alt="" loading="lazy"><span class="card-name">menu_select</span><span class="card-sum">Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Content-sized read-only host status cards move below the main view when video is hidden or absent.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
 <section id="basics"><h2>Basics</h2>
 <h3>Wire</h3>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Blueprint schema</td><td>operator.blueprint.v1</td></tr><tr><td>State schema</td><td>operator.blueprint_state.v1</td></tr><tr><td>Event schema</td><td>operator.blueprint_event.v1</td></tr><tr><td>Commands</td><td>Blueprint, BlueprintState, BlueprintEvent</td></tr><tr><td>Max components</td><td>256</td></tr><tr><td>Max state values</td><td>1024</td></tr></tbody></table>
@@ -361,9 +363,9 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -471,6 +473,331 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
 }</code></pre>
 </details>
 </section>
+<section class="component" id="controller_model" data-name="controller_model" data-search="controller_model offline translucent controller ghost at a historical xr_state pose.">
+<h2><a href="#controller_model">controller_model</a> <a class="md" href="components/controller_model.md">.md</a></h2>
+<p>Offline translucent controller ghost at a historical xr_state pose.</p><p>World anchor only; same-side multiple instances are independent. side is left/right. model IDs: auto, pico_4, pico_4_ultra, quest_2, quest_3, quest_3s, quest_pro, generic. Explicit model wins; auto uses nonempty bound profile first, then that side&#x27;s runtime profile, then generic. Bind the full OpenXR profile captured with the pause pose, never a WebXR asset ID. Shared profiles cannot identify every hardware generation; specify model when known. Explicit/runtime mismatches keep the requested mesh and report approximate registration.</p><p>pose is exactly [x,y,z,qx,qy,qz,qw], metres and the same action/space as xr_state.controllers[side].pose, not the UI ray. The APK applies inverse(reported_runtime) * grip_runtime from valid same-tick poses. No host grip conversion/offset is needed. A captured relation is frozen per instance/profile/space/session. Without it the mesh is placed at the reported pose and marked approximate, never following live hands.</p><p>Color defaults to white and multiplies texture RGB. Final alpha is texture alpha * material alpha * color alpha * opacity. opacity is 0..1 (default .4). No shadows, depth writes, collisions or input interception; actual visual occlusion/alignment needs device QA. smoothing_ms is 0..1000 (default 40): render-frame exponential position interpolation and shortest-arc slerp. Zero and the first sample snap.</p><p>A valid static target persists without sample tokens or stale expiry, including tracking loss. Bad arrays/nonfinite/zero quaternions do not replace valid targets. Hiding/suspension preserves the instance target; replacement/clear/disconnect destroys it. Space changes invalidate targets until a new Blueprint revision/snapshot. Component transform left-multiplies the bound world pose; identity reproduces xr_state without applying XROrigin twice.</p><p>New SDK support does not imply old APK support. Use the dedicated blueprint_pause_ghost_v1 capability or explicit lines/models mode with a verified installed APK. Retain legacy lines for old APKs. Render-only: matching, safety and resume remain host-owned.</p>
+<div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">controller_model.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">controller_model</span>(
+    <span class="s">&quot;pause.left.controller&quot;</span>, side=<span class="s">&quot;left&quot;</span>, model=<span class="s">&quot;auto&quot;</span>,
+    pose_binding=<span class="s">&quot;pause.left.pose&quot;</span>, profile_binding=<span class="s">&quot;pause.left.profile&quot;</span>,
+    color_binding=<span class="s">&quot;pause.color&quot;</span>, visible_binding=<span class="s">&quot;pause.visible&quot;</span>,
+)
+<span class="c"># Preserve these historical values while paused; no refresh token is needed.</span>
+state = {
+    <span class="s">&quot;pause.left.pose&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+    <span class="s">&quot;pause.left.profile&quot;</span>: <span class="s">&quot;/interaction_profiles/bytedance/pico4_controller&quot;</span>,
+    <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>, <span class="s">&quot;pause.visible&quot;</span>: <span class="k">True</span>,
+}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;pause.left.controller&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_model&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;side&quot;</span>: <span class="s">&quot;left&quot;</span>, <span class="s">&quot;model&quot;</span>: <span class="s">&quot;auto&quot;</span>},
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;pose&quot;</span>: <span class="s">&quot;pause.left.pose&quot;</span>,
+            <span class="s">&quot;profile&quot;</span>: <span class="s">&quot;pause.left.profile&quot;</span>,
+            <span class="s">&quot;color&quot;</span>: <span class="s">&quot;pause.color&quot;</span>,
+            <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;pause.visible&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r##&quot;{
+        <span class="s">&quot;pause.left.pose&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+        <span class="s">&quot;pause.left.profile&quot;</span>: <span class="s">&quot;/interaction_profiles/bytedance/pico4_controller&quot;</span>,
+        <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>,
+        <span class="s">&quot;pause.visible&quot;</span>: <span class="k">true</span>
+    }&quot;##, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">controller_model.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;pause.left.controller&quot;,
+        &quot;type&quot;: &quot;controller_model&quot;,
+        &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;, &quot;model&quot;: &quot;auto&quot;},
+        &quot;bindings&quot;: {
+            &quot;pose&quot;: &quot;pause.left.pose&quot;,
+            &quot;profile&quot;: &quot;pause.left.profile&quot;,
+            &quot;color&quot;: &quot;pause.color&quot;,
+            &quot;visible&quot;: &quot;pause.visible&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;pause.left.pose&quot;: [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+      &quot;pause.left.profile&quot;: &quot;/interaction_profiles/bytedance/pico4_controller&quot;,
+      &quot;pause.color&quot;: &quot;#99ccff&quot;,
+      &quot;pause.visible&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/controller_model.svg" alt="controller_model: Independent translucent controller snapshots." width="480" height="300" loading="lazy"><figcaption>Independent translucent controller snapshots.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">controller_model</span>(
+    id,
+    *,
+    side,
+    pose_binding,
+    model=<span class="s">&#x27;auto&#x27;</span>,
+    opacity=<span class="n">0.4</span>,
+    smoothing_ms=<span class="n">40</span>,
+    profile_binding=<span class="k">None</span>,
+    color_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    transform=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+    user_overridable=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_model&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// controller_model properties: visible, settings_label, side, opacity, smoothing_ms, model</span>
+<span class="c">// controller_model bindings:   visible, pose, color, profile</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;controller_model&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_model&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,       <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,  <span class="c">// string</span>
+    <span class="s">&quot;side&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,    <span class="c">// required string</span>
+    <span class="s">&quot;opacity&quot;</span>: <span class="n">0.4</span>,        <span class="c">// number</span>
+    <span class="s">&quot;smoothing_ms&quot;</span>: <span class="n">40</span>,    <span class="c">// number</span>
+    <span class="s">&quot;model&quot;</span>: <span class="s">&quot;auto&quot;</span>        <span class="c">// string</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,  <span class="c">// optional, boolean</span>
+    <span class="s">&quot;pose&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,     <span class="c">// required, number_array</span>
+    <span class="s">&quot;color&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// optional, color</span>
+    <span class="s">&quot;profile&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>   <span class="c">// optional, string</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>side</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>opacity</code></td><td><code>number</code></td><td>default 0.4</td><td>0 … 1</td></tr><tr><td><code>smoothing_ms</code></td><td><code>number</code></td><td>default 40</td><td>0 … 1000</td></tr><tr><td><code>model</code></td><td><code>string</code></td><td>default &quot;auto&quot;</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>pose</code></td><td><code>number_array</code></td><td>required</td><td>length = 7</td></tr><tr><td><code>color</code></td><td><code>color</code></td><td>optional</td><td></td></tr><tr><td><code>profile</code></td><td><code>string</code></td><td>optional</td><td></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;controller_model&quot;,
+  &quot;type&quot;: &quot;controller_model&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;side&quot;: &quot;example_side&quot;},
+  &quot;bindings&quot;: {&quot;pose&quot;: &quot;controller_model.pose&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
+<section class="component" id="hand_model" data-name="hand_model" data-search="hand_model offline skinned hand ghost driven only by this instance&#x27;s history.">
+<h2><a href="#hand_model">hand_model</a> <a class="md" href="components/hand_model.md">.md</a></h2>
+<p>Offline skinned hand ghost driven only by this instance&#x27;s history.</p><p>World anchor only; left/right and same-side instances are independent. joints is exactly 182 numbers: 26 spatial poses [x,y,z,qx,qy,qz,qw], in xr_state.hands tracking space, metres. OpenXR order: palm=0, wrist=1; thumb metacarpal/proximal/distal/tip=2..5; index metacarpal/ proximal/intermediate/distal/tip=6..10; middle=11..15; ring=16..20; little=21..25. These are spatial poses, never parent-local rotations. The APK converts to skeleton parent-local poses with imported inverse binds and handedness mapping. It never modifies the live tracker or uses a live XRHandModifier3D to drive historical instances.</p><p>No validity mask: capture only all 26 valid positions AND orientations. Never zero-pad lost joints. Keep the historical snapshot through subsequent live tracking loss. Until a complete snapshot exists, publish visible=false and omit joints.</p><p>Color defaults to white and multiplies texture RGB; final alpha is texture alpha * material alpha * color alpha * opacity. opacity is 0..1, default .4. No shadows, depth writes, collisions or input interception. smoothing_ms is 0..1000, default 40: render-frame exponential position interpolation/shortest-arc slerp; zero and the first sample snap. Static targets have no sample/stale expiry. Bad lengths/nonfinite/zero quaternions retain valid targets.</p><p>Component transform left-multiplies each spatial joint pose; the APK maps tracking space to scene world once, with identity preserving the xr_state.hands space. Space/origin changes invalidate targets until a new Blueprint revision/snapshot. Hiding/suspension preserves targets; replacement/clear/disconnect destroys them. Use blueprint_pause_ghost_v1 or verified explicit models/lines mode, not local retain_supported, to select legacy lines on old APKs. Matching, safety and resume remain host-owned.</p>
+<div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">hand_model.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">hand_model</span>(
+    <span class="s">&quot;pause.left.hand&quot;</span>, side=<span class="s">&quot;left&quot;</span>, joints_binding=<span class="s">&quot;pause.left.joints&quot;</span>,
+    color_binding=<span class="s">&quot;pause.color&quot;</span>, visible_binding=<span class="s">&quot;pause.visible&quot;</span>,
+)
+<span class="c"># An illustrative spatial snapshot, NOT live tracker data or a device test.</span>
+<span class="c"># Production: capture all 26 valid positions AND orientations in OpenXR order.</span>
+positions = [(-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>), (-<span class="n">0.25</span>, <span class="n">1.16</span>, -<span class="n">0.4</span>)]
+positions += [(-<span class="n">0.29</span>, <span class="n">1.19</span> + <span class="n">0.015</span> * i, -<span class="n">0.4</span>) <span class="k">for</span> i <span class="k">in</span> range(<span class="n">4</span>)]
+<span class="k">for</span> finger <span class="k">in</span> range(<span class="n">4</span>):
+    positions += [(-<span class="n">0.28</span> + <span class="n">0.02</span> * finger, <span class="n">1.2</span> + <span class="n">0.02</span> * i, -<span class="n">0.4</span>) <span class="k">for</span> i <span class="k">in</span> range(<span class="n">5</span>)]
+state = {
+    <span class="s">&quot;pause.left.joints&quot;</span>: [value <span class="k">for</span> p <span class="k">in</span> positions <span class="k">for</span> value <span class="k">in</span> (*p, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>)],
+    <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>, <span class="s">&quot;pause.visible&quot;</span>: <span class="k">True</span>,
+}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">hand_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;pause.left.hand&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;hand_model&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;side&quot;</span>: <span class="s">&quot;left&quot;</span>},
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;joints&quot;</span>: <span class="s">&quot;pause.left.joints&quot;</span>,
+            <span class="s">&quot;color&quot;</span>: <span class="s">&quot;pause.color&quot;</span>,
+            <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;pause.visible&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r##&quot;{
+        <span class="s">&quot;pause.left.joints&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.25</span>, <span class="n">1.16</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.19</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.2049999999999998</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.2349999999999999</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+        <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>,
+        <span class="s">&quot;pause.visible&quot;</span>: <span class="k">true</span>
+    }&quot;##, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">hand_model.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;pause.left.hand&quot;,
+        &quot;type&quot;: &quot;hand_model&quot;,
+        &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;},
+        &quot;bindings&quot;: {
+            &quot;joints&quot;: &quot;pause.left.joints&quot;,
+            &quot;color&quot;: &quot;pause.color&quot;,
+            &quot;visible&quot;: &quot;pause.visible&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;pause.left.joints&quot;: [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+      &quot;pause.color&quot;: &quot;#99ccff&quot;,
+      &quot;pause.visible&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/hand_model.svg" alt="hand_model: Skinned historical hands; each instance retains its own pose." width="480" height="300" loading="lazy"><figcaption>Skinned historical hands; each instance retains its own pose.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">hand_model</span>(
+    id,
+    *,
+    side,
+    joints_binding,
+    opacity=<span class="n">0.4</span>,
+    smoothing_ms=<span class="n">40</span>,
+    color_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    transform=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+    user_overridable=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;hand_model&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// hand_model properties: visible, settings_label, side, opacity, smoothing_ms</span>
+<span class="c">// hand_model bindings:   visible, joints, color</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;hand_model&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;hand_model&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,       <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,  <span class="c">// string</span>
+    <span class="s">&quot;side&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,    <span class="c">// required string</span>
+    <span class="s">&quot;opacity&quot;</span>: <span class="n">0.4</span>,        <span class="c">// number</span>
+    <span class="s">&quot;smoothing_ms&quot;</span>: <span class="n">40</span>     <span class="c">// number</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,  <span class="c">// optional, boolean</span>
+    <span class="s">&quot;joints&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,   <span class="c">// required, number_array</span>
+    <span class="s">&quot;color&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>     <span class="c">// optional, color</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>side</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>opacity</code></td><td><code>number</code></td><td>default 0.4</td><td>0 … 1</td></tr><tr><td><code>smoothing_ms</code></td><td><code>number</code></td><td>default 40</td><td>0 … 1000</td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>joints</code></td><td><code>number_array</code></td><td>required</td><td>length = 182</td></tr><tr><td><code>color</code></td><td><code>color</code></td><td>optional</td><td></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;hand_model&quot;,
+  &quot;type&quot;: &quot;hand_model&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;side&quot;: &quot;example_side&quot;},
+  &quot;bindings&quot;: {&quot;joints&quot;: &quot;hand_model.joints&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
 <section class="component" id="robot_model" data-name="robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order.">
 <h2><a href="#robot_model">robot_model</a> <a class="md" href="components/robot_model.md">.md</a></h2>
 <p>Display a robot-hosted GLB; angles are radians in <code>joint_names</code> order.</p><p>Assets are fetched from the connected robot at <code>asset_port</code> using <code>/blueprint-assets/&lt;asset_sha256&gt;.glb</code>. No APK robot bundle is used.</p><p><code>base_pose</code> is [x, y, z, qx, qy, qz, qw] in the component&#x27;s local XR frame (metres, Y up). Publish all three bindings together; change <code>sample</code> only for a new robot sample, not for unrelated UI updates.</p>
@@ -525,11 +852,11 @@ state = {
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.q&quot;</span>: [<span class="n">0.35</span>, -<span class="n">0.7</span>, <span class="n">0.35</span>],
         <span class="s">&quot;robot.base&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.8</span>, -<span class="n">2.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">1.0</span>],
         <span class="s">&quot;robot.sample&quot;</span>: <span class="n">1024</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -689,9 +1016,9 @@ state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">&quot;Battery 87%&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -844,10 +1171,10 @@ state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>,
         <span class="s">&quot;robot.status_text&quot;</span>: <span class="s">&quot;Ready&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -996,9 +1323,9 @@ state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</spa
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.02</span>, <span class="n">0.0</span>, <span class="n">0.8</span>, <span class="n">0.02</span>, -<span class="n">1.5</span>, <span class="n">2.4</span>, <span class="n">0.02</span>, -<span class="n">2.6</span>, <span class="n">3.0</span>, <span class="n">0.02</span>, -<span class="n">4.5</span>]
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1144,9 +1471,9 @@ state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span>, <span class="n">0.0</span>, -<span class="n">4.5</span>]
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1310,12 +1637,12 @@ state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">Tru
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;reset.available&quot;</span>: <span class="k">true</span>,
         <span class="s">&quot;reset.required&quot;</span>: <span class="k">false</span>,
         <span class="s">&quot;reset.ack&quot;</span>: <span class="s">&quot;req-7f3a&quot;</span>,
         <span class="s">&quot;reset.ok&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1487,14 +1814,14 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">0.9</span>, <span class="n">0.6</span>, <span class="n">0.3</span>, <span class="n">0.1</span>, <span class="n">0.0</span>],
         <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">0.4</span>, <span class="n">0.2</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
         <span class="s">&quot;tactile.left.direction&quot;</span>: [<span class="n">0.0</span>, <span class="n">90.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
         <span class="s">&quot;tactile.left.proximity&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.2</span>, <span class="n">0.5</span>, <span class="n">0.8</span>],
         <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>],
         <span class="s">&quot;tactile.seq&quot;</span>: <span class="n">5812</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1659,10 +1986,10 @@ state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">Fal
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">false</span>,
         <span class="s">&quot;gripper.ready&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1830,11 +2157,11 @@ state = {<span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot;Pick cup&quot;</span>, <span class="s">&quot;Open drawer&quot;</span>, <span class="s">&quot;Wipe table&quot;</span>],
         <span class="s">&quot;task.current&quot;</span>: <span class="s">&quot;&quot;</span>,
         <span class="s">&quot;task.ready&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2005,10 +2332,10 @@ state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</s
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;arm.powered&quot;</span>: <span class="k">true</span>,
         <span class="s">&quot;arm.detail&quot;</span>: <span class="s">&quot;Joint 3 warm (61 °C)&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2172,9 +2499,9 @@ state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">Fal
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">false</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2340,12 +2667,12 @@ state = {
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;video.visible&quot;</span>: <span class="k">false</span>,
         <span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;recording&quot;</span>,
         <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>,
         <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;Control loop 72 Hz · 18 ms&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2491,9 +2818,9 @@ state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;ui.show_help&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2734,9 +3061,9 @@ state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True<
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2870,9 +3197,9 @@ state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;m
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;minimap&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())

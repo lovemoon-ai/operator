@@ -1,6 +1,6 @@
 # `fingertip_tactile`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Per-fingertip tactile feedback drawn on the operator's tracked hands.
 
@@ -75,14 +75,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
         "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
         "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
         "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
         "tactile.left.status": [1, 1, 1, 1, 1],
         "tactile.seq": 5812
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())

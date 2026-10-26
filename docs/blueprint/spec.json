@@ -369,6 +369,120 @@
       },
       "events": {}
     },
+    "controller_model": {
+      "host": "node3d",
+      "implementation": "controller_model",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": [
+        "world"
+      ],
+      "user_visibility_override": true,
+      "properties": {
+        "visible": {
+          "type": "boolean",
+          "default": true
+        },
+        "settings_label": {
+          "type": "string",
+          "default": ""
+        },
+        "side": {
+          "type": "string",
+          "required": true
+        },
+        "opacity": {
+          "type": "number",
+          "default": 0.4,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "smoothing_ms": {
+          "type": "number",
+          "default": 40,
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "model": {
+          "type": "string",
+          "default": "auto"
+        }
+      },
+      "bindings": {
+        "visible": {
+          "type": "boolean",
+          "required": false
+        },
+        "pose": {
+          "type": "number_array",
+          "required": true,
+          "length": 7,
+          "pose_array": true
+        },
+        "color": {
+          "type": "color",
+          "required": false
+        },
+        "profile": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "events": {}
+    },
+    "hand_model": {
+      "host": "node3d",
+      "implementation": "hand_model",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": [
+        "world"
+      ],
+      "user_visibility_override": true,
+      "properties": {
+        "visible": {
+          "type": "boolean",
+          "default": true
+        },
+        "settings_label": {
+          "type": "string",
+          "default": ""
+        },
+        "side": {
+          "type": "string",
+          "required": true
+        },
+        "opacity": {
+          "type": "number",
+          "default": 0.4,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "smoothing_ms": {
+          "type": "number",
+          "default": 40,
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "bindings": {
+        "visible": {
+          "type": "boolean",
+          "required": false
+        },
+        "joints": {
+          "type": "number_array",
+          "required": true,
+          "length": 182,
+          "pose_array": true
+        },
+        "color": {
+          "type": "color",
+          "required": false
+        }
+      },
+      "events": {}
+    },
     "robot_model": {
       "host": "node3d",
       "implementation": "robot_model",

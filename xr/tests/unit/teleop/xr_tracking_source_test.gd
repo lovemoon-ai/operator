@@ -5,6 +5,7 @@ const CASE_ID := "teleop.xr_tracking_source"
 
 class FakeProvider:
 	extends TrackingProvider
+	var orientation_valid := true
 
 	func get_all_tracking_data() -> Dictionary:
 		return {
@@ -31,6 +32,7 @@ class FakeProvider:
 			"right_controller_input": {"grip": 0.75, "timestamp_ns": 103},
 			"left_hand_joints": [{
 				"tracked": true,
+				"orientation_valid": orientation_valid,
 				"position": Vector3(-0.1, 1.0, -0.3),
 				"rotation": Quaternion.IDENTITY,
 				"radius": 0.01,
@@ -287,6 +289,12 @@ func _test_snapshot_shape_and_default_rate(t: OperatorTestAssertions) -> void:
 	sampler.sample_frame()
 	t.eq(bridge.body_samples, 2, "default body cache refreshes at 33333 us")
 	t.eq(bridge.motion_samples, 0, "later body samples cannot switch Pico into object mode")
+
+	provider.orientation_valid = false
+	sampler.now_us += 20000
+	var invalid_hand_frame := sampler.sample_frame()
+	t.is_false(bool(invalid_hand_frame["hands"]["left"]["joints"][0]["pose"]["valid"]), "invalid orientation cannot become a valid historical ghost snapshot")
+	provider.orientation_valid = true
 
 	provider.free()
 

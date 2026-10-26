@@ -51,6 +51,7 @@ static func hello_payload(extra: Array = []) -> Dictionary:
 		DEDICATED_TELEMETRY_CAPABILITY,
 		BlueprintPrimitiveSpec.CAPABILITY,
 		BlueprintPrimitiveSpec.SPEC_CAPABILITY,
+		"blueprint_pause_ghost_v1",
 	] + LEGACY_BLUEPRINT_SPEC_CAPABILITIES + [
 		"hand_tracking",
 		"body_tracking",

@@ -198,7 +198,7 @@ func _hand(frame: SensorFrame) -> Dictionary:
 			"flags": int(raw.get("flags", 1 if tracked else 0)),
 			"tracked": tracked,
 			"radius_m": float(raw.get("radius", raw.get("radius_m", 0.0))),
-			"pose": _pose(raw, frame.timestamp_ns, tracked),
+			"pose": _pose(raw, frame.timestamp_ns, tracked and bool(raw.get("orientation_valid", true))),
 		})
 	return {
 		"active": bool(frame.payload.get("active", false)),

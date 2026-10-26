@@ -54,7 +54,7 @@ __pycache__/
 *.pyc
 
 # operator_xr local environments, test data, and native extension builds
-python/.venv/
+python/.venv
 python/.pytest_cache/
 .coverage
 .coverage.*

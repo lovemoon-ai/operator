@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb"
+const SPEC_SHA256 := "983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -371,6 +371,120 @@ const PRIMITIVES := {
 				"required": false,
 				"minimum": 0,
 				"maximum": 2,
+			},
+		},
+		"events": {},
+	},
+	"controller_model": {
+		"host": "node3d",
+		"implementation": "controller_model",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": true,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"side": {
+				"type": "string",
+				"required": true,
+			},
+			"opacity": {
+				"type": "number",
+				"default": 0.4,
+				"minimum": 0,
+				"maximum": 1,
+			},
+			"smoothing_ms": {
+				"type": "number",
+				"default": 40,
+				"minimum": 0,
+				"maximum": 1000,
+			},
+			"model": {
+				"type": "string",
+				"default": "auto",
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"pose": {
+				"type": "number_array",
+				"required": true,
+				"length": 7,
+				"pose_array": true,
+			},
+			"color": {
+				"type": "color",
+				"required": false,
+			},
+			"profile": {
+				"type": "string",
+				"required": false,
+			},
+		},
+		"events": {},
+	},
+	"hand_model": {
+		"host": "node3d",
+		"implementation": "hand_model",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": true,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"side": {
+				"type": "string",
+				"required": true,
+			},
+			"opacity": {
+				"type": "number",
+				"default": 0.4,
+				"minimum": 0,
+				"maximum": 1,
+			},
+			"smoothing_ms": {
+				"type": "number",
+				"default": 40,
+				"minimum": 0,
+				"maximum": 1000,
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"joints": {
+				"type": "number_array",
+				"required": true,
+				"length": 182,
+				"pose_array": true,
+			},
+			"color": {
+				"type": "color",
+				"required": false,
 			},
 		},
 		"events": {},

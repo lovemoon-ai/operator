@@ -425,6 +425,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 				"id": "goal", "type": "marker", "properties": {"shape": "ring", "text": "Goal"},
 				"bindings": {"position": "nav.goal", "text": "nav.goal_text"},
 			},
+			{"id": "controller_ghost", "type": "controller_model", "properties": {"side": "left"}, "bindings": {"pose": "ghost.pose"}},
+			{"id": "hand_ghost", "type": "hand_model", "properties": {"side": "right"}, "bindings": {"joints": "ghost.joints"}},
 			{
 				"id": "map", "type": "dense_map", "properties": {"display": "minimap"},
 				"bindings": {"display": "map.display"},
@@ -457,13 +459,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 18, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 20, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
 	t.eq(runtime.component_node("fpv"), null, "XR-owned views reuse existing scene nodes")
 	var visibility_options := runtime.user_visibility_options()
-	t.eq(visibility_options.size(), 15, "all overridable components reach user settings")
+	t.eq(visibility_options.size(), 17, "all overridable components reach user settings")
 	t.eq(visibility_options[0].get("id"), "message", "visibility options preserve blueprint order")
 	t.eq(visibility_options[1].get("id"), "hand_control", "non-overridable UI is omitted")
 	t.eq(visibility_options[2].get("id"), "touch", "tactile visibility is user-overridable")
@@ -726,7 +728,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 18, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 20, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -740,6 +742,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"the local system menu Blueprint (with Show video) stays valid",
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
+	_check_input_models(t)
 	origin.free()
 
 
@@ -816,3 +819,75 @@ func _sorted_strings(values: Array) -> Array:
 	var result := values.duplicate()
 	result.sort()
 	return result
+
+## Deterministic render-contract checks, run by the headset harness only.
+## These do NOT establish measured runtime aim/grip or worn visual registration.
+func _check_input_models(t: OperatorTestAssertions) -> void:
+	var context_script := preload("res://scripts/blueprint/input_model_context.gd")
+	var view_script := preload("res://scripts/blueprint/input_model_view.gd")
+	var context: RefCounted = context_script.new()
+	context.call("configure", null, null)
+	(context.get("profiles") as Dictionary)["left"] = "/interaction_profiles/bytedance/pico4s_controller"
+	var parent := Node3D.new()
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.root.add_child(parent)
+	for side in ["left", "right"]:
+		for model in ["pico_4", "pico_4_ultra", "quest_2", "quest_3", "quest_3s", "quest_pro", "generic"]:
+			var ghost: Node3D = view_script.new()
+			parent.add_child(ghost)
+			t.is_true(ghost.call("configure", "controller_model", {"side": side, "model": model}, context), "bundled model configured")
+			t.is_true(ghost.call("update_sample", [0.2, 1.0, -1.0, 0, 0, 0, 1]), "offline left/right model loads")
+			t.eq(ghost.get("selected_model"), model, "explicit model is never silently substituted")
+			t.is_true(bool(ghost.get("_asset_ready")), "offline GLB imported successfully")
+			ghost.free()
+	var first: Node3D = view_script.new()
+	var second: Node3D = view_script.new()
+	parent.add_child(first)
+	parent.add_child(second)
+	for ghost in [first, second]:
+		t.is_true(ghost.call("configure", "controller_model", {"side": "left"}, context), "same-side instance configured")
+	var profile := "/interaction_profiles/bytedance/pico4_controller"
+	t.is_true(first.call("update_sample", [0, 1, -1, 0, 0, 0, 1], profile), "bound profile captured")
+	t.eq(first.get("selected_model"), "pico_4", "bound profile overrides current Ultra runtime profile")
+	t.is_true(second.call("update_sample", [2, 1, -1, 0, 0, 0, 1], "/unknown"), "unknown profile accepted")
+	t.eq(second.get("selected_model"), "generic", "unknown profiles use an offline generic model")
+	var first_shown: Array = first.get("_shown")
+	t.is_true((first_shown[0] as Transform3D).origin.is_equal_approx(Vector3(0, 1, -1)), "first sample snaps without origin fly-in")
+	var second_target: Array = (second.get("_target") as Array).duplicate()
+	t.is_true(first.call("update_sample", [1, 1, -1, 0, 0, 0, -1], profile), "new pose and antipodal quaternion accepted")
+	first.call("tick", 0.016)
+	first_shown = first.get("_shown")
+	t.is_true((first_shown[0] as Transform3D).origin.x > 0 and (first_shown[0] as Transform3D).origin.x < 1, "render-frame interpolation advances partially")
+	t.eq(second.get("_target"), second_target, "same-side instances do not share targets")
+	t.is_false(first.call("update_sample", [9, 9, 9, 0, 0, 0, 0], profile), "zero quaternion is rejected")
+	first.call("tick", 60.0)
+	t.is_true(first.get_child(0).visible, "static ghost does not use robot_model expiry")
+	(context.get("profiles") as Dictionary)["left"] = "/interaction_profiles/oculus/touch_controller"
+	first.call("update_sample", [1, 1, -1, 0, 0, 0, -1], profile)
+	t.eq(first.get("selected_model"), "pico_4", "live profile change cannot swap a historical mesh")
+	first.visible = false
+	first.call("tick", 0.016)
+	t.is_false(first.visible, "interpolation cannot undo visible=false")
+	for side in ["left", "right"]:
+		var hand: Node3D = view_script.new()
+		parent.add_child(hand)
+		t.is_true(hand.call("configure", "hand_model", {"side": side, "smoothing_ms": 0}, context), "historical hand configured")
+		var joints: Array = []
+		for joint in range(26):
+			joints.append_array([0.01 * joint, 1, -1, 0, 0, 0, 1])
+		t.is_true(hand.call("update_sample", joints), "182 spatial values load a skinned hand")
+		var skeleton := hand.get("_skeleton") as Skeleton3D
+		if t.is_true(skeleton != null, "hand is a skin, not ball-and-stick geometry"):
+			t.eq((hand.get("_bone_joints") as Dictionary).size(), 25, "all 25 non-palm joints map to skin bones")
+			skeleton.force_update_all_bone_transforms()
+			var bone := skeleton.find_bone("wrist")
+			var world_pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+			var space: Transform3D = context.call("hand_space_to_world")
+			t.is_true(world_pose.origin.is_equal_approx((space * Vector3(0.01, 1, -1))), "spatial wrist position maps once to world")
+		var bad := joints.duplicate()
+		bad[6] = 0
+		t.is_false(hand.call("update_sample", bad), "an invalid palm cannot poison an existing hand")
+		t.eq(hand.get("_raw_target"), joints, "bad hand snapshot retains the valid historical target")
+		hand.call("invalidate_space")
+		t.is_false(hand.call("update_sample", joints), "invalidated coordinates require a new Blueprint generation")
+	parent.free()

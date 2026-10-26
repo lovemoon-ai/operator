@@ -1,6 +1,6 @@
 # `robot_model`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 5df3bac1ff21f022a03043fef26eb02975c20efd689c0eebd29044b1e61f89bb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Display a robot-hosted GLB; angles are radians in `joint_names` order.
 
@@ -83,11 +83,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.q": [0.35, -0.7, 0.35],
         "robot.base": [0.0, 0.8, -2.0, 0.0, 0.0, 0.0, 1.0],
         "robot.sample": 1024
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())

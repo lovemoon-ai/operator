@@ -311,6 +311,41 @@ func get_controller_profile(hand: int) -> String:
 	return _controller_profile(controller)
 
 
+## Relative transform for Blueprint ghosts, from the SAME tracker read without
+## yielding. Do not pair get_controller_pose()'s short-lived cache with live grip.
+## controller.pose is the action used by the actual xr_state export node.
+func get_controller_model_sample(hand: int) -> Dictionary:
+	var controller: XRController3D = _left_controller if hand == 0 else _right_controller
+	var profile := _controller_profile(controller)
+	var model_tracker: Object = XRServer.get_tracker(controller.tracker) if controller != null else null
+	var result := {"profile": profile, "valid": false, "tracker_id": model_tracker.get_instance_id() if model_tracker != null else 0}
+	if controller == null or not is_controller_mode_active(hand):
+		return result
+	var tracker := XRServer.get_tracker(controller.tracker) as XRPositionalTracker
+	if tracker == null:
+		return result
+	var reported_name: StringName = controller.pose
+	if not tracker.has_pose(reported_name) or not tracker.has_pose(&"grip"):
+		return result
+	var reported: XRPose = tracker.get_pose(reported_name)
+	var grip: XRPose = tracker.get_pose(&"grip")
+	if reported == null or grip == null or not reported.has_tracking_data or not grip.has_tracking_data:
+		return result
+	if int(reported.tracking_confidence) == 0 or int(grip.tracking_confidence) == 0:
+		return result
+	var reported_transform := reported.get_adjusted_transform()
+	var grip_transform := grip.get_adjusted_transform()
+	if not reported_transform.is_finite() or not grip_transform.is_finite() \
+			or absf(reported_transform.basis.determinant()) < 1e-12:
+		return result
+	result["relative"] = reported_transform.affine_inverse() * grip_transform
+	result["reported_action"] = str(reported_name)
+	result["aim_available"] = tracker.has_pose(&"aim")
+	result["valid"] = true
+	result["process_frame"] = Engine.get_process_frames()
+	return result
+
+
 ## Collect all tracking data into a single dictionary.
 func get_all_tracking_data() -> Dictionary:
 	var data := {
