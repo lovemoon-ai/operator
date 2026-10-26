@@ -524,6 +524,33 @@ The candidate source pin, SDK/APK artifacts, hashes, strict export logs, execute
 host checks and outstanding device matrix are recorded in
 [the candidate verification manifest](blueprint-pause-ghost-verification.json).
 
+The runnable host acceptance helper is
+`python/examples/pause_ghost_live.py` (use the candidate wheel's Python).
+For the pinned supporting APK, run:
+
+```bash
+python python/examples/pause_ghost_live.py --compat models --log /tmp/pause-ghost.jsonl
+```
+
+It defaults to explicit legacy `lines` mode when `--compat` is omitted;
+`models` is the operator's assertion about the installed APK, not a peer
+capability query. Connect in Outside Robot, then type `capture` to freeze both
+sides, `follow` for approximately 15 Hz updates, `freeze` to capture a new
+static target, `blue`/`green`/`red` to change tint, and `hide`/`show`.
+`hands` and `controllers` clear the previous Blueprint before switching;
+`clear` removes it. A capture replaces both sides, and a side without a
+complete valid sample stays hidden. New samples must be connected, from the
+current connection generation, and no older than 250 ms; frozen targets do not
+have this timeout. Disconnect/connection changes clear the helper's snapshots.
+After recenter, use `clear` and capture again rather than restoring old-space
+coordinates. The log is created exclusively and includes the SDK/spec versions,
+bound values, profiles, coordinate space, headset time and host receipt cursor.
+It sends no robot, matching, resume, deadman or recording commands. Save device
+identity, OS/runtime, installed APK hash, logcat pose diagnostics and wearable
+visual evidence separately; helper/host tests do not establish device coverage.
+This helper is a later source-only addition; the immutable candidate artifacts
+above remain pinned to `84da5c2`.
+
 ## Navigation Overlays: Path, Marker, and Dense Map
 
 `path` and `marker` let a host such as a navigation service draw a route and
