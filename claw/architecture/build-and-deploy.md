@@ -110,6 +110,37 @@ OPERATOR_BUILD_PROFILE=teleop OPERATOR_QUICK_ENTRY=launcher make build-pico
 `OPERATOR_QUICK_ENTRY` overrides the startup route only. Every other part of the
 product surface comes from the preset alone.
 
+### Product UI options
+
+Five more `operator_*` preset options shape what the operator sees. Each can
+be set in `export_presets.cfg` (or the Godot export dialog) and overridden for
+one build by its Make/env variable; empty means "use the preset". The export
+plugin turns them into feature tags read by
+`xr/scripts/app/launcher/product_ui_options.gd`.
+
+| Preset option | Default | Override | Effect |
+| --- | --- | --- | --- |
+| `operator_hide_launcher` | `false` | `OPERATOR_HIDE_LAUNCHER=1` | Never show the launcher: every start opens the preset's quick-entry mode (`teleop` or `ego_capture`), and that mode's settings `Back` becomes `Exit app` and quits. Needs a non-`launcher` quick entry (validator rule (m)). |
+| `operator_ui_show_protocol` | `false` | `OPERATOR_SHOW_PROTOCOL=1` | Show Teleop's Operator / XRoboToolkit protocol row. Hidden = always Operator. |
+| `operator_ui_show_target_scope` | `false` | `OPERATOR_SHOW_TARGET_SCOPE=1` | Show Teleop's Inside / Outside row. Hidden = always Outside. |
+| `operator_ui_show_link` | `false` | `OPERATOR_SHOW_LINK=1` | Show Outside's WiFi / Wired (USB) row. Hidden = always the default link. |
+| `operator_ui_default_link` | `wifi` | `OPERATOR_DEFAULT_LINK=usb` | Link for new installs and configs without one, and the fixed link when its row is hidden. |
+
+A hidden row fixes its value on load, so a config saved by a build that showed
+it (Inside, XRoboToolkit, the other link) cannot select a hidden choice. The
+test presets (`Meta Quest Test`, `Pico Test`) show every row so the settings
+device suites can exercise them; those cases pin the options themselves.
+
+Example: a kiosk Teleop APK that opens straight into Teleop over USB.
+
+```bash
+make build-pico-teleop OPERATOR_HIDE_LAUNCHER=1 OPERATOR_DEFAULT_LINK=usb
+```
+
+The first launch still waits for one `Connect` on the settings page (launch
+auto-connect only follows an endpoint `Connect` saved); later launches connect
+over USB directly.
+
 Inspect the resolved configuration without building:
 
 ```bash

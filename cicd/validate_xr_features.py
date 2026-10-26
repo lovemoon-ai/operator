@@ -38,6 +38,9 @@ QUICK_ENTRY_CONFIG = (
     ROOT / "xr" / "scripts" / "app" / "launcher" / "quick_entry_config.gd"
 )
 XR_MAKEFILE = ROOT / "xr" / "Makefile"
+PRODUCT_UI_OPTIONS = (
+    ROOT / "xr" / "scripts" / "app" / "launcher" / "product_ui_options.gd"
+)
 MODE_SELECT = ROOT / "xr" / "scripts" / "app" / "launcher" / "mode_select.gd"
 HAND_CAPTURE_GDEXTENSION = (
     ROOT / "xr" / "addons" / "hand_capture" / "hand_capture.gdextension"
@@ -471,6 +474,7 @@ def main():
         REGISTRY,
         OPERATOR_FEATURE,
         QUICK_ENTRY_CONFIG,
+        PRODUCT_UI_OPTIONS,
         XR_MAKEFILE,
         MODE_SELECT,
         HAND_CAPTURE_GDEXTENSION,
@@ -523,6 +527,52 @@ def main():
             "quick-entry tag prefix mismatch: plugin=%s runtime=%s"
             % (quick_entry_tag_prefix, runtime_quick_entry_tag_prefix)
         )
+
+    # (m) Product UI options: the plugin's option names, the runtime tag
+    # constants and every preset agree; a hidden launcher needs a mode to open.
+    ui_bool_options = re.findall(
+        r'\{"name": "([a-z_]+)", "default": (?:true|false), "env": "[A-Z_]+"\}',
+        plugin_text,
+    )
+    default_link_option = parse_const_string(plugin_text, "DEFAULT_LINK_OPTION")
+    default_link_values = parse_const_string_array(plugin_text, "DEFAULT_LINK_VALUES")
+    default_link_usb_tag = parse_const_string(plugin_text, "DEFAULT_LINK_USB_TAG")
+    runtime_ui_tags = set(re.findall(
+        r'^const TAG_\w+ := "([a-z_]+)"$', PRODUCT_UI_OPTIONS.read_text(), re.M
+    ))
+    expected_ui_tags = set(ui_bool_options) | {default_link_usb_tag}
+    if not ui_bool_options or not default_link_option or not default_link_values:
+        errors.append("(m) export_plugin.gd: product UI option constants are incomplete")
+    elif runtime_ui_tags != expected_ui_tags:
+        errors.append(
+            "(m) product UI tag mismatch: plugin=%s runtime=%s"
+            % (sorted(expected_ui_tags), sorted(runtime_ui_tags))
+        )
+    for idx in sorted(presets):
+        preset = presets[idx]
+        pname = preset["name"] or "preset.%d" % idx
+        options = preset["options"]
+        for option_name in ui_bool_options:
+            if option_name not in options:
+                errors.append("(m) preset '%s' missing option %s" % (pname, option_name))
+            elif parse_string(options[option_name]) not in ("true", "false"):
+                errors.append("(m) preset '%s' has non-bool %s" % (pname, option_name))
+        if default_link_option not in options:
+            errors.append("(m) preset '%s' missing option %s" % (pname, default_link_option))
+        elif parse_string(options[default_link_option]) not in default_link_values:
+            errors.append(
+                "(m) preset '%s' has invalid %s=%s"
+                % (pname, default_link_option, options[default_link_option])
+            )
+        if (
+            parse_string(options.get("operator_hide_launcher", "false")) == "true"
+            and parse_string(options.get(quick_entry_option, quick_entry_default))
+            == quick_entry_default
+        ):
+            errors.append(
+                "(m) preset '%s': operator_hide_launcher=true needs a non-launcher %s"
+                % (pname, quick_entry_option)
+            )
 
     # (i) The Teleop build surface. Three things have to agree: the paired
     # export presets, the Make targets that select them, and the capture

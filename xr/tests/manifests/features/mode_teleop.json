@@ -232,6 +232,13 @@
       "script": "res://tests/unit/teleop/usb_link_controller_test.gd"
     },
     {
+      "id": "teleop.product_ui_options",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "app/modes",
+      "script": "res://tests/unit/teleop/product_ui_options_test.gd"
+    },
+    {
       "id": "teleop.stale_frame_gate",
       "level": "unit",
       "suite": "teleop.lifecycle",
@@ -290,6 +297,14 @@
       "module": "app/modes",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/usb_link_settings_test.gd"
+    },
+    {
+      "id": "teleop.product_ui_rows",
+      "level": "device",
+      "suite": "teleop.settings",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/product_ui_rows_test.gd"
     },
     {
       "id": "teleop.inside_robot_start",

@@ -6,6 +6,7 @@ extends RefCounted
 ## endpoint, and Disconnect available while the wired link is retrying.
 
 const CASE_ID := "teleop.usb_link_settings"
+const ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 
 
 class TestPanel:
@@ -26,6 +27,14 @@ class TestPanel:
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	# This case exercises the link/protocol rows themselves, so show them
+	# regardless of the build's product UI options.
+	ProductUiOptions.overrides = {
+		ProductUiOptions.TAG_SHOW_PROTOCOL: true,
+		ProductUiOptions.TAG_SHOW_TARGET_SCOPE: true,
+		ProductUiOptions.TAG_SHOW_LINK: true,
+		ProductUiOptions.TAG_DEFAULT_LINK_USB: false,
+	}
 	var panel := TestPanel.new()
 	var tree := Engine.get_main_loop() as SceneTree
 	if not t.is_true(tree != null, "a scene tree is available"):
@@ -134,6 +143,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 
 
 func _dispose(panel: Node) -> void:
+	ProductUiOptions.overrides = {}
 	if panel.get_parent() != null:
 		panel.get_parent().remove_child(panel)
 	panel.free()

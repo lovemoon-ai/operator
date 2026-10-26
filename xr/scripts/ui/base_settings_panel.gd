@@ -4,6 +4,7 @@ class_name BaseSettingsPanel
 signal confirmed
 signal exit_requested
 
+const _ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 const COL_PANEL_BG := Color(0.055, 0.067, 0.08, 0.96)
 const COL_PANEL_BORDER := Color(0.18, 0.22, 0.26, 1.0)
 const COL_TITLE := Color(0.94, 0.96, 0.98)
@@ -607,7 +608,9 @@ func _build_panel(viewport: SubViewport, title_key: String, confirm_key: String,
 	_configure_action_slot(add_interactive(actions, confirm_button))
 
 	var exit_button := Button.new()
-	exit_button.text = tr("UI_EXIT")
+	# With the launcher hidden there is nothing to go back to: the same button
+	# quits the app, and says so.
+	exit_button.text = tr("UI_EXIT_APP" if _ProductUiOptions.hide_launcher() else "UI_EXIT")
 	_apply_button_icon(exit_button, "power")
 	exit_button.clip_text = true
 	exit_button.custom_minimum_size = Vector2(ACTION_BUTTON_MIN_WIDTH, ACTION_BUTTON_HEIGHT)

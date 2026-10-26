@@ -17,6 +17,7 @@ const QR_SCANNER_OFFSET := Transform3D(Basis.IDENTITY, Vector3(0.0, -0.04, -0.92
 const QR_TARGET_UPLOAD_URL := "upload_url"
 const QR_TARGET_LIVE_SERVER := "live_server"
 const LAUNCHER_SCENE := "res://scenes/main.tscn"
+const _CaptureProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 
 const DEFAULT_SAVE_ROOT := "/sdcard/DCIM/SpatialMP4"
 const DEFAULT_RGB_BITRATE := 24000000
@@ -1349,6 +1350,11 @@ func _on_exit_requested() -> void:
 
 func _change_to_launcher() -> void:
 	await get_tree().process_frame
+	if _CaptureProductUiOptions.hide_launcher():
+		# No launcher to return to in this build: Back leaves the app.
+		print("[Operator] Launcher hidden — quitting app")
+		get_tree().quit()
+		return
 	var err := get_tree().change_scene_to_file(LAUNCHER_SCENE)
 	if err != OK:
 		_scene_transition_target = ""

@@ -348,7 +348,10 @@ proof that a ray was actually displayed.
 The settings page has one `Robot Control` group. Its first row picks the
 type — `Inside` or `Outside` — and only that side's settings are shown: the
 robot picker and retargeting backend for Inside, or discovery, address, and
-connection state for Outside.
+connection state for Outside. The Inside/Outside, Protocol and WiFi/USB rows
+are build options (`operator_ui_show_*`, off by default); a hidden row fixes
+its value to Outside, Operator and `operator_ui_default_link`
+(`claw/architecture/build-and-deploy.md`).
 
 The discovered-host list belongs to one wire protocol at a time. A host only
 answers the protocol its beacon announced, so choosing a protocol re-lists the

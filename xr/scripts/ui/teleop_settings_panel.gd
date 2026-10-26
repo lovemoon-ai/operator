@@ -14,6 +14,7 @@ signal display_options_changed(options: Dictionary)
 
 const SETTINGS_PATH := "user://teleop_settings.cfg"
 const SECTION := "settings"
+const ProductUiOptions := preload("res://scripts/app/launcher/product_ui_options.gd")
 const RobotProfileRegistryScript := preload(
 	"res://scripts/teleop/retargeting/robot_profile_registry.gd"
 )
@@ -201,6 +202,12 @@ var _target_scope := DEFAULT_TARGET_SCOPE
 var _outside_box: VBoxContainer
 var _protocol_row: HBoxContainer
 var _link_row: HBoxContainer
+## Optional rows the build can hide (ProductUiOptions); hidden means the
+## value is fixed: scope Outside, protocol Operator, link = build default.
+var _scope_label: Label
+var _scope_row: HBoxContainer
+var _protocol_label: Label
+var _link_label: Label
 var _link_buttons: Dictionary = {}
 var _selected_link := DEFAULT_LINK
 var _usb_hint_label: Label
@@ -398,11 +405,13 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	type_label.add_theme_font_size_override("font_size", 19)
 	type_label.add_theme_color_override("font_color", COL_SECTION)
 	robot.add_child(type_label)
+	_scope_label = type_label
 
 	var type_row := HBoxContainer.new()
 	type_row.add_theme_constant_override("separation", 10)
 	type_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	robot.add_child(type_row)
+	_scope_row = type_row
 	_outside_scope_button = _add_scope_button(type_row, tr("UI_OUTSIDE_ROBOT"), "outside")
 	_inside_scope_button = _add_scope_button(type_row, tr("UI_INSIDE_ROBOT"), "inside")
 
@@ -418,6 +427,7 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	link_label.add_theme_font_size_override("font_size", 19)
 	link_label.add_theme_color_override("font_color", COL_SECTION)
 	connection.add_child(link_label)
+	_link_label = link_label
 
 	_link_row = HBoxContainer.new()
 	_link_row.add_theme_constant_override("separation", 10)
@@ -434,6 +444,7 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	protocol_label.add_theme_font_size_override("font_size", 19)
 	protocol_label.add_theme_color_override("font_color", COL_SECTION)
 	connection.add_child(protocol_label)
+	_protocol_label = protocol_label
 
 	_protocol_row = HBoxContainer.new()
 	_protocol_row.add_theme_constant_override("separation", 10)
@@ -1372,7 +1383,8 @@ func get_options() -> Dictionary:
 	}
 
 
-func set_options(options: Dictionary) -> void:
+func set_options(raw_options: Dictionary) -> void:
+	var options := apply_ui_policy(raw_options)
 	_applying_options = true
 	_target_scope = str(options.get("target_scope", DEFAULT_TARGET_SCOPE))
 	if _target_scope != "inside":
@@ -1416,6 +1428,7 @@ func set_options(options: Dictionary) -> void:
 	_refresh_link_ui()
 	_refresh_video_protocol_ui()
 	_refresh_scope_ui()
+	_apply_optional_row_visibility()
 	_applying_options = false
 
 
@@ -1686,7 +1699,36 @@ func _add_option_item(option: OptionButton, label: String, metadata: Variant, ic
 
 
 static func load_settings() -> Dictionary:
-	return load_settings_from(SETTINGS_PATH)
+	return apply_ui_policy(load_settings_from(SETTINGS_PATH))
+
+
+## Fixes every value whose row this build hides (ProductUiOptions): no
+## Inside/Outside row -> Outside, no protocol row -> Operator, no link row ->
+## the build's default link. Visible rows keep the saved choice.
+static func apply_ui_policy(options: Dictionary) -> Dictionary:
+	var out := options.duplicate(true)
+	if not ProductUiOptions.show_target_scope():
+		out["target_scope"] = DEFAULT_TARGET_SCOPE
+	if not ProductUiOptions.show_protocol():
+		out["protocol"] = PROTOCOL_OPERATOR
+	if not ProductUiOptions.show_link():
+		out["link"] = ProductUiOptions.default_link()
+	return out
+
+
+func _apply_optional_row_visibility() -> void:
+	var show_scope := ProductUiOptions.show_target_scope()
+	var show_protocol := ProductUiOptions.show_protocol()
+	var show_link := ProductUiOptions.show_link()
+	for node: Control in [_scope_label, _scope_row]:
+		if node != null:
+			node.visible = show_scope
+	for node: Control in [_protocol_label, _protocol_row]:
+		if node != null:
+			node.visible = show_protocol
+	for node: Control in [_link_label, _link_row]:
+		if node != null:
+			node.visible = show_link
 
 
 ## `load_settings` for an explicit file (tests use a scratch path).
@@ -1780,7 +1822,8 @@ static func _default_options() -> Dictionary:
 		# install lands on). Non-Pico builds have no XRoboToolkit button at
 		# all, so route through the normalizer to get Operator there.
 		"protocol": _normalized_protocol(DEFAULT_PROTOCOL),
-		"link": DEFAULT_LINK,
+		# A build may make USB its default link; otherwise the original WiFi.
+		"link": ProductUiOptions.default_link(),
 		"ip": DEFAULT_IP,
 		"port": DEFAULT_PORT,
 		"usb_port": DEFAULT_USB_PORT,

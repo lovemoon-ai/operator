@@ -9,6 +9,7 @@ const CASE_ID := "teleop.usb_link_transport"
 const HostSessionScript = preload("res://scripts/session/host_session.gd")
 const SettingsUI = preload("res://scripts/ui/teleop_settings_panel.gd")
 const SCRATCH_PATH := "user://usb_link_transport_test.cfg"
+const ProductUiOptions = preload("res://scripts/app/launcher/product_ui_options.gd")
 
 
 class FakeVideoHandler:
@@ -190,6 +191,8 @@ func _write(values: Dictionary) -> void:
 
 
 func _test_settings_persistence(t: OperatorTestAssertions) -> void:
+	# Pin the build's default link: this case is about the file, not the preset.
+	ProductUiOptions.overrides = {ProductUiOptions.TAG_DEFAULT_LINK_USB: false}
 	t.is_true(SettingsUI.LINK_OPTION_KEYS.has("link"),
 		"the link is a Connect-only key (Confirm/display saves never change it)")
 	t.is_true(SettingsUI.LINK_OPTION_KEYS.has("usb_port"), "the USB control port is a Connect-only key")
@@ -234,6 +237,11 @@ func _test_settings_persistence(t: OperatorTestAssertions) -> void:
 	_write({"ip": "10.0.0.2", "link": "ethernet"})
 	t.eq(SettingsUI.load_settings_from(SCRATCH_PATH).get("link"), "wifi",
 		"an unknown link value falls back to WiFi")
+	ProductUiOptions.overrides = {ProductUiOptions.TAG_DEFAULT_LINK_USB: true}
+	_write({"target_scope": "outside", "ip": "192.168.1.50", "port": 63901})
+	t.eq(SettingsUI.load_settings_from(SCRATCH_PATH).get("link"), "usb",
+		"a build whose default link is USB applies it to configs without a link")
+	ProductUiOptions.overrides = {}
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH_PATH))
 
 
