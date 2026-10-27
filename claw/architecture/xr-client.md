@@ -420,7 +420,10 @@ handshake is dropped after the single-attempt budget (10 s). Operator
 `Disconnect` pauses the intent until `Connect`; switching link, scope,
 protocol or port, and Teleop exit cancel it. Retries go through the ordinary
 connect path but never call `rearm_tracking()`: only an explicit Connect or the
-launch start releases the tracking latch, and the existing disconnect
+launch start releases the tracking latch. A tracking interlock cancels the USB
+intent and its pending retry, so the settings page offers Connect after calibration
+instead of reconnecting under the latch and showing Connected without frames.
+The existing disconnect
 freeze/clear and per-descriptor control-mode reset still apply. The local
 state ("USB wired · waiting/connecting/retrying/connected/disconnected") is
 shown in the settings status and as a local notice on the session status bar,

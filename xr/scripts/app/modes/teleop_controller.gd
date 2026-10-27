@@ -1353,6 +1353,12 @@ func _optional_tracking_report() -> Dictionary:
 
 
 func _on_tracking_blocked(report: Dictionary) -> void:
+	# Tracking loss requires an explicit Connect after calibration. USB's
+	# transport retry must not complete another handshake under that latch:
+	# it would show Connected while XrStateSender still refuses every frame.
+	if _usb_link_wanted():
+		_stop_usb_link(true)
+		_disconnect_outside_media()
 	_set_link_active(false)
 	_on_tracking_sessions_changed()
 	_show_settings_panel_with_status(tr("UI_TRACKING_REARM_REQUIRED"))
