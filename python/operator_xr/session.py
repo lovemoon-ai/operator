@@ -262,6 +262,7 @@ class XrSession:
             last_timestamp_ns=int(data.get("last_timestamp_ns", 0)),
             last_error=data.get("last_error"),
             blueprint_supported=bool(data.get("blueprint_supported", False)),
+            peer_capabilities=tuple(data.get("peer_capabilities", ())) if data.get("connected") else (),
             capture_streams_supported=bool(data.get("capture_streams_supported", False)),
             media_up_connected=bool(data.get("media_up_connected", False)),
             media_down_connected=bool(data.get("media_down_connected", False)),

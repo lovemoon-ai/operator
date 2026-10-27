@@ -89,6 +89,13 @@ fn validate_field(name: &str, value: &Value, field_spec: &Value) -> Result<(), S
     if !blueprint_value_matches_type(value, value_type) {
         return Err(format!("Blueprint field {name:?} must be {value_type}"));
     }
+    if let Some(choices) = field_spec.get("enum").and_then(Value::as_array) {
+        if !choices.contains(value) {
+            return Err(format!(
+                "Blueprint field {name:?} must be one of {choices:?}"
+            ));
+        }
+    }
     if let Some(number) = value.as_f64() {
         if let Some(minimum) = field_spec.get("minimum").and_then(Value::as_f64) {
             if number < minimum {
@@ -824,5 +831,30 @@ mod pause_ghost_compatibility {
         );
         assert!(!keys.contains("shared"));
         current.validate().unwrap();
+    }
+    #[test]
+    fn old_apk_pruning_haptics_preserves_shared_state_and_other_components() {
+        let mut bp: Blueprint = serde_json::from_value(serde_json::json!({
+            "schema":"operator.blueprint.v1", "blueprint_id":"mixed", "revision":1,
+            "components":[
+                {"id":"haptic", "type":"controller_haptic", "properties":{"side":"left"},
+                 "bindings":{"pulse":"pulse", "enabled":"shared", "amplitude":"amp"}},
+                {"id":"label", "type":"label", "bindings":{"visible":"shared"}}
+            ]
+        }))
+        .unwrap();
+        bp.validate().unwrap();
+        let (ignored, keys) = bp.retain_supported_by(|kind| {
+            if kind == "controller_haptic" {
+                None
+            } else {
+                primitive_spec(kind)
+            }
+        });
+        assert_eq!(ignored.len(), 1);
+        assert_eq!(bp.components.len(), 1);
+        assert_eq!(keys, HashSet::from(["pulse".into(), "amp".into()]));
+        assert!(!keys.contains("shared"));
+        bp.validate().unwrap();
     }
 }

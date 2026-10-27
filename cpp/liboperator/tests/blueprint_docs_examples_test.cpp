@@ -95,6 +95,40 @@ int main() {
 }
 }  // namespace model_lighting
 
+namespace controller_haptic {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "align.left.haptic",
+        "type": "controller_haptic",
+        "properties": {"side": "left"},
+        "bindings": {
+            "pulse": "align.left.pulse",
+            "amplitude": "align.amplitude",
+            "duration_ms": "align.duration_ms",
+            "enabled": "align.enabled"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "align.left.pulse": 0,
+      "align.amplitude": 0.6,
+      "align.duration_ms": 60,
+      "align.enabled": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace controller_haptic
+
 namespace controller_model {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -657,6 +691,7 @@ int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
   if (model_lighting::main() != 0) return 1;
+  if (controller_haptic::main() != 0) return 1;
   if (controller_model::main() != 0) return 1;
   if (hand_model::main() != 0) return 1;
   if (robot_model::main() != 0) return 1;

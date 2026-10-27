@@ -137,6 +137,8 @@ class BridgeStats:
     blueprint_events_duplicates: int = 0
     input_baseline_exhausted: bool = False
     input_baseline_overflows: int = 0
+    #: Actual current headset Hello capabilities; empty when disconnected.
+    peer_capabilities: tuple[str, ...] = ()
 
 
 def _pose(data: Mapping[str, Any] | None) -> Pose | None:

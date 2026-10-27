@@ -327,6 +327,7 @@ async fn handle_connection(
     } = context;
     let mut framed = Framed::new(crate::socket_io::SocketIo(socket), CommandCodec);
     let mut blueprint_enabled = false;
+    let mut haptic_supported = false;
     let mut negotiated_blueprint_rx = None;
     let mut negotiated_state_rx = None;
     let mut negotiated_active_blueprint = None;
@@ -342,6 +343,8 @@ async fn handle_connection(
     match tokio::time::timeout(handshake_timeout, framed.next()).await {
         Ok(Some(Ok(frame))) => {
             if frame.command == "Hello" {
+                haptic_supported =
+                    hello_supports_capability(&frame.data, "blueprint_controller_haptic_v1");
                 let headset_advertises_blueprint =
                     hello_supports_capability(&frame.data, BLUEPRINT_CAPABILITY);
                 let headset_blueprint_spec_matches =
@@ -415,6 +418,7 @@ async fn handle_connection(
                     if let Some(observer) = &sink.observer {
                         observer.connection(true);
                         observer.blueprint_support(blueprint_enabled);
+                        observer.peer_capabilities(hello_capabilities(&frame.data));
                     }
                 }
                 framed.send(resp).await?;
@@ -427,7 +431,7 @@ async fn handle_connection(
                         negotiated_active_blueprint = active_blueprint.clone();
                         if let Some(blueprint) = &active_blueprint {
                             framed
-                                .send(json_frame(BLUEPRINT_COMMAND, blueprint.as_ref())?)
+                                .send(peer_blueprint_frame(blueprint, haptic_supported)?)
                                 .await?;
                             tracing::info!(
                                 blueprint_id = %blueprint.blueprint_id,
@@ -442,9 +446,10 @@ async fn handle_connection(
                                 match active_blueprint.validate_state(&state) {
                                     Ok(()) => {
                                         framed
-                                            .send(json_frame(
-                                                BLUEPRINT_STATE_COMMAND,
-                                                state.as_ref(),
+                                            .send(peer_state_frame(
+                                                &state,
+                                                active_blueprint,
+                                                haptic_supported,
                                             )?)
                                             .await?;
                                         tracing::info!(
@@ -538,6 +543,7 @@ async fn handle_connection(
         pending_initial_blueprint_state,
         streams_control_rx,
         send_legacy_telemetry,
+        haptic_supported,
     )));
 
     // Command receiver: read frames from headset.
@@ -686,6 +692,19 @@ fn hello_supports_xr_state(data: &[u8]) -> bool {
     hello_supports_capability(data, "xr_state_v1")
 }
 
+fn hello_capabilities(data: &[u8]) -> Vec<String> {
+    serde_json::from_slice::<serde_json::Value>(data)
+        .ok()
+        .and_then(|hello| hello.get("capabilities")?.as_array().cloned())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn hello_supports_capability(data: &[u8], expected: &str) -> bool {
     match serde_json::from_slice::<serde_json::Value>(data) {
         Ok(hello) => hello
@@ -713,12 +732,13 @@ async fn write_outbound(
     mut pending_state: Option<Arc<BlueprintState>>,
     mut streams_control_rx: Option<mpsc::Receiver<StreamsControl>>,
     send_legacy_telemetry: bool,
+    haptic_supported: bool,
 ) {
     let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(100));
     loop {
         if let (Some(blueprint), Some(state)) = (&active_blueprint, &pending_state) {
             if blueprint.validate_state(state).is_ok() {
-                let frame = match json_frame(BLUEPRINT_STATE_COMMAND, state.as_ref()) {
+                let frame = match peer_state_frame(state, blueprint, haptic_supported) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize deferred BlueprintState: {error}");
@@ -765,7 +785,7 @@ async fn write_outbound(
                 }
                 active_blueprint = blueprint.clone();
                 match blueprint {
-                    Some(blueprint) => match json_frame(BLUEPRINT_COMMAND, blueprint.as_ref()) {
+                    Some(blueprint) => match peer_blueprint_frame(&blueprint, haptic_supported) {
                         Ok(frame) => frame,
                         Err(error) => {
                             tracing::warn!("Could not serialize Blueprint: {error}");
@@ -802,7 +822,7 @@ async fn write_outbound(
                     pending_state = Some(state);
                     continue;
                 }
-                match json_frame(BLUEPRINT_STATE_COMMAND, state.as_ref()) {
+                match peer_state_frame(&state, blueprint, haptic_supported) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize BlueprintState: {error}");
@@ -841,6 +861,54 @@ async fn optional_recv<T>(receiver: &mut Option<mpsc::Receiver<T>>) -> Option<T>
         Some(receiver) => receiver.recv().await,
         None => pending().await,
     }
+}
+
+// A real Hello gate, applied per connection on initial and every later update.
+// This also protects old APKs that lose ignored-key metadata between parsers.
+fn peer_blueprint_frame(blueprint: &Blueprint, haptic_supported: bool) -> Result<CommandFrame> {
+    if haptic_supported
+        || !blueprint
+            .components
+            .iter()
+            .any(|c| c.component_type == "controller_haptic")
+    {
+        return json_frame(BLUEPRINT_COMMAND, blueprint);
+    }
+    let mut projected = blueprint.clone();
+    projected
+        .components
+        .retain(|c| c.component_type != "controller_haptic");
+    json_frame(BLUEPRINT_COMMAND, &projected)
+}
+
+fn peer_state_frame(
+    state: &BlueprintState,
+    blueprint: &Blueprint,
+    haptic_supported: bool,
+) -> Result<CommandFrame> {
+    if haptic_supported {
+        return json_frame(BLUEPRINT_STATE_COMMAND, state);
+    }
+    let mut ignored = std::collections::HashSet::new();
+    for component in &blueprint.components {
+        if component.component_type == "controller_haptic" {
+            ignored.extend(component.bindings.values().cloned());
+        }
+    }
+    // A key shared with any retained component remains visible to that component.
+    for component in &blueprint.components {
+        if component.component_type != "controller_haptic" {
+            for key in component.bindings.values() {
+                ignored.remove(key);
+            }
+        }
+    }
+    if ignored.is_empty() {
+        return json_frame(BLUEPRINT_STATE_COMMAND, state);
+    }
+    let mut projected = state.clone();
+    projected.values.retain(|key, _| !ignored.contains(key));
+    json_frame(BLUEPRINT_STATE_COMMAND, &projected)
 }
 
 fn json_frame(command: &str, value: &impl serde::Serialize) -> Result<CommandFrame> {
@@ -952,7 +1020,8 @@ mod tests {
         let client = tokio::spawn(TcpStream::connect(address));
         let (server_socket, _) = listener.accept().await.unwrap();
         let client_socket = client.await.unwrap().unwrap();
-        let (writer, _) = Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
+        let (writer, _) =
+            Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
         let mut client = Framed::new(client_socket, CommandCodec);
         let (_direct_tx, direct_rx) = mpsc::channel(1);
         let (_telemetry_tx, telemetry_rx) = watch::channel(DeviceTelemetry::default());
@@ -965,6 +1034,7 @@ mod tests {
             None,
             None,
             None,
+            false,
             false,
         ));
 
@@ -984,7 +1054,8 @@ mod tests {
         let client = tokio::spawn(TcpStream::connect(address));
         let (server_socket, _) = listener.accept().await.unwrap();
         let client_socket = client.await.unwrap().unwrap();
-        let (writer, _) = Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
+        let (writer, _) =
+            Framed::new(crate::socket_io::SocketIo(server_socket), CommandCodec).split();
         let mut client = Framed::new(client_socket, CommandCodec);
         let (direct_tx, direct_rx) = mpsc::channel(1);
         let (_telemetry_tx, telemetry_rx) = watch::channel(DeviceTelemetry::default());
@@ -1001,6 +1072,7 @@ mod tests {
             initial_blueprint,
             Some(Arc::new(test_blueprint_state(2))),
             None,
+            false,
             false,
         ));
 

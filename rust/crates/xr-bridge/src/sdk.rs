@@ -85,6 +85,8 @@ impl XrStateStats {
 pub trait XrStateObserver: Send + Sync {
     fn connection(&self, connected: bool);
     fn blueprint_support(&self, supported: bool);
+    /// Actual connected headset Hello, never local SDK schema support.
+    fn peer_capabilities(&self, _capabilities: Vec<String>) {}
     fn frame(&self, frame: Arc<XrStateFrame>);
     /// SDK-only ingress metadata; no receiver fields are added to wire models.
     /// Existing observers may ignore it. Programmatic frame() treats each

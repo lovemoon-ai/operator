@@ -119,6 +119,68 @@
       },
       "events": {}
     },
+    "controller_haptic": {
+      "host": "node3d",
+      "implementation": "controller_haptic",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": [
+        "world"
+      ],
+      "user_visibility_override": false,
+      "properties": {
+        "side": {
+          "type": "string",
+          "required": true,
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "amplitude": {
+          "type": "number",
+          "default": 0.5,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "duration_ms": {
+          "type": "number",
+          "default": 50,
+          "minimum": 10,
+          "maximum": 1000
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "bindings": {
+        "pulse": {
+          "type": "integer",
+          "required": true,
+          "semantics": "refresh_token",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "amplitude": {
+          "type": "number",
+          "required": false,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "duration_ms": {
+          "type": "number",
+          "required": false,
+          "minimum": 10,
+          "maximum": 1000
+        },
+        "enabled": {
+          "type": "boolean",
+          "required": false
+        }
+      },
+      "events": {}
+    },
     "controller_model": {
       "host": "node3d",
       "implementation": "controller_model",

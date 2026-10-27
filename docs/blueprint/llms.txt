@@ -1,13 +1,14 @@
 # Operator Blueprint Components
 
-> Reference for the 20 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+> Reference for the 21 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
 
-Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: 983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa.
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da.
 
 ## Scene components
 
 - [ground_grid](components/ground_grid.md): Transparent XZ floor grid; dimensions/spacing/line width are metres.
 - [model_lighting](components/model_lighting.md): One shadow-free key/fill rig per Blueprint, lighting robot_model only.
+- [controller_haptic](components/controller_haptic.md): Trigger physical controller feedback from host state, without geometry.
 - [controller_model](components/controller_model.md): Offline translucent controller ghost at a historical xr_state pose.
 - [hand_model](components/hand_model.md): Offline skinned hand ghost driven only by this instance's history.
 - [robot_model](components/robot_model.md): Display a robot-hosted GLB; angles are radians in `joint_names` order.

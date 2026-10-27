@@ -11,6 +11,7 @@ signal external_view_changed(
 	properties: Dictionary,
 )
 
+const ControllerHapticScript := preload("res://scripts/blueprint/controller_haptic.gd")
 const InputModelScript := preload("res://scripts/blueprint/input_model_view.gd")
 const InputModelContext := preload("res://scripts/blueprint/input_model_context.gd")
 const InputModelCatalog := preload("res://scripts/blueprint/input_model_catalog.gd")
@@ -38,6 +39,11 @@ const ANCHOR_IMPLEMENTATIONS := {
 	"right_palm": "hand",
 }
 const NODE_IMPLEMENTATIONS := {
+	"controller_haptic": {
+		"properties": ["visible", "settings_label", "side", "amplitude", "duration_ms", "enabled"],
+		"bindings": ["visible", "pulse", "amplitude", "duration_ms", "enabled"],
+		"events": [],
+	},
 	"controller_model": {
 		"properties": ["visible", "settings_label", "side", "model", "opacity", "smoothing_ms"],
 		"bindings": ["visible", "pose", "profile", "color"],
@@ -515,6 +521,10 @@ func _create_component(spec: Dictionary) -> Dictionary:
 		entry["menu"] = true
 		return entry # Declarations never allocate panels or input listeners.
 	match implementation:
+		"controller_haptic":
+			node = ControllerHapticScript.new()
+			node.name = "BlueprintHaptic_%s" % str(spec.get("id", ""))
+			node.call("configure", _left_controller if properties["side"] == "left" else _right_controller)
 		"controller_model", "hand_model":
 			node = InputModelScript.new()
 			node.name = "BlueprintInput_%s" % str(spec.get("id", ""))
@@ -626,8 +636,9 @@ func _create_status_lamp(spec: Dictionary, entry: Dictionary) -> Node3D:
 func _refresh_components(changed_keys: Variant = null) -> void:
 	var filter_changes := changed_keys is Dictionary
 	var menu_dirty := not filter_changes
-	for entry_v in _components.values():
-		var entry := entry_v as Dictionary
+	# Explicit declaration order also defines same-side haptic arbitration.
+	for component_id in _component_order:
+		var entry: Dictionary = _components[component_id]
 		var implementation := str(entry.get("implementation", ""))
 		var affected := not filter_changes or implementation == "input_binding"
 		if filter_changes and not affected:
@@ -696,6 +707,11 @@ func _refresh_component(entry: Dictionary) -> void:
 	else:
 		_update_anchor(entry)
 	match implementation:
+		"controller_haptic":
+			node.call("update_sample", _bound_value(spec, "pulse", null),
+				_bound_value(spec, "amplitude", properties["amplitude"]),
+				_bound_value(spec, "duration_ms", properties["duration_ms"]),
+				_bound_value(spec, "enabled", properties["enabled"]), visible and not _suspended)
 		"controller_model", "hand_model":
 			_poll_ghost_context()
 			if bool(_ghost_context.get("invalidated")):

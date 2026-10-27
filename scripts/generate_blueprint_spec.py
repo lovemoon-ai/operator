@@ -64,6 +64,7 @@ FIELD_SPEC_KEYS = {
     "max_length",
     "semantics",
     "pose_array",
+    "enum",
 }
 BINDING_SEMANTICS = {"refresh_token"}
 PRIMITIVE_KEYS = {
@@ -142,6 +143,12 @@ def _validate_field_spec(context: str, field_spec: object) -> None:
         raise ValueError(f"{context} required must be boolean")
     if field_spec.get("required") and "default" in field_spec:
         raise ValueError(f"{context} cannot be both required and defaulted")
+    choices = field_spec.get("enum")
+    if choices is not None:
+        if value_type != "string" or not isinstance(choices, list) or not choices or any(not isinstance(v, str) for v in choices) or len(set(choices)) != len(choices):
+            raise ValueError(f"{context} enum must be distinct strings")
+        if "default" in field_spec and field_spec["default"] not in choices:
+            raise ValueError(f"{context} default is not in enum")
     minimum = field_spec.get("minimum")
     maximum = field_spec.get("maximum")
     if minimum is not None or maximum is not None:

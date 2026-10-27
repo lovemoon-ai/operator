@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
+const SPEC_SHA256 := "cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:983a764229f8f7d2bdedc692f94981ffc7cc00e4525173a12a60432851fd26fa"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -371,6 +371,80 @@ const PRIMITIVES := {
 				"required": false,
 				"minimum": 0,
 				"maximum": 2,
+			},
+		},
+		"events": {},
+	},
+	"controller_haptic": {
+		"host": "node3d",
+		"implementation": "controller_haptic",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": false,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"side": {
+				"type": "string",
+				"required": true,
+				"enum": [
+					"left",
+					"right",
+				],
+			},
+			"amplitude": {
+				"type": "number",
+				"default": 0.5,
+				"minimum": 0,
+				"maximum": 1,
+			},
+			"duration_ms": {
+				"type": "number",
+				"default": 50,
+				"minimum": 10,
+				"maximum": 1000,
+			},
+			"enabled": {
+				"type": "boolean",
+				"default": true,
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"pulse": {
+				"type": "integer",
+				"required": true,
+				"semantics": "refresh_token",
+				"minimum": -9007199254740991,
+				"maximum": 9007199254740991,
+			},
+			"amplitude": {
+				"type": "number",
+				"required": false,
+				"minimum": 0,
+				"maximum": 1,
+			},
+			"duration_ms": {
+				"type": "number",
+				"required": false,
+				"minimum": 10,
+				"maximum": 1000,
+			},
+			"enabled": {
+				"type": "boolean",
+				"required": false,
 			},
 		},
 		"events": {},

@@ -89,11 +89,14 @@ def _mapping(value: Mapping[str, Any] | None) -> Mapping[str, Any]:
 
 
 def _is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-    )
+    try:
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+    except OverflowError:
+        return False
 
 
 def _is_color_string(value: Any) -> bool:
@@ -147,6 +150,8 @@ def _validate_value(name: str, value: Any, field_spec: Mapping[str, Any]) -> Non
     value_type = str(field_spec["type"])
     if not _matches_type(value, value_type):
         raise ValueError(f"Blueprint field {name!r} must be {value_type}")
+    if "enum" in field_spec and value not in field_spec["enum"]:
+        raise ValueError(f"Blueprint field {name!r} must be one of {field_spec['enum']}")
     if _is_number(value):
         minimum = field_spec.get("minimum")
         maximum = field_spec.get("maximum")
@@ -418,6 +423,60 @@ class BlueprintComponent:
             bindings=bindings,
             user_overridable=user_overridable,
         )
+
+    @classmethod
+    def controller_haptic(
+        cls, id: str, *, side: str, pulse_binding: str,
+        amplitude: float = 0.5, duration_ms: float = 50, enabled: bool = True,
+        amplitude_binding: str | None = None, duration_ms_binding: str | None = None,
+        enabled_binding: str | None = None,
+    ) -> "BlueprintComponent":
+        """Trigger physical controller feedback from host state, without geometry.
+
+        World Node3D, multiple instances; side is left/right. pulse is a required
+        refresh_token binding: integral JSON number in [-9007199254740991,
+        9007199254740991] (2**53-1, exactly representable through JSON/Godot).
+        Booleans, fractions, nonfinite and out-of-range values are rejected.
+        The first valid value only establishes a baseline. Each observed change
+        emits once, including decreases; equal values and skipped numbers never
+        replay. Send a baseline state before changing the token.
+
+        amplitude defaults to .5 (0..1); duration_ms to 50 (10..1000); enabled
+        to true. Optional bindings override these properties using the same
+        accepted snapshot as pulse. Parameter-only changes never vibrate.
+        Invalid snapshots are rejected atomically without changing the baseline.
+        An omitted pulse does not reset it. Disabled, hidden, suspended,
+        untracked, unbound or hand-tracking samples consume tokens silently;
+        enabling/tracking recovery never replays them.
+
+        Pulses call Haptics.pulse with milliseconds converted to seconds and
+        delay zero. A new same-side pulse replaces the current OpenXR output;
+        no timers, event queue or catch-up. Components run in Blueprint array
+        order, so the last eligible changed instance on a side wins that state.
+        Left and right are independent. Local UI haptics keep their behavior.
+
+        Every accepted Blueprint, including an identical ID/revision resend,
+        rebuilds instances and baselines: its first valid state is silent.
+        Clear/removal/recreation/disconnect/host or connection generation change
+        also rebuilds; no old tokens are replayed. No periodic effects survive.
+        A currently submitted hardware pulse may finish within duration_ms.
+
+        Gate on the real connected peer's blueprint_controller_haptic_v1 Hello
+        capability (XrSession.stats().peer_capabilities), never retain_supported
+        or spec hash. This bridge also strips haptics and their exclusive state
+        keys per connection when that capability is absent, preserving shared
+        keys and other components. Unknown components are ignored by consumers;
+        keep other Blueprint components and legacy pause-ghost lines active.
+        Robot matching, resume, deadman and safety remain host-owned.
+        """
+        bindings = {"pulse": pulse_binding}
+        bindings.update({key: value for key, value in dict(
+            amplitude=amplitude_binding, duration_ms=duration_ms_binding,
+            enabled=enabled_binding,
+        ).items() if value is not None})
+        return cls(id=id, type="controller_haptic", properties=dict(
+            side=side, amplitude=amplitude, duration_ms=duration_ms, enabled=enabled,
+        ), bindings=bindings)
 
     @classmethod
     def controller_model(
