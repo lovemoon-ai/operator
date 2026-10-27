@@ -7,6 +7,7 @@ const FeedbackOverlay = preload("res://scripts/ui/dexterous_hand_feedback_overla
 const TactileOverlay = preload("res://scripts/ui/dexterous_hand_tactile_overlay.gd")
 const HandControlIndicatorScript = preload("res://scripts/ui/hand_control_indicator.gd")
 const HandPalmMenuScript = preload("res://scripts/ui/hand_unlock_button.gd")
+const UISoundScript = preload("res://scripts/ui/ui_sound.gd")
 const ControlFrameGizmoScript = preload("res://scripts/ui/control_frame_gizmo.gd")
 const TcpHandlerScript = preload("res://scripts/network/tcp_handler.gd")
 const PalmMenuVisibilityStateScript = preload(
@@ -92,7 +93,10 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.almost_eq(float(finite_filter[0]), 0.0, 0.0001,
 		"non-finite tracking targets reset to a safe open command")
-	var open_palm := _mirrored_hand_x(_hand_skeleton(false))
+	# `_hand_skeleton` puts the thumb at -X with fingers along +Y: seen from
+	# +Z that is a left palm (a left hand facing the viewer has its thumb on
+	# the viewer's left). Mirroring it in X yields the right palm.
+	var open_palm := _hand_skeleton(false)
 	var palm_menu: Dictionary = GestureMapper.palm_menu_state(
 		open_palm, Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_LEFT
 	)
@@ -110,10 +114,15 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(float(back_of_hand.get("facing", 1.0)) < -0.95,
 		"showing the back of the hand fails the palm-facing test")
 	var right_palm: Dictionary = GestureMapper.palm_menu_state(
-		_hand_skeleton(false), Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_RIGHT
+		_mirrored_hand_x(open_palm), Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_RIGHT
 	)
 	t.is_true(float(right_palm.get("facing", -1.0)) > 0.95,
 		"right-palm orientation follows the same anatomical convention")
+	var right_back: Dictionary = GestureMapper.palm_menu_state(
+		_mirrored_hand_x(open_palm), Vector3(0.0, 0.0, -0.5), GestureMapper.HAND_RIGHT
+	)
+	t.is_true(float(right_back.get("facing", 1.0)) < -0.95,
+		"showing the back of the right hand fails the palm-facing test")
 	var one_finger_closed := _hand_skeleton(false)
 	_set_chain(
 		one_finger_closed,
@@ -198,6 +207,15 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"unlock press plays the ascending system prompt")
 	t.eq(HandPalmMenuScript.feedback_event_for_state(false), "toggle_off",
 		"lock press plays the descending system prompt")
+	t.eq(HandPalmMenuScript.touch_feedback_event("click"), HandPalmMenuScript.TOUCH_PRESS_SOUND,
+		"bare-hand menu presses play the dedicated touch-press sound")
+	t.eq(HandPalmMenuScript.touch_feedback_event("toggle_on"), "toggle_on",
+		"bare-hand lock toggles keep their state prompts")
+	var sound_bus := UISoundScript.new()
+	sound_bus._build_streams()
+	t.is_true(sound_bus._streams.has(HandPalmMenuScript.TOUCH_PRESS_SOUND),
+		"UI sound bus synthesizes the touch-press sound")
+	sound_bus.free()
 	var display_transform := HandPalmMenuScript.face_head_transform(
 		Vector3(0.2, -0.3, -0.5), Transform3D.IDENTITY
 	)

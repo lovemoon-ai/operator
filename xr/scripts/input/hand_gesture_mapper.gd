@@ -123,8 +123,12 @@ static func palm_menu_state(
 			or not _vector_has_direction(toward_forearm):
 		return {"tracked": false}
 
+	# Godot is right-handed (+X right, +Y up, +Z toward the viewer). A right
+	# palm facing the viewer with fingers up has its thumb on the viewer's
+	# right: thumbward (+X) x finger (+Y) = +Z, i.e. out of the palm. The left
+	# hand is the mirror image, so its palm normal is the opposite cross order.
 	var palm_normal := thumbward_axis.cross(finger_axis)
-	if hand == HAND_RIGHT:
+	if hand == HAND_LEFT:
 		palm_normal = -palm_normal
 	if not _vector_has_direction(palm_normal):
 		return {"tracked": false}
