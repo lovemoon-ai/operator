@@ -87,6 +87,8 @@ func is_sending() -> bool:
 
 
 func _process(_delta: float) -> void:
+	if _observe_input_mode():
+		return # Never send a new-mode frame on the old calibration confirmation.
 	if not _sending or tracking_provider == null or tcp_handler == null:
 		return
 	if not tcp_handler.is_connected_to_robot():
@@ -113,6 +115,27 @@ func _process(_delta: float) -> void:
 	if _send_frame(frame) == OK:
 		_has_published_tracking = true
 		frame_sent.emit(int(frame.get("frame_id", 0)), int(frame.get("timestamp_ns", 0)))
+
+
+func _observe_input_mode() -> bool:
+	if tracking_provider == null or _tracking_sampler == null or not _tracking_sampler.has_tracker_demand():
+		return false
+	var sessions: TrackingSessionService = TrackingSessionService.shared()
+	if sessions == null:
+		return false
+	var controller := false
+	var physical_profile := false
+	var optical := false
+	for hand in [0, 1]:
+		controller = controller or tracking_provider.is_controller_mode_active(hand)
+		var profile: String = tracking_provider.get_active_controller_profile(hand)
+		physical_profile = physical_profile or (not profile.is_empty() and not profile.contains("hand_interaction"))
+		optical = optical or tracking_provider.is_optical_hand_tracking_active(hand)
+	var mode: String = "controllers" if controller else ("hands" if optical and not physical_profile else "")
+	if sessions.observe_input_mode(mode, Time.get_ticks_usec()):
+		_on_tracking_invalidated({"phase": "input_mode_changed"})
+
+	return sessions.input_mode_pending()
 
 
 func _send_frame(frame: Dictionary) -> Error:

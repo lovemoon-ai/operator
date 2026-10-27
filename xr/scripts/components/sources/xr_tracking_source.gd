@@ -183,7 +183,7 @@ func sample() -> void:
 			binding.on_frame(_frame(SensorFrameType.CONTROLLER, side + "_controller", timestamp_ns, {
 				"pose": raw.get(side + "_controller_pose", {}),
 				"input": raw.get(side + "_controller_input", {}),
-				"interaction_profile": tracking_provider.get_controller_profile(hand),
+				"interaction_profile": tracking_provider.get_active_controller_profile(hand),
 			}))
 	if _wants("hands"):
 		for hand in [0, 1]:

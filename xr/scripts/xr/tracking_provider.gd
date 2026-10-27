@@ -306,6 +306,15 @@ func _controller_profile(controller: XRController3D) -> String:
 	return ""
 
 
+func get_active_controller_profile(hand: int) -> String:
+	# An active interaction profile survives pose occlusion. An inactive tracker
+	# may retain its last physical-controller profile after switching to hands.
+	var controller: XRController3D = _left_controller if hand == 0 else _right_controller
+	if controller == null or not controller.get_is_active():
+		return ""
+	return _controller_profile(controller)
+
+
 func get_controller_profile(hand: int) -> String:
 	var controller: XRController3D = _left_controller if hand == 0 else _right_controller
 	return _controller_profile(controller)

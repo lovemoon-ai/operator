@@ -40,7 +40,7 @@ class FakeProvider:
 			"right_hand_joints": [],
 		}
 
-	func get_controller_profile(hand: int) -> String:
+	func get_active_controller_profile(hand: int) -> String:
 		return "/interaction_profiles/test/%s" % ("left" if hand == 0 else "right")
 
 	func is_hand_tracking_active(hand: int) -> bool:

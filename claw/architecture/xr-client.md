@@ -992,3 +992,15 @@ Static manifest validation is host-side only:
 python3 cicd/validate_xr_features.py
 python3 cicd/validate_xr_test_manifests.py
 ```
+
+### Runtime controller / optical-hand changes
+
+For a body/motion tracking session, XrStateSender observes physical-controller
+and optical-hand evidence even while disconnected. TrackingSessionService retains
+the established mode across transport reconnects. Unknown or briefly missing input
+is not a switch; a different positive mode must persist for 350 ms. Physical
+controllers take precedence when PICO also exposes optical hand joints.
+A switch invalidates the process-local full-body user confirmation, clears body
+data, and enters the existing tracking interlock before another XR frame is sent.
+The user must open full-body calibration, return, explicitly confirm with live
+tracking, and explicitly Connect. No automatic calibration-complete claim is made.
