@@ -3,10 +3,26 @@ extends RefCounted
 const CaptureAppBaseScript := preload("res://scripts/app/modes/capture_app_base.gd")
 const ModeSelectScript := preload("res://scripts/app/launcher/mode_select.gd")
 const QuickEntryConfigScript := preload("res://scripts/app/launcher/quick_entry_config.gd")
+const AppExitScript := preload("res://scripts/app/app_exit.gd")
 const ViewportTemplate := preload("res://scenes/ui/viewport_2d_in_3d_clean.tscn")
 
 
+class FakeAndroidExitPlugin:
+	extends RefCounted
+
+	var quit_calls := 0
+
+	func quit_application() -> bool:
+		quit_calls += 1
+		return true
+
+
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if t.is_true(tree != null, "a scene tree is available for app exit"):
+		var exit_plugin := FakeAndroidExitPlugin.new()
+		AppExitScript._quit_with_plugin(tree, exit_plugin)
+		t.eq(exit_plugin.quit_calls, 1, "Android app exit finishes the Activity instead of only stopping SceneTree")
 	t.eq(
 		ModeSelectScript.PASSTHROUGH_BACKGROUND_MODE,
 		Environment.BG_COLOR,

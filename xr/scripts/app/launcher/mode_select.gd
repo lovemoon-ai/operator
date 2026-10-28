@@ -29,6 +29,7 @@ const CardSceneTemplate := preload("res://scenes/ui/mode_select_ui.tscn")
 const CardUIScript := preload("res://scripts/ui/mode_select_ui.gd")
 const QuickEntryConfigScript := preload("res://scripts/app/launcher/quick_entry_config.gd")
 const StartupPreferencesScript := preload("res://scripts/app/launcher/startup_preferences.gd")
+const AppExitScript := preload("res://scripts/app/app_exit.gd")
 
 const CARD_VIEWPORT_SIZE := Vector2(420, 540)
 const CARD_SCREEN_SIZE := Vector2(0.30, 0.38)
@@ -463,7 +464,7 @@ func _open_mode(mode: String) -> bool:
 	if normalized == MODE_EXIT:
 		print("[Operator] Exit card pressed — quitting app")
 		_hide_all_cards()
-		get_tree().quit()
+		AppExitScript.quit(get_tree())
 		return true
 	var path := _scene_for_mode(normalized)
 	if path.is_empty():

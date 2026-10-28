@@ -39,6 +39,7 @@ const INSIDE_ROBOT_TARGET_PATH := "res://scripts/teleop/targets/inside_robot_tar
 const HOST_CAPTURE_COMPOSITION_PATH := "res://scripts/app/composition/host_capture_composition.gd"
 const UsbLinkSessionScript = preload("res://scripts/session/usb_link_session.gd")
 const StartupPreferences = preload("res://scripts/app/launcher/startup_preferences.gd")
+const AppExitScript = preload("res://scripts/app/app_exit.gd")
 
 const VIDEO_PROTOCOL_OPERATOR := "operator_timed_h264"
 const VIDEO_PROTOCOL_XROBOT_TOOLKIT := "xrobot_toolkit_fpv"
@@ -1367,15 +1368,13 @@ func _on_tracking_blocked(report: Dictionary) -> void:
 	print("[TeleopTracking] required-tracking-blocked phase=%s settings=robot" % str(report.get("phase", "unavailable")))
 
 
-## Exit on the panel returns to the mode-select / launcher scene so the
-## user can pick a different mode without restarting the app. The session
-## is torn down cleanly first; the Exit *card* on the launcher itself is
-## what actually quits the process.
+## Tear down the session before returning to the launcher or, for the direct
+## entry, closing the app.
 func _on_settings_exit_requested() -> void:
 	if _teleop_status != null:
 		_teleop_status.set_presentation_enabled(false)
 		_teleop_status.clear()
-	print("[Operator] Settings exit requested — returning to mode select")
+	print("[Operator] Settings exit requested")
 	_set_link_active(false)
 	_clear_blueprint_runtime()
 	_set_revo2_hand_control_unlocked(false)
@@ -1394,7 +1393,7 @@ func _on_settings_exit_requested() -> void:
 	if StartupPreferences.is_direct(StartupPreferences.MODE_TELEOP):
 		# Teleop is the direct entry: there is no launcher to return to.
 		print("[Operator] Teleop is the direct entry — quitting app")
-		get_tree().quit()
+		AppExitScript.quit(get_tree())
 		return
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
