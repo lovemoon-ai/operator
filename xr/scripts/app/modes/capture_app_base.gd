@@ -18,6 +18,7 @@ const QR_TARGET_UPLOAD_URL := "upload_url"
 const QR_TARGET_LIVE_SERVER := "live_server"
 const LAUNCHER_SCENE := "res://scenes/main.tscn"
 const _CaptureStartupPreferences := preload("res://scripts/app/launcher/startup_preferences.gd")
+const AppExitScript := preload("res://scripts/app/app_exit.gd")
 
 const DEFAULT_SAVE_ROOT := "/sdcard/DCIM/SpatialMP4"
 const DEFAULT_RGB_BITRATE := 24000000
@@ -1326,13 +1327,11 @@ func _set_live_server_connectivity_status(text: String, level: String) -> void:
 
 
 func _on_exit_requested() -> void:
-	# Exit from the in-mode settings panel returns to the launcher so the user
-	# can pick a different mode without restarting the app. The launcher's own
-	# Exit card is what actually quits the process. Any active capture / result
-	# channel is stopped first so we don't leak an MP4 muxer or a network reader.
+	# Stop active capture / result channels before returning to the launcher or,
+	# for the direct entry, closing the app.
 	if not _scene_transition_target.is_empty():
 		return
-	print("[Operator] Capture exit requested — returning to mode select")
+	print("[Operator] Capture exit requested")
 	_scene_transition_target = LAUNCHER_SCENE
 	_release_ui_pointer()
 	if _recording:
@@ -1355,7 +1354,7 @@ func _change_to_launcher() -> void:
 	if _CaptureStartupPreferences.is_direct(_CaptureStartupPreferences.MODE_EGO_CAPTURE):
 		# Ego capture is the direct entry: there is no launcher to return to.
 		print("[Operator] Ego capture is the direct entry — quitting app")
-		get_tree().quit()
+		AppExitScript.quit(get_tree())
 		return
 	var err := get_tree().change_scene_to_file(LAUNCHER_SCENE)
 	if err != OK:

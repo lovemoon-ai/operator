@@ -11,14 +11,25 @@ import org.godotengine.godot.plugin.UsedByGodot
 private const val TAG = "OperatorInputPlugin"
 
 /**
- * Small bridge for input policies that must be applied to Godot's Android
- * render view at runtime. The project-wide override_volume_buttons setting is
- * intentionally left disabled so the launcher, Teleop, and Live Feed retain
- * normal system-volume controls.
+ * Small bridge for application and input policies that must be applied to
+ * Godot's Android activity or render view at runtime. The project-wide
+ * override_volume_buttons setting is intentionally left disabled so the
+ * launcher, Teleop, and Live Feed retain normal system-volume controls.
  */
 class OperatorInputPlugin(private val host: Godot) : GodotPlugin(host) {
 
 	override fun getPluginName(): String = "OperatorInputPlugin"
+
+	@UsedByGodot
+	@Suppress("FunctionName")
+	fun quit_application(): Boolean {
+		val currentActivity = activity ?: return false
+		currentActivity.runOnUiThread {
+			Log.i(TAG, "Finishing application activity and task")
+			currentActivity.finishAndRemoveTask()
+		}
+		return true
+	}
 
 	@UsedByGodot
 	@Suppress("FunctionName")
