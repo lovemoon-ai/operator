@@ -615,10 +615,20 @@ channel, including an empty batch; no backlog. Disabled instances cancel
 only their own active batch. One synthesized PCM buffer has 80 ms notes,
 20 ms gaps: four notes = 380 ms (do 523.25, re 587.33, mi 659.25,
 fa 698.46, low 261.63 Hz), 5 ms fades and -12 dB peak before volume.
-Synthesis/start over 40 ms after local state acceptance drops the batch;
-observed mixer lag over 40 ms drops remaining audio, never catches up.
-Software lifetime is at most 420 ms on the next process callback.
-No host clock age inference or physical speaker-latency guarantee.
+Planned batch onset is local snapshot acceptance (t_accept); if the
+start check now-t_accept is >40 ms before/after synthesis, drop the batch.
+Exactly 40 ms is eligible. Once started at t_start, note i has PCM onset
+t_start+i*100 ms, i=0..3. At each process callback, mixer lateness is
+(now-t_start)-floor(playback_position_seconds*1000); >40 ms drops all
+remaining audio, exactly 40 ms alone does not. There is no per-note timer,
+compression of gaps or catch-up. Playback also stops when elapsed is
+greater than PCM duration+40 ms, at the next observable process callback.
+Cancel/replace stops the old player first; replacement overwrites its
+stream and t_start/deadline. No callback or queued old sequence can
+restart it or stop the replacement at an old deadline.
+These are local software scheduling checks, not measured speaker/DAC
+latency or hard deadlines during a blocked callback. Already mixed device
+output cannot be recalled; no host clock age inference is made.
 
 Every accepted Blueprint, even identical ID/revision, clear/removal/
 recreation/disconnect/host/session/connection generation resets current

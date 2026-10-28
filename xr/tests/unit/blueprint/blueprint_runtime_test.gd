@@ -1165,6 +1165,38 @@ func _check_audio_cues(t: OperatorTestAssertions) -> void:
 	cue.reset()
 	cue.submit("b", 7, ["fa"], true, 1.0, true, 141)
 	t.eq(cue.streams.size(), 4, "reset recreates silent baseline")
+	# The planned batch onset is observed_ms, not host timestamp or note index.
+	cue.reset()
+	cue.clock_ms = 100
+	cue.submit("a", 0, [], true, 1.0, true, 100)
+	cue.clock_ms = 140
+	cue.submit("a", 1, ["do"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 5, "exactly 40ms start lateness is eligible")
+	t.eq(cue.get("_started_ms"), 140, "PCM note onsets are relative to actual stream start")
+	cue.clock_ms = 141
+	cue.submit("a", 2, ["fa"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 5, "41ms start lateness drops the changed batch")
+	t.eq(cue.get("_owner"), "", "expired replacement also stops preceding sound")
+	# No per-note scheduler exists: replacement overwrites the old deadline.
+	cue.clock_ms = 200
+	cue.submit("a", 3, ["do", "re", "mi", "fa"], true, 1.0, true, 200)
+	cue.submit("b", 0, [], true, 1.0, true, 200)
+	cue.clock_ms = 220
+	cue.submit("b", 1, ["low"], true, 1.0, true, 220)
+	t.eq(cue.get("_started_ms"), 220, "replacement installs its own onset and expiry")
+	t.eq(cue.get("_duration_ms"), 80, "old four-note duration is no longer scheduled")
+	cue.submit("a", 3, ["do", "re", "mi", "fa"], true, 1.0, true, 220)
+	t.eq(cue.get("_owner"), "b", "old unchanged token cannot revive replaced sequence")
+	var played_count := cue.streams.size()
+	cue.clock_ms = 240
+	cue.submit("b", 2, [], true, 1.0, true, 240)
+	t.is_false(cue.is_processing(), "cancel disables the channel's processing")
+	cue.clock_ms = 700 # Beyond both canceled and replaced deadlines.
+	cue.submit("a", 3, ["do", "re", "mi", "fa"], true, 1.0, true, 700)
+	cue.submit("b", 2, ["low"], true, 1.0, true, 700)
+	t.eq(cue.streams.size(), played_count, "old batches never replay after their deadlines")
+	t.eq(cue.get("_owner"), "", "canceled channel stays empty without new token")
+	t.eq(cue.get_child_count(), 0, "reducer has no per-note timer or queued callback")
 	cue.free()
 
 	var runtime := RuntimeScript.new()

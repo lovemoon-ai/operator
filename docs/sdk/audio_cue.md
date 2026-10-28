@@ -85,14 +85,44 @@ Frequencies are do 523.25, re 587.33, mi 659.25, fa 698.46, low 261.63 Hz.
 Peak amplitude is 0.25 before host volume, leaving headroom for existing UI and
 recording sounds. No audio file, HTTP request or additional port is needed.
 
-If synthesis/start is more than 40 ms after local state acceptance, discard the
-whole batch. Playback spacing belongs to the mixer, not scene timers.
-An observed mixer-progress lag over 40 ms discards the remainder; a 380 ms batch
-also expires after 420 ms on the next process callback. Never accelerate delayed
-notes or catch up. This deadline measures local scheduling, **not** host-clock
-packet age, physical DAC latency, or guaranteed cancellation of samples already
-mixed into a device output buffer. A main-thread stall delays its next observable
-cancellation callback; the finite buffer still cannot grow beyond 380 ms.
+The planned first onset for a newly accepted batch is its **local snapshot
+acceptance time**, `t_accept`, sampled on the headset before refreshing components.
+At the checks before and after synthesis, start lateness is `now - t_accept`.
+**Exactly 40 ms is eligible; greater than 40 ms discards the entire batch.**
+Host `timestamp_ns` and network transit age are not used for this calculation.
+
+After synthesis the channel records `t_start` immediately before starting its
+one PCM stream. Playback spacing belongs to the mixer: note `i` has planned PCM
+onset `t_start + i * 100 ms` (zero-based), so the fourth starts at 300 ms and ends
+at 380 ms. There are no separately scheduled note callbacks. At each process
+callback the channel compares elapsed wall time with the mixer's completed PCM
+progress:
+
+```text
+elapsed_ms = now - t_start
+mixed_ms   = floor(player.get_playback_position() * 1000)
+lateness_ms = elapsed_ms - mixed_ms
+```
+
+A positive mixer-progress lateness **greater than 40 ms** stops the stream and
+discards every remaining note. **Exactly 40 ms alone does not stop it.** The
+channel also stops when `elapsed_ms > PCM_duration_ms + 40`; for four notes that
+is greater than 420 ms after `t_start`, observed at the next process callback.
+There is no acceleration of late notes, gap compression, catch-up or backlog.
+
+Cancellation calls `stop()` and disables processing for the current channel.
+Replacement stops the old stream first, then installs the new PCM and overwrites
+its start time and deadline. No timer, delayed callback or queued old sequence
+exists that could restart a canceled batch or stop the replacement when an old
+batch's deadline passes. A repeated old token cannot restart it. A genuinely
+newly observed token (including a decrease) remains a new host trigger.
+
+These are **software scheduling rules, not measured audio latency**. A blocked
+main thread delays the next observable cancellation callback, and samples already
+mixed into a physical device output buffer cannot be recalled. The PCM remains
+finite (at most 380 ms); the nominal local allowance is up to 40 ms to start plus
+380 ms PCM plus 40 ms expiry allowance, not a hard 460 ms speaker deadline.
+None of this changes the robot's existing 0.5 s hold/resume gate.
 
 ## Local lifecycle and matching ownership
 
@@ -151,6 +181,7 @@ multi-point ordering; observed exit/invalidity/tracking loss never replaying;
 parallel left/right haptics; gestures without controllers; local mute persisting
 across reconnect and host updates; focus/background and reconnection cancellation;
 physical output latency and volume comfort. The existing target-only
-`blueprint.runtime` harness also contains reducer/PCM tests; it is never run as
+`blueprint.runtime` harness also contains reducer/PCM tests, including the exact
+40/41 ms start boundary and canceled/replaced batches not restarting; it is never run as
 a desktop XR fixture. Until a free device and wearer are confirmed, report
 device acceptance **NOT RUN / PARTIAL**.
