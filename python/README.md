@@ -458,11 +458,42 @@ Raw controller poses and robot EE targets are deliberately different types:
 
 ## Several robots from one headset
 
-`operator_xr.fleet.run_fleet` drives several robots from one `XrSession`.
-Each `FleetMember` pairs a `Robot` with its own `Retargeter` (and optional
-`IKSolver`). A fixed focus with retargeters on different hands gives
-simultaneous left-arm / right-arm control; `CycleFocus` moves single-robot
-focus with a controller button:
+`operator relay` lets one headset operate several robot programs built on
+`XrSession`. Neither the APK nor the robot programs change: the headset
+connects to the relay as one ordinary host, and the relay connects to every
+robot as one ordinary headset.
+
+```bash
+operator relay --robot arm_a=192.168.1.21:63901 --robot arm_b=192.168.1.22:63901
+```
+
+```python
+from operator_xr.relay import Relay, RelayConfig, RobotEndpoint
+
+config = RelayConfig(robots=(RobotEndpoint("arm_a", "192.168.1.21"),
+                             RobotEndpoint("arm_b", "192.168.1.22")))
+with Relay(config) as relay:
+    relay.run()          # relay.set_focus("arm_b") from another thread
+```
+
+Only the focused robot receives frames. The left Y button moves focus to the
+next robot, and a head-anchored label names the robot under control. With
+`--sync` the cycle also includes "all robots", so every robot follows the same
+operator. `--view all` shows every robot side by side in one merged Blueprint
+instead of only the focused one. Losing
+focus sends neutral frames and then suspends the stream, so the robot's own
+frame watchdog stops it. A robot that gains focus receives neutral input
+until every controller button is released. The focused robot's Blueprint,
+`robot_model` assets, UI events, and video pass through the relay. Connect the
+headset to the relay only, never directly to the robots. See
+`claw/architecture/multi-robot.md`.
+
+### In-process alternative: `operator_xr.fleet`
+
+When one Python program already owns every robot, `operator_xr.fleet.run_fleet`
+drives them from one `XrSession` without a relay. Each `FleetMember` pairs a
+`Robot` with its own `Retargeter` (and optional `IKSolver`); `CycleFocus`
+moves single-robot focus with a controller button:
 
 ```python
 from operator_xr.fleet import CycleFocus, FleetMember, run_fleet
@@ -478,11 +509,10 @@ run_fleet(
 
 Unfocused robots never receive commands and are stopped when focus leaves
 them. Every robot starts latched, and so does a robot that gains focus: it
-moves only after its deadman is released and re-engaged, i.e. after its
-retargeter returns `None` at least once. A retargeter without a deadman
-(body-tracking `OperatorRetargeter`) therefore never moves its robot here;
-wrap it in a deadman gate first. The frame watchdog
-and any error stop every robot. See `claw/architecture/multi-robot.md`.
+moves only after its retargeter returns `None` at least once (deadman
+released). A retargeter without a deadman (body-tracking `OperatorRetargeter`)
+therefore never moves its robot here; wrap it in a deadman gate first. The
+frame watchdog and any error stop every robot.
 
 ## Robot-specific retargeting and the retargeting service
 

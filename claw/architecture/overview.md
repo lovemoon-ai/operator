@@ -86,9 +86,10 @@ interaction. Components never enter the wire contract: the headset-side
 component model lives under `xr/scripts/components/` and is described in
 `xr-client.md`.
 
-A host session stays 1:1. One operator driving several robots is layered
-above it, either as a host that fans out to N robots or as N concurrent host
-sessions under headset-owned control focus; see `multi-robot.md`.
+A host session stays 1:1. One operator driving several robots goes through
+the host-side 1:N relay, which is one host toward the headset and one headset
+toward each `XrSession` robot program, under headset-owned control focus; see
+`multi-robot.md`.
 
 ## Repository Boundaries
 
@@ -364,6 +365,6 @@ is all that is needed to bring it back.
 - Wire contracts: `wire-protocol.md`
 - Video transport (TCP vs UDP) evaluation: `video-transport.md`
 - Live Feed server integration: `live-feed-cloud.md`
-- One operator, several robots (1:N): `multi-robot.md`
+- One operator, several robots (1:N relay): `multi-robot.md`
 - Worked host-declared composition examples: the `lightnav` and `live-feed-demo`
   projects (outside this repository)

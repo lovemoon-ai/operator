@@ -284,3 +284,103 @@ def test_pico_body_request_prompts_and_blocks_until_calibration(
             _best_effort(xr_device, "shell", "am", "force-stop", PACKAGE)
             if reverse_created:
                 _best_effort(xr_device, "reverse", "--remove", reverse)
+
+
+def test_relay_routes_real_headset_to_the_focused_robot(
+    request: pytest.FixtureRequest,
+    xr_device: XrDevice,
+) -> None:
+    """Unmodified APK -> operator relay -> two unmodified XrSession robots.
+
+    The headset connects to the relay exactly as to any host; the relay must
+    deliver the real tracking stream only to the focused robot and move it
+    when focus moves.
+    """
+    import threading
+
+    from operator_xr.blueprint import Blueprint, BlueprintComponent
+    from operator_xr.relay import Relay, RelayConfig, RobotEndpoint
+
+    timeout = float(request.config.getoption("--xr-frame-timeout"))
+    minimum = int(request.config.getoption("--xr-min-frames"))
+    apk = str(request.config.getoption("--xr-apk"))
+    if apk:
+        path = Path(apk).expanduser().resolve()
+        assert path.is_file(), path
+        xr_device.run("install", "--no-incremental", "-r", "-d", str(path), timeout=180.0)
+
+    def robot(name: str) -> XrSession:
+        session = XrSession(BridgeConfig(
+            name=f"relay_device_{name}", pose_port=_tcp_port(), discovery_port=_udp_port(),
+            pose_udp_port=_udp_port(), telemetry_port=_tcp_port(),
+        )).start()
+        session.blueprint.set_blueprint(Blueprint(
+            blueprint_id=f"{name}-ui", revision=1,
+            components=(BlueprintComponent.label(f"{name}-status", text=f"{name} ready"),),
+        ))
+        return session
+
+    def count_frames(session: XrSession, frames: list, stop: threading.Event) -> None:
+        frame_id = 0
+        while not stop.is_set():
+            frame = session.wait_next(frame_id, 0.1)
+            if frame is not None:
+                frame_id = frame.frame_id
+                frames.append(frame)
+
+    robots = {name: robot(name) for name in ("alpha", "beta")}
+    received: dict[str, list] = {name: [] for name in robots}
+    stop = threading.Event()
+    counters = [threading.Thread(target=count_frames, args=(session, received[name], stop), daemon=True)
+                for name, session in robots.items()]
+    for counter in counters:
+        counter.start()
+    config = RelayConfig(
+        robots=tuple(RobotEndpoint(name, "127.0.0.1", session.config.pose_port)
+                     for name, session in robots.items()),
+        name="relay_device_test", pose_port=_tcp_port(), discovery_port=_udp_port(),
+        pose_udp_port=_udp_port(), telemetry_port=_tcp_port(), video_port=_tcp_port(),
+    )
+    reverse = f"tcp:{config.pose_port}"
+    relay = Relay(config)
+    runner = threading.Thread(target=relay.run, args=(stop,), daemon=True)
+    try:
+        relay.start()
+        runner.start()
+        xr_device.run("reverse", reverse, reverse)
+        _prepare_headset(xr_device)
+        _launch_teleop(xr_device, config.pose_port)
+
+        def wait_for(name: str, count: int) -> bool:
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if len(received[name]) >= count:
+                    return True
+                startup_error = _script_startup_error(_logcat_tail(xr_device))
+                assert startup_error is None, startup_error
+                time.sleep(0.5)
+            return False
+
+        assert wait_for("alpha", minimum), (
+            f"alpha received {len(received['alpha'])}/{minimum} frames; relay={relay.status()}\n"
+            f"device logcat tail:\n{_logcat_tail(xr_device)}"
+        )
+        assert received["beta"] == [], "an unfocused robot received headset frames"
+        assert any(frame.head is not None and frame.head.valid for frame in received["alpha"])
+
+        relay.set_focus("beta")
+        assert wait_for("beta", minimum), f"beta received {len(received['beta'])} frames after focus"
+        time.sleep(0.5)  # let the release burst land
+        alpha_after = len(received["alpha"])
+        time.sleep(1.0)
+        assert len(received["alpha"]) == alpha_after, "alpha kept receiving frames without focus"
+        assert any(frame.head is not None and frame.head.valid for frame in received["beta"])
+        assert relay.status()["focus_changes"] == 1
+    finally:
+        stop.set()
+        relay.close()
+        runner.join(timeout=2.0)
+        for session in robots.values():
+            session.close()
+        _best_effort(xr_device, "shell", "am", "force-stop", PACKAGE)
+        _best_effort(xr_device, "reverse", "--remove", reverse)
