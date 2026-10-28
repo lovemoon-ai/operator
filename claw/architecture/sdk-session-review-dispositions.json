@@ -1,0 +1,81 @@
+{
+  "source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "reviewed_source_commit": "ff3a477e762c313e4464e4f305ffee73c05e4d08",
+  "findings": {
+    "R1": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R2": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R3": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R4": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R5": {
+      "status": "deferred",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs",
+      "reason": "Snapshot acceptance scope; event/Blueprint domains suggested by review R5/R9 and retained 862b94 draft; separate owner aligned read-only and stopped parallel API maintenance; no draft merge or alternate symbols."
+    },
+    "R6": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R7": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R8": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs",
+      "atomic_batch_api": "deferred: existing indexed-group contract retained"
+    },
+    "R9": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "R10": {
+      "status": "fixed",
+      "evidence": "VERIFICATION.md / CONTRACT.md / pinned tests and logs"
+    },
+    "G": {
+      "status": "fixed documentation; pending independent text/hash check",
+      "evidence": "CONTRACT.md / VERIFICATION.md",
+      "reason": "Linux Instant/CLOCK_MONOTONIC excludes suspend; age may underestimate elapsed real time; consumer owns resume gating/re-subscription. Suspend test NOT RUN."
+    },
+    "D": {
+      "status": "fixed documentation; pending independent text/hash check",
+      "evidence": "CONTRACT.md / VERIFICATION.md",
+      "reason": "Snapshot age_ns/host_now_ns are sampled; use snapshot_age_ns or token API to re-age cached receipts; no field rename."
+    },
+    "N1": {
+      "status": "fixed documentation; pending independent text/hash check",
+      "evidence": "CONTRACT.md / VERIFICATION.md",
+      "reason": "Long per-hand input_present=false beyond consumer-defined limit requires consumer held/chord invalidation/re-arm. New packets/receipt age do not reset unknown interval; SDK emits no synthetic release or threshold."
+    },
+    "N2": {
+      "status": "fixed documentation; pending independent text/hash check",
+      "evidence": "CONTRACT.md / VERIFICATION.md",
+      "reason": "Python frame_from_dict/json side {} now yields present default ControllerState, matching Rust; absent/null stays None. Use SDK metadata/pose.valid or retain raw input membership; no downstream edits/retests."
+    }
+  },
+  "independent_final_review": "PASS for b971 implementation and original candidate provenance; R1-R10 closed (R5 accepted deferral). G/D/N1/N2 documentation supplement pending independent text/hash check.",
+  "documentation_commit": "658f26901f0c5b2ce74929e4688367a2efe34057",
+  "clock_limits": {
+    "snapshot_fields": "sampled values; call snapshot_age_ns to recompute cached age",
+    "linux_suspend": "Instant/CLOCK_MONOTONIC excludes machine suspend; age alone cannot certify cross-suspend robot freshness; consumer owns resume gating/re-subscription",
+    "suspend_test": "NOT RUN",
+    "os_wall_clock_modified": false
+  },
+  "independent_review_source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "independent_review_reports": [
+    "independent-review/rv-b971-final.md",
+    "independent-review/rv-r4-close.md"
+  ]
+}

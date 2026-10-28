@@ -89,6 +89,13 @@ fn validate_field(name: &str, value: &Value, field_spec: &Value) -> Result<(), S
     if !blueprint_value_matches_type(value, value_type) {
         return Err(format!("Blueprint field {name:?} must be {value_type}"));
     }
+    if let Some(choices) = field_spec.get("enum").and_then(Value::as_array) {
+        if !choices.contains(value) {
+            return Err(format!(
+                "Blueprint field {name:?} must be one of {choices:?}"
+            ));
+        }
+    }
     if let Some(number) = value.as_f64() {
         if let Some(minimum) = field_spec.get("minimum").and_then(Value::as_f64) {
             if number < minimum {
@@ -106,6 +113,22 @@ fn validate_field(name: &str, value: &Value, field_spec: &Value) -> Result<(), S
             return Err(format!(
                 "Blueprint field {name:?} must contain {expected_length} items"
             ));
+        }
+    }
+    if field_spec.get("pose_array").and_then(Value::as_bool) == Some(true) {
+        let poses = value.as_array().ok_or("pose_array must be an array")?;
+        if poses
+            .iter()
+            .any(|v| v.as_f64().unwrap_or(f64::INFINITY).abs() > 100000.0)
+            || poses.chunks_exact(7).any(|pose| {
+                pose[3..]
+                    .iter()
+                    .map(|v| v.as_f64().unwrap_or(0.0).powi(2))
+                    .sum::<f64>()
+                    < 1e-12
+            })
+        {
+            return Err(format!("Blueprint field {name:?} has an invalid pose"));
         }
     }
     if let Some(max_length) = field_spec.get("max_length").and_then(Value::as_u64) {
@@ -159,10 +182,17 @@ impl Blueprint {
     /// instead of losing the whole Blueprint. Returns a description of each
     /// dropped entry and the state keys that only dropped bindings used.
     pub fn retain_supported(&mut self) -> (Vec<String>, HashSet<String>) {
+        self.retain_supported_by(primitive_spec)
+    }
+
+    fn retain_supported_by<'a>(
+        &mut self,
+        lookup: impl Fn(&str) -> Option<&'a Map<String, Value>>,
+    ) -> (Vec<String>, HashSet<String>) {
         let mut ignored = Vec::new();
         let mut ignored_state_keys = HashSet::new();
         self.components.retain_mut(|component| {
-            let Some(primitive) = primitive_spec(&component.component_type) else {
+            let Some(primitive) = lookup(&component.component_type) else {
                 ignored.push(format!(
                     "component {:?} of type {:?}",
                     component.id, component.component_type
@@ -251,8 +281,13 @@ impl Blueprint {
         let mut shared: HashMap<String, Value> = HashMap::new();
         for component in &self.components {
             for (key, contract) in component.menu_contracts() {
-                if key.is_empty() { continue; }
-                if shared.get(&key).is_some_and(|previous| previous != &contract) {
+                if key.is_empty() {
+                    continue;
+                }
+                if shared
+                    .get(&key)
+                    .is_some_and(|previous| previous != &contract)
+                {
                     return Err(format!("conflicting shared menu item: {key}"));
                 }
                 shared.insert(key, contract);
@@ -446,18 +481,30 @@ impl<'de> Deserialize<'de> for BlueprintComponent {
 
 impl BlueprintComponent {
     fn menu_contracts(&self) -> Vec<(String, Value)> {
-        let Some(primitive) = primitive_spec(&self.component_type) else { return vec![]; };
-        if primitive["host"] != "system_menu" { return vec![]; }
+        let Some(primitive) = primitive_spec(&self.component_type) else {
+            return vec![];
+        };
+        if primitive["host"] != "system_menu" {
+            return vec![];
+        }
         let property = |name: &str| -> Value {
-            self.properties.get(name).cloned()
+            self.properties
+                .get(name)
+                .cloned()
                 .unwrap_or_else(|| primitive["properties"][name]["default"].clone())
         };
         let binding = |name: &str| self.bindings.get(name).cloned().unwrap_or_default();
         let mut rows = vec![];
         for event in primitive["events"].as_object().unwrap().keys() {
             let secondary = event == "secondary_action";
-            let action = property(if secondary { "secondary_action" } else { "action" });
-            if action.as_str().unwrap_or_default().is_empty() { continue; }
+            let action = property(if secondary {
+                "secondary_action"
+            } else {
+                "action"
+            });
+            if action.as_str().unwrap_or_default().is_empty() {
+                continue;
+            }
             rows.push((property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into(), serde_json::json!({
                 "action": action, "title": property("title"),
                 "off": property(if secondary { "secondary_text" } else { "locked_text" }),
@@ -467,7 +514,10 @@ impl BlueprintComponent {
                 "available_binding": binding(if secondary { "secondary_available" } else { "available" }),
                 "available_default": !secondary,
                 "visible_binding": binding("visible"), "visible_default": property("visible"),
-                "detail_binding": binding("detail"), "user_overridable": self.user_overridable,
+                "detail_binding": binding("detail"), "options_binding": binding("options"),
+                "empty": property("empty_text"), "dialog_title": property("dialog_title"),
+                "confirm": property("confirm_text"), "cancel": property("cancel_text"),
+                "user_overridable": self.user_overridable,
             })));
         }
         rows
@@ -741,5 +791,70 @@ impl BlueprintEvent {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pause_ghost_compatibility {
+    use super::*;
+
+    #[test]
+    fn pruning_is_local_spec_only_and_preserves_shared_state_keys() {
+        let mut current: Blueprint = serde_json::from_value(serde_json::json!({
+            "schema": BLUEPRINT_SCHEMA, "blueprint_id":"pruning", "revision":1,
+            "components":[
+                {"id":"c", "type":"controller_model", "properties":{"side":"left"},
+                 "bindings":{"pose":"pose","profile":"profile","visible":"shared"}},
+                {"id":"h", "type":"hand_model", "properties":{"side":"right"},
+                 "bindings":{"joints":"joints","visible":"shared"}},
+                {"id":"label", "type":"label", "bindings":{"text":"text","visible":"shared"}}
+            ]
+        }))
+        .unwrap();
+        let (ignored, keys) = current.retain_supported();
+        assert!(ignored.is_empty() && keys.is_empty());
+        assert_eq!(current.components.len(), 3); // Says nothing about a peer APK.
+        current.validate().unwrap();
+        // Run the real pruning code against the pre-addition primitive set.
+        let (ignored, keys) = current.retain_supported_by(|kind| {
+            if matches!(kind, "controller_model" | "hand_model") {
+                None
+            } else {
+                primitive_spec(kind)
+            }
+        });
+        assert_eq!(ignored.len(), 2);
+        assert_eq!(current.components.len(), 1);
+        assert_eq!(
+            keys,
+            HashSet::from(["pose".into(), "profile".into(), "joints".into()])
+        );
+        assert!(!keys.contains("shared"));
+        current.validate().unwrap();
+    }
+    #[test]
+    fn old_apk_pruning_haptics_preserves_shared_state_and_other_components() {
+        let mut bp: Blueprint = serde_json::from_value(serde_json::json!({
+            "schema":"operator.blueprint.v1", "blueprint_id":"mixed", "revision":1,
+            "components":[
+                {"id":"haptic", "type":"controller_haptic", "properties":{"side":"left"},
+                 "bindings":{"pulse":"pulse", "enabled":"shared", "amplitude":"amp"}},
+                {"id":"label", "type":"label", "bindings":{"visible":"shared"}}
+            ]
+        }))
+        .unwrap();
+        bp.validate().unwrap();
+        let (ignored, keys) = bp.retain_supported_by(|kind| {
+            if kind == "controller_haptic" {
+                None
+            } else {
+                primitive_spec(kind)
+            }
+        });
+        assert_eq!(ignored.len(), 1);
+        assert_eq!(bp.components.len(), 1);
+        assert_eq!(keys, HashSet::from(["pulse".into(), "amp".into()]));
+        assert!(!keys.contains("shared"));
+        bp.validate().unwrap();
     }
 }

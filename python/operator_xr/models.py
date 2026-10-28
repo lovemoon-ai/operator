@@ -126,6 +126,19 @@ class BridgeStats:
     #: back-pressure, or discarded with a session whose headset was replaced.
     media_up_frames: int = 0
     media_up_dropped: int = 0
+    #: New diagnostics follow all legacy positional fields.
+    blueprint_supported: bool = False
+    generation: int = 0
+    connection_generation: int = 0
+    receive_sequence: int = 0
+    received_timestamp_ns: int = 0
+    input_events_dropped: int = 0
+    blueprint_events_dropped: int = 0
+    blueprint_events_duplicates: int = 0
+    input_baseline_exhausted: bool = False
+    input_baseline_overflows: int = 0
+    #: Actual current headset Hello capabilities; empty when disconnected.
+    peer_capabilities: tuple[str, ...] = ()
 
 
 def _pose(data: Mapping[str, Any] | None) -> Pose | None:
@@ -146,7 +159,7 @@ def _pose(data: Mapping[str, Any] | None) -> Pose | None:
 
 
 def _controller(data: Mapping[str, Any] | None) -> ControllerState | None:
-    if not data:
+    if data is None:
         return None
     input_data = data.get("input") or {}
     values = MappingProxyType(
@@ -311,3 +324,56 @@ def frame_to_dict(frame: XrFrame) -> dict[str, Any]:
 
 def frame_to_json(frame: XrFrame) -> str:
     return json.dumps(frame_to_dict(frame), separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class InputEvent:
+    """Received boolean transition, extracted before latest-frame replacement."""
+    generation: int
+    connection_generation: int
+    receive_sequence: int
+    frame_id: int
+    timestamp_ns: int
+    received_timestamp_ns: int
+    hand: str
+    action: str
+    pressed: bool
+    context: ControllerPair | None = None
+    context_input_present: tuple[bool, bool] = (False, False)
+    event_index: int = 0
+    event_count: int = 0
+    dropped_before: int = 0
+
+
+@dataclass(frozen=True)
+class FrameSnapshot:
+    """Atomic XR sample and host cursor; connected=False means stale data."""
+    generation: int
+    connection_generation: int
+    receive_sequence: int
+    received_timestamp_ns: int
+    connected: bool
+    frame: XrFrame
+    time_domain_id: str = ""
+    host_now_ns: int = 0
+    age_ns: int = 0
+    input_present: tuple[bool, bool] | None = None
+
+
+@dataclass(frozen=True)
+class HostClock:
+    time_domain_id: str
+    generation: int
+    host_now_ns: int
+    running: bool
+    connected: bool
+
+
+@dataclass(frozen=True)
+class MediaFrame:
+    """Owned OLCP media payload; timestamps retain the headset clock domain."""
+    frame_type: int
+    flags: int
+    pts_ns: int
+    duration_ns: int
+    payload: bytes

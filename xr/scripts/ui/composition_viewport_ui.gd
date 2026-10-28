@@ -9,6 +9,7 @@ const COL_ACCENT_MUTED := Color(1.0, 0.647, 0.169, 0.78)
 var interaction_priority := 50
 var _viewport: SubViewport
 var _viewport_size := Vector2i.ZERO
+var _projection_mesh: MeshInstance3D
 var _cursor: Panel
 var _pointer_position := NO_POINTER
 var _pointer_pressed := false
@@ -21,7 +22,8 @@ func _setup_viewport_layer(
 		viewport_size: Vector2i,
 		quad_size_m: Vector2,
 		layer_sort_order: int,
-		cursor_size: float = 18.0
+		cursor_size: float = 18.0,
+		projection_surface: bool = false,
 ) -> SubViewport:
 	add_to_group(TARGET_GROUP)
 	_viewport_size = viewport_size
@@ -35,7 +37,27 @@ func _setup_viewport_layer(
 	_viewport.transparent_bg = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
-	layer_viewport = _viewport
+	if projection_surface:
+		# Video decorations share the scene's projection layer. Giving each
+		# status/HUD/control its own OpenXR layer can exceed the runtime's
+		# layer limit as soon as video is restored while a menu is open.
+		var quad := QuadMesh.new()
+		quad.size = quad_size_m
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.no_depth_test = true
+		material.render_priority = layer_sort_order
+		material.albedo_texture = _viewport.get_texture()
+		_projection_mesh = MeshInstance3D.new()
+		_projection_mesh.name = "ViewportSurface"
+		_projection_mesh.mesh = quad
+		_projection_mesh.material_override = material
+		_projection_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_projection_mesh)
+	else:
+		layer_viewport = _viewport
 
 	_build_cursor(cursor_size)
 	return _viewport
@@ -65,6 +87,9 @@ func set_viewport_size(size_px: Vector2i) -> void:
 		return
 	_viewport_size = size_px
 	_viewport.size = size_px
+	if _projection_mesh != null:
+		(_projection_mesh.mesh as QuadMesh).size = quad_size
+		return
 	layer_viewport = null
 	layer_viewport = _viewport
 

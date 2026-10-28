@@ -453,6 +453,18 @@ def main():
             "(l) Blueprint generated bindings are stale; run "
             "python3 scripts/generate_blueprint_spec.py"
         )
+    generated_docs = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/generate_blueprint_docs.py"), "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if generated_docs.returncode != 0:
+        errors.append(
+            "(l) Blueprint docs site (docs/blueprint/) is stale; run "
+            "python3 scripts/generate_blueprint_docs.py"
+        )
     for path in (
         PRESETS,
         EXPORT_PLUGIN,

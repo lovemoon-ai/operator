@@ -15,7 +15,7 @@ var _expanded := false
 func _init() -> void:
 	interaction_priority = 65
 	var viewport := _setup_viewport_layer(
-		"VideoPanelMoreButtonViewport", VIEWPORT_SIZE, QUAD_SIZE, 4, 10.0
+		"VideoPanelMoreButtonViewport", VIEWPORT_SIZE, QUAD_SIZE, 4, 10.0, true
 	)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

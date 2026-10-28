@@ -97,6 +97,28 @@ cargo test
   must be data-only, never executable Godot scenes, scripts, or shaders.
 - `CLAUDE.md` links to this file; keep this boundary shared by both entry points.
 
+### Blueprint component docs must be updated with every Blueprint change
+
+`docs/blueprint/` is the published Blueprint component reference (HTML page,
+per-component Markdown, `llms.txt`). **Any change to Blueprint must update this
+documentation in the same change.** This covers adding, removing or renaming a
+primitive, property, binding, event or anchor in `specs/blueprint/v1.json`;
+changing a `BlueprintComponent` builder or its docstring in
+`python/operator_xr/blueprint.py`; and changing a primitive's runtime behaviour.
+
+- New primitive: add `scripts/blueprint_docs/examples/<type>.py` and a
+  `draw_<type>()` illustration in `scripts/blueprint_docs/illustrations.py`,
+  and give its builder a docstring.
+- Changed behaviour: update the builder docstring, and the example and
+  illustration when what they show is no longer accurate.
+- Then run `python3 scripts/generate_blueprint_docs.py` and commit
+  `docs/blueprint/` together with the generated
+  `rust/crates/operator/tests/blueprint_docs_examples.rs` and
+  `cpp/liboperator/tests/blueprint_docs_examples_test.cpp`.
+- Verify with `python3 scripts/generate_blueprint_docs.py --check` (also run
+  by `cicd/validate_xr_features.py`), `python/tests/test_blueprint_docs.py`,
+  `cargo test -p operator-xr`, and the liboperator CMake tests.
+
 See `claw/architecture/overview.md`. Historical RFC, issue, lesson, and v2
 planning documents have been removed from the repo; keep architecture docs
 current instead of adding new history logs.

@@ -1,0 +1,282 @@
+{
+  "apk_status": "NOT BUILT: release QA gate not passed",
+  "artifact_storage": "ubuntu:/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/delivery-docs-v3",
+  "artifacts": {
+    "consumer-lock": {
+      "bytes": 28712,
+      "file": "consumer-Cargo.lock",
+      "path": "consumer-Cargo.lock",
+      "sha256": "1c6b1816e546c0f32978d3cfc937fa69b415a781eacbb3f9a50b7055c81339b7"
+    },
+    "contract": {
+      "bytes": 17835,
+      "file": "CONTRACT.md",
+      "path": "CONTRACT.md",
+      "sha256": "5c1ecc85c7fa9cc5722d67d8fa3952e4abc96b09dcf360c606ddea319f90accf"
+    },
+    "coverage": {
+      "bytes": 42919,
+      "file": "coverage-summary.json",
+      "path": "coverage-summary.json",
+      "sha256": "f6f5c1322deac47412af508a819f25ec51bf970db6e9f40860b190841aaae1d0"
+    },
+    "cpp-aarch64": {
+      "bytes": 1112305,
+      "file": "operator-cpp-aarch64.tar.gz",
+      "path": "aarch64/operator-cpp-aarch64.tar.gz",
+      "sha256": "c4a8c6f7745f96cf060def19952f81cc69b5cf462dc7b0fb3a7d16691e284dfd"
+    },
+    "cpp-x86_64": {
+      "bytes": 1194849,
+      "file": "operator-cpp-x86_64.tar.gz",
+      "path": "x86_64/operator-cpp-x86_64.tar.gz",
+      "sha256": "dffd7c7243987a5f2cfd6ef7d3b3fe801a3f23f2740b69af7fdaf447bf44028f"
+    },
+    "device-contract": {
+      "bytes": 7889,
+      "file": "DEVICE-CONTRACT.md",
+      "path": "DEVICE-CONTRACT.md",
+      "sha256": "066a3bcf7750dab232f251511511aab8063d9d90e5f06740cd0a3253a1d75cbe"
+    },
+    "independent-review-final": {
+      "bytes": 3705,
+      "file": "rv-b971-final.md",
+      "path": "independent-review/rv-b971-final.md",
+      "sha256": "b4ad0466fae6bda18e2a8462cebbcc889845a18dccc6eee1afefc2176d7e2ab4"
+    },
+    "independent-review-r4": {
+      "bytes": 3503,
+      "file": "rv-r4-close.md",
+      "path": "independent-review/rv-r4-close.md",
+      "sha256": "66bc2574b7de2f2388fb91b69981c95c16100560016a1af3eedf3143860d26bf"
+    },
+    "inventory": {
+      "bytes": 148766,
+      "file": "source-files.json",
+      "path": "source-files.json",
+      "sha256": "887a4e32f1806c76d49e1e267b238862e8817157780979e5b2c35ef6bd3b796d"
+    },
+    "logs": {
+      "bytes": 3522205,
+      "file": "verification-logs.tar.gz",
+      "path": "verification-logs.tar.gz",
+      "sha256": "6cfba8071049c8d2f29a12e3e342c603e2e01c9e7ab56f7b148922e2cd73dfcb"
+    },
+    "public-sources": {
+      "bytes": 1610,
+      "file": "public-sources.json",
+      "path": "public-sources.json",
+      "sha256": "10dcad3b46643f74b6d928a4f448111ff73deece65c7d68c406af86f03f28e58"
+    },
+    "review-dispositions": {
+      "bytes": 3837,
+      "file": "review-dispositions.json",
+      "path": "review-dispositions.json",
+      "sha256": "d3c45887374601137ea03171a8f8e510b53063d298a2cce44c7f595663f58503"
+    },
+    "rust-aarch64": {
+      "bytes": 1905552,
+      "file": "operator-session-aarch64",
+      "path": "aarch64/operator-session-aarch64",
+      "sha256": "5fe6ff1745d196f8608fedd2a51f776d5bd639f819b6382d38b32a73b55eecab"
+    },
+    "rust-driver-aarch64": {
+      "bytes": 2233288,
+      "file": "operator-session-driver-aarch64",
+      "path": "aarch64/operator-session-driver-aarch64",
+      "sha256": "638e0209cc45b18063b9ed00f5b4d037c1e94bb308b69a0272f4d7bbcc4a84b7"
+    },
+    "rust-driver-x86_64": {
+      "bytes": 2486400,
+      "file": "operator-session-driver-x86_64",
+      "path": "x86_64/operator-session-driver-x86_64",
+      "sha256": "81bba0f32cbb97af63024e8164e7682c82d7a329369cc79bc048bfd0b9e3af88"
+    },
+    "rust-x86_64": {
+      "bytes": 2069128,
+      "file": "operator-session-x86_64",
+      "path": "x86_64/operator-session-x86_64",
+      "sha256": "ac20018cc6cc32e67a29d0ffc77b0ca0a01782c7285dc5ef4b7bdfd92645a81f"
+    },
+    "source": {
+      "bytes": 2829443,
+      "file": "operator-source.tar.gz",
+      "path": "operator-source.tar.gz",
+      "sha256": "29903ed022b91ee53cb6c9b076e0294204bae9abe4eebc8e11d0f346bc4384b1"
+    },
+    "vendor": {
+      "bytes": 32578727,
+      "file": "operator-vendor.tar.gz",
+      "path": "operator-vendor.tar.gz",
+      "sha256": "f324ef8711080c64998d87bcad7b4a1b3126006435d14ad11131cf386cb45b7f"
+    },
+    "verification": {
+      "bytes": 42535,
+      "file": "VERIFICATION.md",
+      "path": "VERIFICATION.md",
+      "sha256": "13f13612ed11afe3d723ee9517efb11fa79294d8c8166b22747cedadb2c4bce7"
+    },
+    "wheel-aarch64": {
+      "bytes": 1365270,
+      "file": "operator_xr-1.0.0-cp39-abi3-manylinux_2_39_aarch64.whl",
+      "path": "aarch64/wheels/operator_xr-1.0.0-cp39-abi3-manylinux_2_39_aarch64.whl",
+      "sha256": "3bd8fa71a804e8e706b622314fdab3864282da723737fc6bc240c3f0a5b2781c"
+    },
+    "wheel-x86_64": {
+      "bytes": 1457500,
+      "file": "operator_xr-1.0.0-cp39-abi3-manylinux_2_34_x86_64.whl",
+      "path": "x86_64/wheels/operator_xr-1.0.0-cp39-abi3-manylinux_2_34_x86_64.whl",
+      "sha256": "d0637c89ddf150161e717216c0554ca1dcf9f5406ac212a2a4518fb1bf0506ca"
+    }
+  },
+  "blueprint_spec_sha256": "0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09",
+  "channel": "candidate",
+  "clock_limits": {
+    "linux_suspend": "Instant/CLOCK_MONOTONIC excludes machine suspend; age alone cannot certify cross-suspend robot freshness; consumer owns resume gating/re-subscription",
+    "os_wall_clock_modified": false,
+    "snapshot_fields": "sampled values; call snapshot_age_ns to recompute cached age",
+    "suspend_test": "NOT RUN"
+  },
+  "distributions": {
+    "cpp": {
+      "c_abi_package": "operator-xr-c",
+      "cmake_package": "OperatorXR",
+      "cmake_target": "OperatorXR::operator_xr",
+      "library": "operator_xr",
+      "package": "operator-xr"
+    },
+    "python": {
+      "module": "operator_xr",
+      "package": "operator-xr"
+    },
+    "rust": {
+      "crate": "operator_xr",
+      "package": "operator-xr"
+    }
+  },
+  "documentation_commit": "658f26901f0c5b2ce74929e4688367a2efe34057",
+  "documentation_source_files": {
+    "contract": {
+      "path": "claw/architecture/sdk-session-input-clock.md",
+      "sha256": "5c1ecc85c7fa9cc5722d67d8fa3952e4abc96b09dcf360c606ddea319f90accf"
+    },
+    "verification": {
+      "path": "claw/architecture/sdk-session-verification.md",
+      "sha256": "13f13612ed11afe3d723ee9517efb11fa79294d8c8166b22747cedadb2c4bce7"
+    }
+  },
+  "documentation_supplement": "G/D sampled age and suspend limits; N1 prolonged unknown invalidation; N2 Python empty-controller migration; independent final review evidence. Implementation/build/coverage source unchanged.",
+  "independent_final_review": "PASS for b971 implementation and original candidate provenance; R1-R10 closed (R5 accepted deferral). G/D/N1/N2 documentation supplement pending independent text/hash check.",
+  "independent_review_source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "integration_baseline": "f09c4ee710474ae098d21ffb2627c559a14eb2fe",
+  "media_protocol": "OLCP v1",
+  "preserved_documentation_bundle": {
+    "file": "operator-sdk-candidate-b971ba2-docs-v2.tar.gz",
+    "sha256": "06504cc23595640cd276fdfc872bfcc53c80d155ffb491f515ec6d4f36db0e30"
+  },
+  "preserved_previous_bundle": {
+    "file": "operator-sdk-candidate-b971ba2.tar.gz",
+    "sha256": "faa89228450e072b9cc60ed19480331ad1e96daae8d0e3f871a309ceaa58da8a"
+  },
+  "protocol_and_spec_files": {
+    "rust/crates/teleop-protocol/src/adapter.rs": "046c1260e56352cc1e64ad7f58018d7ec08f9d63c4b2c1873e31a0cb5748de9f",
+    "rust/crates/teleop-protocol/src/blueprint.rs": "03a9aae0a89e6a2ebbfc9bda460ee660444a34cfd2836132ad0c61a2825b1c3e",
+    "rust/crates/teleop-protocol/src/blueprint_spec.rs": "53b123de0083c12a282dc348a3513c6074d3670695cd7eb39efe482833742900",
+    "rust/crates/teleop-protocol/src/descriptor.rs": "68cd7c9a4a221cef8d6dfc3db8a85223db7537a63fd54843c3c42a98544c3823",
+    "rust/crates/teleop-protocol/src/lib.rs": "b5a4e83e684cfbb997c9e7bf8721b2f47bdf4db6146cb166cf8e5fdea2468ac2",
+    "rust/crates/teleop-protocol/src/streams.rs": "5e356f5001a188090733304c1f0690a604a1227305a6eb83688f22ebbfd90a8a",
+    "rust/crates/teleop-protocol/src/transport.rs": "b97adb1b789a72a46b771ebadb2800bd13d11ee11fbd41fc9cb6225c82d7d625",
+    "rust/crates/teleop-protocol/src/wire.rs": "e9cff4004a05610f5a35b3fa0e5c702a4cbbd30eed56db0fc362191854f3c7a4",
+    "rust/crates/teleop-protocol/src/xr_state.rs": "69b533555ccad1a769326d63f28357a37bd60674eca3a778c8e7995a34b45f48",
+    "specs/blueprint/v1.json": "b06097d683956f7879942b1a17bb06683853e2adf020a8315bfe11acd090aa78"
+  },
+  "publishable": false,
+  "release_requirements": [
+    "passing same-version QA report",
+    "Pico/Quest APK hashes",
+    "physical headset and robot verification",
+    "upstream immutable commit/tag",
+    "all platform artifacts and install checks"
+  ],
+  "repository": "https://github.com/lovemoon-ai/operator",
+  "review_dispositions": {
+    "D": "fixed documentation; pending independent text/hash check; see CONTRACT.md / VERIFICATION.md",
+    "G": "fixed documentation; pending independent text/hash check; see CONTRACT.md / VERIFICATION.md",
+    "N1": "fixed documentation; pending independent text/hash check; see CONTRACT.md / VERIFICATION.md",
+    "N2": "fixed documentation; pending independent text/hash check; see CONTRACT.md / VERIFICATION.md",
+    "R1": "fixed; see VERIFICATION.md",
+    "R10": "fixed; see VERIFICATION.md",
+    "R2": "fixed; see VERIFICATION.md",
+    "R3": "fixed; see VERIFICATION.md",
+    "R4": "fixed; see VERIFICATION.md",
+    "R5": "deferred: snapshot scope; review R5/R9 + retained 862b94 draft; no merge/alternate API; see contract/report",
+    "R6": "fixed; see VERIFICATION.md",
+    "R7": "fixed; see VERIFICATION.md",
+    "R8": "fixed semantics/test; atomic batch API deferred",
+    "R9": "fixed; see VERIFICATION.md"
+  },
+  "reviewed_source_commit": "ff3a477e762c313e4464e4f305ffee73c05e4d08",
+  "schema": "operator.sdk_candidate.v1",
+  "source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7",
+  "verification": {
+    "bridge_unit_tests": {
+      "aarch64": 103,
+      "x86_64": 103
+    },
+    "candidate_apk": "NOT BUILT",
+    "clean_archive_consumer_locked": {
+      "aarch64": "PASS",
+      "developer_absolute_path_dependency": false,
+      "private_git_service": false,
+      "x86_64": "PASS"
+    },
+    "common_wire_and_facade": {
+      "aarch64": {
+        "failed": 0,
+        "passed": 256,
+        "skipped": 0
+      },
+      "x86_64": {
+        "failed": 0,
+        "passed": 256,
+        "skipped": 0
+      }
+    },
+    "coverage_gate": {
+      "archived_summary": "coverage-summary.json",
+      "artifact_directory": "/home/duino/operator-sdk-artifacts/bc58ca/b971ba2/coverage",
+      "minimum": 95,
+      "passed": true,
+      "scope": "common SDK only; x86_64 only",
+      "source_commit": "b971ba224a44a7beb58b0e425254f8c0425186b7"
+    },
+    "ctest": {
+      "aarch64": "5/5 PASS",
+      "x86_64": "5/5 PASS"
+    },
+    "full_python_host_x86_64": {
+      "device_deselected": 2,
+      "failed": 0,
+      "optional_skipped": 32,
+      "passed": 440
+    },
+    "physical_headset_robot": "NOT RUN",
+    "public_source_installation": "NOT AVAILABLE: candidate commit HTTP422; registry HTTP404; no public 1.x tag/release",
+    "rust_sdk_c_abi_tests": {
+      "aarch64": 51,
+      "x86_64": 51
+    },
+    "wheel_fresh_install": {
+      "aarch64": "PASS",
+      "tested_hosts_only": true,
+      "x86_64": "PASS"
+    },
+    "workspace_x86_64": {
+      "failed": 0,
+      "ignored": 2,
+      "passed": 319
+    }
+  },
+  "version": "1.0.0",
+  "xr_state_schema_version": 1
+}

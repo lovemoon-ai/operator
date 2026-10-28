@@ -8,6 +8,11 @@ Operator has five runtime surfaces:
 - `python/` - Python-first in-process XR, robot, retargeting, and IK API.
 - `web/` - local ingest and review app for ego recordings.
 
+The shared `operator_xr::XrSession` powers Rust, Python and C/C++ sessions. See
+[SDK semantics and capability matrix](sdk-session.md) and the
+[candidate verification report](sdk-session-verification.md) for installation,
+platform coverage and the remaining formal-release gate.
+
 The project supports two primary workflows:
 
 1. Teleoperation: headset tracking and controller input become robot commands;
@@ -358,6 +363,7 @@ is all that is needed to bring it back.
 - Rust side details: `rust-agent.md`
 - Build and device procedures: `build-and-deploy.md`
 - Wire contracts: `wire-protocol.md`
+- Video transport (TCP vs UDP) evaluation: `video-transport.md`
 - Live Feed server integration: `live-feed-cloud.md`
 - One operator, several robots (1:N relay): `multi-robot.md`
 - Worked host-declared composition examples: the `lightnav` and `live-feed-demo`

@@ -1,0 +1,44 @@
+# Operator Blueprint Components
+
+> Reference for the 21 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da.
+
+## Scene components
+
+- [ground_grid](components/ground_grid.md): Transparent XZ floor grid; dimensions/spacing/line width are metres.
+- [model_lighting](components/model_lighting.md): One shadow-free key/fill rig per Blueprint, lighting robot_model only.
+- [controller_haptic](components/controller_haptic.md): Trigger physical controller feedback from host state, without geometry.
+- [controller_model](components/controller_model.md): Offline translucent controller ghost at a historical xr_state pose.
+- [hand_model](components/hand_model.md): Offline skinned hand ghost driven only by this instance's history.
+- [robot_model](components/robot_model.md): Display a robot-hosted GLB; angles are radians in `joint_names` order.
+- [label](components/label.md): Billboard text attached to the world, head, a controller or a palm.
+- [status_lamp](components/status_lamp.md): Coloured status dot with an optional caption, e.g. on a controller.
+- [path](components/path.md): Polyline such as a planned route drawn on the ground.
+- [marker](components/marker.md): Goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`.
+- [input_binding](components/input_binding.md): Both physical triggers held continuously -> action with a request ID.
+- [fingertip_tactile](components/fingertip_tactile.md): Per-fingertip tactile feedback drawn on the operator's tracked hands.
+
+## System menu contributions
+
+- [menu_item](components/menu_item.md): Contribute one item to the system-owned hand/controller menu.
+- [menu_select](components/menu_select.md): Contribute a choose-one row to the system-owned hand/controller menu.
+- [controller_menu](components/controller_menu.md): Compatibility declaration; contributes rows to the system menu.
+- [palm_menu](components/palm_menu.md): Compatibility declaration; contributes one row to the system menu.
+
+## Mode-owned views
+
+- [video_panel](components/video_panel.md): Show the mode-owned first-person video view (singleton).
+- [controller_help](components/controller_help.md): Show the mode-owned controller help panel (singleton).
+- [control_frame](components/control_frame.md): Show the mode-owned per-hand control-frame gizmos (singleton).
+- [operation_trajectory](components/operation_trajectory.md): Show the mode-owned end-effector trajectory trail (singleton).
+- [dense_map](components/dense_map.md): Headset view of the host's dense map point cloud.
+
+## Reference
+
+- [Full reference](llms-full.txt): overview, anchors, value types and every component in one file
+- [Normalized spec](spec.json): machine-readable component spec (common fields merged in)
+
+## Optional
+
+- [HTML reference](index.html): the same content as a browsable page
