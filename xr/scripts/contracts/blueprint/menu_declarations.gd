@@ -28,6 +28,10 @@ static func entries(spec: Dictionary, primitive: Dictionary) -> Array[Dictionary
 				"available_default": not secondary,
 				"visible_binding": bindings.get("visible", ""), "visible_default": properties.get("visible", true),
 				"detail_binding": bindings.get("detail", ""),
+				# menu_select only: the row opens a choose-one dialog.
+				"options_binding": bindings.get("options", ""), "empty": properties.get("empty_text", ""),
+				"dialog_title": properties.get("dialog_title", ""), "confirm": properties.get("confirm_text", ""),
+				"cancel": properties.get("cancel_text", ""),
 				"user_overridable": spec.get("user_overridable", primitive.get("user_visibility_override", true)),
 			},
 		})

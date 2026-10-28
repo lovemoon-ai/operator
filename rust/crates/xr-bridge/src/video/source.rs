@@ -175,6 +175,31 @@ async fn run_process_source(program: String, args: Vec<String>, ctx: SourceCtx) 
     }
 }
 
+/// A source task can be cancelled while its session runtime is being dropped.
+/// Tokio's orphan reaper cannot then be relied on to run again. Reap this owned
+/// child in Drop so close returns without a live process or zombie. No mutex or
+/// runtime progress is needed by try_wait after SIGKILL.
+struct ReapedChild(tokio::process::Child);
+impl std::ops::Deref for ReapedChild {
+    type Target = tokio::process::Child;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl std::ops::DerefMut for ReapedChild {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+impl Drop for ReapedChild {
+    fn drop(&mut self) {
+        let _ = self.0.start_kill();
+        while let Ok(None) = self.0.try_wait() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
 /// One source-process lifetime: spawn, read stdout, relay NALs until EOF/exit.
 ///
 /// Returns `Ok(())` on a clean stdout EOF (stream gap / Isaac restart) and
@@ -192,13 +217,15 @@ async fn ingest_once(
         args.join(" ")
     );
 
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut child = ReapedChild(
+        Command::new(program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(false)
+            .spawn()?,
+    );
 
     // Drain stderr so ffmpeg never blocks on a full pipe and so connection
     // errors are visible in the log.

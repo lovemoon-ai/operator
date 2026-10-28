@@ -54,7 +54,7 @@ __pycache__/
 *.pyc
 
 # operator_xr local environments, test data, and native extension builds
-python/.venv/
+python/.venv
 python/.pytest_cache/
 .coverage
 .coverage.*
@@ -78,6 +78,7 @@ conductor.log
 .conductor/state/
 .conductor/worktrees/
 .conductor/attachments
+.conductor/pm-*
 
 # godot_openxr_vendors prebuilt binaries (fetched by
 # xr/addons/godotopenxrvendors/prepare.sh from upstream release —

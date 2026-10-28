@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Operator"
-config/version="1.0.0"
+config/version="1.1.0-rc.1"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.5", "Mobile")
 config/icon="res://icon.png"
@@ -27,6 +27,7 @@ XRToolsRumbleManager="*res://addons/godot-xr-tools/rumble/rumble_manager.gd"
 PicoOpenXRBridge="*res://scripts/xr/pico_openxr_bridge.gd"
 TrackingSessions="*res://scripts/xr/tracking_session_service.gd"
 XRSessionPolicy="*res://scripts/xr/xr_session_policy.gd"
+XRFrameRate="*res://scripts/xr/xr_frame_rate.gd"
 SystemCompatibilityNotice="*res://scripts/app/system_compatibility_notice.gd"
 
 [editor_plugins]

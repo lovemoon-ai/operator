@@ -11,11 +11,16 @@ signal external_view_changed(
 	properties: Dictionary,
 )
 
+const ControllerHapticScript := preload("res://scripts/blueprint/controller_haptic.gd")
+const InputModelScript := preload("res://scripts/blueprint/input_model_view.gd")
+const InputModelContext := preload("res://scripts/blueprint/input_model_context.gd")
+const InputModelCatalog := preload("res://scripts/blueprint/input_model_catalog.gd")
 const RobotModelScript := preload("res://scripts/blueprint/robot_model_view.gd")
 const GroundGridScript := preload("res://scripts/blueprint/ground_grid.gd")
 const ModelLightingScript := preload("res://scripts/blueprint/model_lighting.gd")
 const PathScript := preload("res://scripts/blueprint/path_view.gd")
 const MarkerScript := preload("res://scripts/blueprint/marker_view.gd")
+const CompositionLampLayerScript := preload("res://scripts/ui/composition_lamp_layer.gd")
 const MenuDeclarations := preload("res://scripts/contracts/blueprint/menu_declarations.gd")
 const InputBindingScript := preload("res://scripts/blueprint/controller_input_binding.gd")
 const FingertipTactileScript := preload(
@@ -34,6 +39,21 @@ const ANCHOR_IMPLEMENTATIONS := {
 	"right_palm": "hand",
 }
 const NODE_IMPLEMENTATIONS := {
+	"controller_haptic": {
+		"properties": ["visible", "settings_label", "side", "amplitude", "duration_ms", "enabled"],
+		"bindings": ["visible", "pulse", "amplitude", "duration_ms", "enabled"],
+		"events": [],
+	},
+	"controller_model": {
+		"properties": ["visible", "settings_label", "side", "model", "opacity", "smoothing_ms"],
+		"bindings": ["visible", "pose", "profile", "color"],
+		"events": [],
+	},
+	"hand_model": {
+		"properties": ["visible", "settings_label", "side", "opacity", "smoothing_ms"],
+		"bindings": ["visible", "joints", "color"],
+		"events": [],
+	},
 	"ground_grid": {
 		"properties": ["visible", "settings_label", "size", "spacing", "major_every", "line_width", "color", "major_color", "placement_target"],
 		"bindings": ["visible"],
@@ -99,6 +119,10 @@ const MENU_IMPLEMENTATIONS := {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
 		"bindings": ["visible", "value", "available"], "events": ["action"],
 	},
+	"menu_select": {
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "dialog_title", "confirm_text", "cancel_text", "empty_text", "unavailable_text"],
+		"bindings": ["visible", "options", "value", "available"], "events": ["action"],
+	},
 	"controller_menu": {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "secondary_action", "secondary_text", "secondary_item_key"],
 		"bindings": ["visible", "value", "available", "secondary_available", "detail"], "events": ["action", "secondary_action"],
@@ -106,6 +130,7 @@ const MENU_IMPLEMENTATIONS := {
 }
 const RUNTIME_REVISION := 2
 
+var _ghost_context: RefCounted = InputModelContext.new()
 var _origin: XROrigin3D
 var asset_host := "" # Supplied by the connected transport, never by Blueprint.
 var _camera: XRCamera3D
@@ -150,6 +175,12 @@ func configure(
 	_left_controller = left_controller
 	_right_controller = right_controller
 	_tracking_provider = tracking_provider
+	_ghost_context.call("configure", _origin, _tracking_provider)
+	var xr_interface := XRServer.find_interface("OpenXR")
+	if xr_interface != null and xr_interface.has_signal("pose_recentered"):
+		var callback := Callable(self, "_invalidate_ghost_space")
+		if not xr_interface.is_connected("pose_recentered", callback):
+			xr_interface.connect("pose_recentered", callback)
 	_external_view_implementations.clear()
 	for implementation in external_view_implementations:
 		_external_view_implementations.append(str(implementation))
@@ -302,6 +333,9 @@ func clear() -> void:
 			if node is Node3D:
 				(node as Node3D).visible = false
 			node.queue_free()
+		var layer_v: Variant = entry.get("layer")
+		if is_instance_valid(layer_v):
+			(layer_v as Node).queue_free()
 	_components.clear()
 	_component_order.clear()
 	_dynamic_components.clear()
@@ -316,6 +350,8 @@ func clear() -> void:
 	_last_state_sequence = 0
 	_last_state_received_us = 0
 	_local_view_offsets.clear()
+	_ghost_context = InputModelContext.new()
+	_ghost_context.call("configure", _origin, _tracking_provider)
 	_event_sequence = 0
 	set_process(false)
 	menu_changed.emit()
@@ -422,11 +458,35 @@ func component_visible(component_id: String) -> bool:
 	return node != null and node.visible
 
 
+func _invalidate_ghost_space() -> void:
+	_ghost_context.call("invalidate")
+	var affected := false
+	for entry_v in _components.values():
+		var entry: Dictionary = entry_v
+		if str(entry.get("implementation", "")) in ["controller_model", "hand_model"]:
+			var ghost := entry.get("node") as Node3D
+			if ghost != null:
+				ghost.call("invalidate_space")
+				affected = true
+	if affected:
+		warning_raised.emit("Pause ghosts invalidated by reference-space/recenter change; republish Blueprint revision and valid snapshots")
+
+
+func _poll_ghost_context() -> void:
+	if bool(_ghost_context.call("poll")):
+		_invalidate_ghost_space()
+
+
 func _process(delta: float) -> void:
+	_poll_ghost_context()
 	_frame_hand_joints.clear()
 	for entry_v in _dynamic_components:
 		var entry := entry_v as Dictionary
 		_update_anchor(entry)
+		if str(entry.get("implementation", "")) in ["controller_model", "hand_model"]:
+			var ghost := entry.get("node") as Node3D
+			if ghost != null and ghost.visible:
+				ghost.call("tick", delta)
 		if str(entry.get("implementation", "")) == "status_lamp":
 			_update_lamp(entry)
 	_frame_hand_joints.clear()
@@ -461,6 +521,18 @@ func _create_component(spec: Dictionary) -> Dictionary:
 		entry["menu"] = true
 		return entry # Declarations never allocate panels or input listeners.
 	match implementation:
+		"controller_haptic":
+			node = ControllerHapticScript.new()
+			node.name = "BlueprintHaptic_%s" % str(spec.get("id", ""))
+			node.call("configure", _left_controller if properties["side"] == "left" else _right_controller)
+		"controller_model", "hand_model":
+			node = InputModelScript.new()
+			node.name = "BlueprintInput_%s" % str(spec.get("id", ""))
+			node.connect("warning_raised", func(message: String) -> void: warning_raised.emit(message))
+			var configured: bool = node.call("configure", implementation, properties, _ghost_context)
+			if not configured:
+				node.free()
+				return {}
 		"ground_grid":
 			node = GroundGridScript.new()
 			node.name = "BlueprintGroundGrid_%s" % str(spec.get("id", ""))
@@ -509,7 +581,7 @@ func _create_component(spec: Dictionary) -> Dictionary:
 	add_child(node)
 	entry["node"] = node
 	entry["local_transform"] = _parse_transform(BlueprintContract.resolved_transform(spec))
-	if implementation == "status_lamp" or BlueprintContract.resolved_anchor(spec) != "world":
+	if implementation in ["status_lamp", "controller_model", "hand_model"] or BlueprintContract.resolved_anchor(spec) != "world":
 		_dynamic_components.append(entry)
 	elif implementation != "fingertip_tactile":
 		_update_anchor(entry)
@@ -556,14 +628,17 @@ func _create_status_lamp(spec: Dictionary, entry: Dictionary) -> Node3D:
 	root.add_child(label)
 	entry["material"] = material
 	entry["label"] = label
+	entry["mesh"] = lamp
+	entry["radius"] = radius
 	return root
 
 
 func _refresh_components(changed_keys: Variant = null) -> void:
 	var filter_changes := changed_keys is Dictionary
 	var menu_dirty := not filter_changes
-	for entry_v in _components.values():
-		var entry := entry_v as Dictionary
+	# Explicit declaration order also defines same-side haptic arbitration.
+	for component_id in _component_order:
+		var entry: Dictionary = _components[component_id]
 		var implementation := str(entry.get("implementation", ""))
 		var affected := not filter_changes or implementation == "input_binding"
 		if filter_changes and not affected:
@@ -632,6 +707,20 @@ func _refresh_component(entry: Dictionary) -> void:
 	else:
 		_update_anchor(entry)
 	match implementation:
+		"controller_haptic":
+			node.call("update_sample", _bound_value(spec, "pulse", null),
+				_bound_value(spec, "amplitude", properties["amplitude"]),
+				_bound_value(spec, "duration_ms", properties["duration_ms"]),
+				_bound_value(spec, "enabled", properties["enabled"]), visible and not _suspended)
+		"controller_model", "hand_model":
+			_poll_ghost_context()
+			if bool(_ghost_context.get("invalidated")):
+				node.call("invalidate_space")
+			else:
+				node.call("update_sample",
+					_bound_value(spec, "pose" if implementation == "controller_model" else "joints", null),
+					_bound_value(spec, "profile", ""),
+					_parse_color(_bound_value(spec, "color", Color.WHITE), Color.WHITE))
 		"model_lighting":
 			node.call("update_lighting", float(_bound_value(spec, "key_energy", properties["key_energy"])),
 				float(_bound_value(spec, "fill_energy", properties["fill_energy"])),
@@ -715,7 +804,9 @@ func menu_entries() -> Array[Dictionary]:
 		var spec: Dictionary = entry["spec"]
 		for declaration in MenuDeclarations.entries(spec, BlueprintContract.primitive(str(spec["type"]))):
 			var contract: Dictionary = declaration["contract"]
-			var value := bool(_state_values.get(contract["value_binding"], false))
+			var select := not str(contract["options_binding"]).is_empty()
+			var value: Variant = str(_state_values.get(contract["value_binding"], "")) if select \
+				else bool(_state_values.get(contract["value_binding"], false))
 			var available := bool(_state_values.get(contract["available_binding"], contract["available_default"])) and not _suspended
 			var visible := bool(entry.get("requested_visible", true)) and not _suspended
 			var key: String = declaration["item_key"]
@@ -727,15 +818,30 @@ func menu_entries() -> Array[Dictionary]:
 				continue
 			if not key.is_empty():
 				shared[key] = result.size()
-			result.append({
+			var row := {
 				"token": {"runtime": get_instance_id(), "generation": _menu_generation,
 					"blueprint_id": _blueprint_id, "revision": _blueprint_revision,
 					"component_id": id, "event": declaration["event"]},
 				"title": contract["title"], "value": value, "available": available, "visible": visible,
-				"text": contract["on"] if value else contract["off"],
 				"unavailable_text": contract["unavailable"],
 				"detail": str(_state_values.get(contract["detail_binding"], "")),
-			})
+			}
+			if select:
+				var options: Array[String] = []
+				var options_v: Variant = _state_values.get(contract["options_binding"], [])
+				if options_v is Array:
+					for option_v: Variant in options_v as Array:
+						options.append(str(option_v))
+				row["select"] = true
+				row["options"] = options
+				row["text"] = contract["empty"] if str(value).is_empty() else value
+				row["dialog_title"] = contract["title"] if str(contract["dialog_title"]).is_empty() \
+					else contract["dialog_title"]
+				row["confirm_text"] = contract["confirm"]
+				row["cancel_text"] = contract["cancel"]
+			else:
+				row["text"] = contract["on"] if bool(value) else contract["off"]
+			result.append(row)
 	return result
 
 
@@ -744,8 +850,19 @@ func dispatch_menu(token: Dictionary, expected_value: bool) -> bool:
 	# action name. A queued click cannot cross disconnect/replacement/suspension.
 	for row in menu_entries():
 		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
-				and bool(row["value"]) == expected_value:
+				and not bool(row.get("select", false)) and bool(row["value"]) == expected_value:
 			_on_palm_menu_action(StringName(token["event"]), not expected_value, str(token["component_id"]))
+			return true
+	return false
+
+
+## Confirm of a menu_select dialog: emits the chosen option string. Like
+## dispatch_menu, a stale token or an option no longer offered emits nothing.
+func dispatch_menu_select(token: Dictionary, choice: String) -> bool:
+	for row in menu_entries():
+		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
+				and bool(row.get("select", false)) and choice in (row["options"] as Array):
+			_on_palm_menu_action(StringName(token["event"]), choice, str(token["component_id"]))
 			return true
 	return false
 
@@ -800,6 +917,7 @@ func _update_lamp(entry: Dictionary) -> void:
 	var material := entry.get("material") as StandardMaterial3D
 	if material == null:
 		return
+	_ensure_lamp_layer(entry, material)
 	var spec: Dictionary = entry.get("spec", {})
 	var properties: Dictionary = entry.get("properties", {})
 	var state := str(_bound_value(spec, "state", "inactive"))
@@ -810,6 +928,21 @@ func _update_lamp(entry: Dictionary) -> void:
 		color = Color(color.r * brightness, color.g * brightness, color.b * brightness, color.a)
 	material.albedo_color = color
 	material.emission = Color(color.r, color.g, color.b, 1.0)
+
+
+## Lamp meshes sit in the projection layer, which every composition-layer
+## panel (video status bar, sidecar, menus) covers regardless of depth
+## settings. Mirror the lamp into a top-sorted composition layer once the
+## origin is live; the layer frees itself when the lamp node goes away.
+func _ensure_lamp_layer(entry: Dictionary, material: StandardMaterial3D) -> void:
+	if is_instance_valid(entry.get("layer")):
+		return
+	var root := entry.get("node") as Node3D
+	if root == null or not root.is_inside_tree() or _origin == null or not _origin.is_inside_tree():
+		return
+	entry["layer"] = CompositionLampLayerScript.attach(
+		_origin, root, entry.get("mesh") as MeshInstance3D, material, float(entry.get("radius", 0.01))
+	)
 
 
 func _input_target_ready(component_id: String) -> bool:
@@ -869,6 +1002,7 @@ func recenter_robot(distance: float = 2.0) -> bool:
 	var shift_v: Variant = front_translation(_camera.global_transform, current, distance)
 	if not shift_v is Vector3:
 		return false
+	_invalidate_ghost_space()
 	_local_view_offsets[target] = Vector3(_local_view_offsets.get(target, Vector3.ZERO)) + (shift_v as Vector3)
 	_update_anchor(_components[target])
 	for entry_v in _components.values():

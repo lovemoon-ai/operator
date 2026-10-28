@@ -26,7 +26,7 @@ rust/
 
 ## Crates
 
-### `operator`
+### `operator-xr`
 
 Public Rust SDK facade and the single implementation point for behavior shared
 across language SDKs. Blueprint parsing, validation, state patching, sequence
@@ -40,8 +40,8 @@ Key paths:
 - `rust/crates/operator-c/src/lib.rs`
 - `cpp/liboperator/include/operator/operator.hpp`
 
-`operator-c` exports the stable C ABI as `liboperator.a` and `liboperator.so`.
-The C++ SDK target is `operator::operator`; its namespace is `operator_sdk`
+`operator-xr-c` exports the stable C ABI as `liboperator_xr.a` and `liboperator_xr.so`.
+The C++ SDK target is `OperatorXR::operator_xr`; its namespace is `operator_sdk`
 because `operator` is a C++ keyword.
 
 ### `teleop-protocol`
@@ -101,7 +101,7 @@ Key paths:
 ### `pyoperator-native`
 
 PyO3 `abi3` extension loaded by the `python/operator_xr` package. It exposes the
-Rust `operator::BlueprintPublisher` to both embedded and hosted Python paths,
+Rust `operator_xr::BlueprintPublisher` to both embedded and hosted Python paths,
 and starts the shared `xr-bridge` SDK service on a background Tokio runtime for
 `XrSession`. It owns no robot policy: Python receives serialized immutable
 frames and applies the public `Robot`, `Retargeter`, and `IKSolver` contracts.
@@ -185,7 +185,9 @@ The robot side keeps these concerns separate even when they run inside
 
 `xr-bridge` publishes timed H.264 packets over TCP and UDP. It can ingest from
 RTSP or platform video sources, normalize H.264 access units, attach timing
-metadata, and fan out to connected XR clients.
+metadata, and fan out to connected XR clients. UDP clients register with a
+repeated `Hello` keepalive and expire after 15 s of silence. For the TCP/UDP
+latency trade-off, see `claw/architecture/video-transport.md`.
 
 XR consumes the stream through:
 

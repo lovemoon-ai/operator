@@ -122,11 +122,10 @@ static func frame_v1(snapshot: Dictionary) -> Dictionary:
 	return frame
 
 
-## Field projection only. Which joints exist is the source's decision: PICO
-## reports a fixed set and keeps every entry regardless of `flags`, while the
-## Godot XRBodyTracker branch drops `flags == 0` at capture. Dropping untracked
-## joints again here would hand a v1 consumer a short array and mis-index every
-## joint after the gap.
+## Field projection only. Both the native PICO sampler and Godot XRBodyTracker
+## capture may omit `flags == 0` joints. Preserve every record the source supplies;
+## arrays can be sparse and consumers must use explicit `joint` IDs, not offsets.
+## This sink does not reconstruct absent joints or infer their tracking state.
 static func _body_joints_v1(records: Array, sample_timestamp_ns: int) -> Array:
 	var filtered := _filter_records(records, V1_BODY_JOINT_FIELDS)
 	for joint_v in filtered:
@@ -199,7 +198,7 @@ func _hand(frame: SensorFrame) -> Dictionary:
 			"flags": int(raw.get("flags", 1 if tracked else 0)),
 			"tracked": tracked,
 			"radius_m": float(raw.get("radius", raw.get("radius_m", 0.0))),
-			"pose": _pose(raw, frame.timestamp_ns, tracked),
+			"pose": _pose(raw, frame.timestamp_ns, tracked and bool(raw.get("orientation_valid", true))),
 		})
 	return {
 		"active": bool(frame.payload.get("active", false)),

@@ -1,0 +1,114 @@
+{
+  "repository": "https://github.com/immersive-web/webxr-input-profiles",
+  "revision": "f4992299601614adbfefd398dc8e281556bb7444",
+  "license": "MIT",
+  "license_sha256": "0ef0c87e8ffdd0681f332dc3b39f284dee2166d1f853fabc3853884fe81a6f30",
+  "profiles": {
+    "/interaction_profiles/bytedance/pico4_controller": "pico_4",
+    "/interaction_profiles/bytedance/pico4s_controller": "pico_4_ultra",
+    "/interaction_profiles/oculus/touch_controller": "quest_2",
+    "/interaction_profiles/meta/touch_controller_plus": "quest_3",
+    "/interaction_profiles/facebook/touch_controller_pro": "quest_pro"
+  },
+  "coordinate_adaptation": "Original glTF metre/Y-up/right-handed transforms and textures retained. Controller scene origin is WebXR grip space; no host offsets. Hand spatial joint axes follow WebXR/OpenXR; imported inverse binds retained; APK converts absolute joint targets to skeleton parent-local poses.",
+  "registration_status": "Device visual registration NOT YET VERIFIED",
+  "profile_ambiguity": "oculus/touch_controller does not uniquely identify Quest 2; meta/touch_controller_plus does not distinguish Quest 3/3S. auto chooses quest_2/quest_3; use explicit model for known hardware.",
+  "models": {
+    "pico_4": {
+      "left": {
+        "file": "pico_4_left.glb",
+        "sha256": "0a0cc5101dcc192e30007db6fdcf7bd1a04b2c08bd7c05add8608138f30adb53",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/pico-4/left.glb"
+      },
+      "right": {
+        "file": "pico_4_right.glb",
+        "sha256": "5b5e334bd9b4ea764e88ddf9ed37183e7d56d01d8493bd50273d9dfae8cc5460",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/pico-4/right.glb"
+      }
+    },
+    "pico_4_ultra": {
+      "left": {
+        "file": "pico_4_ultra_left.glb",
+        "sha256": "febc63d7de3acb58dbbdc54759ab87a1c687ab6e1f23a76b8868af3edf97cf91",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/pico-4u/left.glb"
+      },
+      "right": {
+        "file": "pico_4_ultra_right.glb",
+        "sha256": "fb3f09849cb1b9d3f4fa434240a57fb475d754fda386ea1b1d36db874f015f8c",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/pico-4u/right.glb"
+      }
+    },
+    "quest_2": {
+      "left": {
+        "file": "quest_2_left.glb",
+        "sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/oculus-touch-v3/left.glb"
+      },
+      "right": {
+        "file": "quest_2_right.glb",
+        "sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/oculus-touch-v3/right.glb"
+      }
+    },
+    "quest_3": {
+      "left": {
+        "file": "quest_3_left.glb",
+        "sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-plus/left.glb"
+      },
+      "right": {
+        "file": "quest_3_right.glb",
+        "sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-plus/right.glb"
+      }
+    },
+    "quest_3s": {
+      "left": {
+        "file": "quest_3s_left.glb",
+        "sha256": "2df6f94439d23e9bedda4c60b55d2c45c477e2590b9338ad4f452a2b81fe27c7",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-plus-v2/left.glb"
+      },
+      "right": {
+        "file": "quest_3s_right.glb",
+        "sha256": "380b1a6fb82fecaf76f8a3c202aadaa441d58da66020c692b90adc0e9490a672",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-plus-v2/right.glb"
+      }
+    },
+    "quest_pro": {
+      "left": {
+        "file": "quest_pro_left.glb",
+        "sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-pro/left.glb"
+      },
+      "right": {
+        "file": "quest_pro_right.glb",
+        "sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/meta-quest-touch-pro/right.glb"
+      }
+    },
+    "generic": {
+      "left": {
+        "file": "generic_left.glb",
+        "sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/generic-trigger/left.glb"
+      },
+      "right": {
+        "file": "generic_right.glb",
+        "sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/generic-trigger/right.glb"
+      }
+    },
+    "hand": {
+      "left": {
+        "file": "hand_left.glb",
+        "sha256": "bc67783144944ea1cda54d9247885825ea5fb9d4651469fe7d00be517a5c2b87",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/generic-hand/left.glb"
+      },
+      "right": {
+        "file": "hand_right.glb",
+        "sha256": "291790c14f7f88a7f9bd35330c47392ed8e8d395ae6728f4bb7089f1bc1f2b96",
+        "source": "https://github.com/immersive-web/webxr-input-profiles/blob/f4992299601614adbfefd398dc8e281556bb7444/packages/assets/profiles/generic-hand/right.glb"
+      }
+    }
+  }
+}
