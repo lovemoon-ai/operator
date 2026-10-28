@@ -20,7 +20,13 @@ import pytest
 from operator_xr.blueprint import Blueprint, BlueprintComponent
 from operator_xr.relay import Relay, RelayConfig, RobotEndpoint
 from operator_xr.relay.policy import FOCUS_LABEL_ID
-from operator_xr.relay.wire import encode_command, read_command, read_timed_nal
+from operator_xr.relay.wire import (
+    BASELINE_CAPABILITIES,
+    encode_command,
+    read_command,
+    read_timed_nal,
+    robot_hello_capabilities,
+)
 from operator_xr.session import BridgeConfig, VideoFeedConfig, XrSession
 
 try:
@@ -128,10 +134,13 @@ def _controller(**values) -> dict:
     }
 
 
+HEADSET_CAPABILITIES = ("xr_state_v1", "blueprint_v1", "dedicated_telemetry_v1")
+
+
 class FakeHeadset:
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, capabilities: tuple[str, ...] = HEADSET_CAPABILITIES) -> None:
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
-        hello = {"version": "2.0", "capabilities": ["xr_state_v1", "blueprint_v1", "dedicated_telemetry_v1"]}
+        hello = {"version": "2.0", "capabilities": list(capabilities)}
         self.sock.sendall(encode_command("Hello", json.dumps(hello).encode()))
         command, payload = read_command(self.sock)
         assert command == "DeviceDescriptor", command
@@ -204,6 +213,12 @@ class FakeHeadset:
         self.sock.sendall(encode_command("BlueprintEvent", json.dumps(event).encode()))
 
     def close(self) -> None:
+        # shutdown first: close() alone does not wake the reader thread, and
+        # the peer would not see the disconnect until it does.
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.sock.close()
 
 
@@ -293,8 +308,23 @@ class RelayLoopbackTests(unittest.TestCase):
         self.log_b = FrameLog(self.robot_b)
         self.addCleanup(self.log_a.close)
         self.addCleanup(self.log_b.close)
-        self.headset = FakeHeadset(self.config.pose_port)
-        self.addCleanup(self.headset.close)
+        self.headset = self._connect_headset()
+
+    def _connect_headset(self, capabilities: tuple[str, ...] = HEADSET_CAPABILITIES) -> "FakeHeadset":
+        """Connect a headset and wait until every robot was re-dialled with its Hello."""
+        headset = FakeHeadset(self.config.pose_port, capabilities)
+        self.addCleanup(headset.close)
+        wanted = list(robot_hello_capabilities(capabilities))
+
+        def settled() -> bool:
+            status = self.relay.status()
+            return status["robot_capabilities"] == wanted and all(
+                robot["connected"] and robot["hello_capabilities"] == wanted
+                for robot in status["robots"].values()
+            )
+
+        assert _wait(settled), self.relay.status()
+        return headset
 
     def test_relay_descriptor_requests_union_of_robot_streams_and_one_video_feed(self):
         descriptor = self.headset.descriptor
@@ -398,6 +428,87 @@ class RelayLoopbackTests(unittest.TestCase):
         headset.hold(right=_controller(grip=1.0))
         self.assertTrue(_wait(lambda: 1.0 in self.log_a.grips()))
 
+    def test_robots_see_the_real_headset_capabilities_not_the_relays(self):
+        # The default fake headset has no optional Blueprint features: neither
+        # do the robots, although the relay itself understands them.
+        caps = _wait(lambda: self.robot_a.stats().peer_capabilities)
+        self.assertNotIn("blueprint_controller_haptic_v1", caps)
+        self.assertNotIn("blueprint_pause_ghost_v1", caps)
+
+        # A newer headset replaces it: robots are re-dialled with its features,
+        # minus what the relay cannot carry (capture) or does not know.
+        self.headset.close()
+        newer = ("xr_state_v1", "dedicated_telemetry_v1", "blueprint_v1", "blueprint_v1@sha256:feed",
+                 "blueprint_pause_ghost_v1", "blueprint_controller_haptic_v1", "capture_streams_v1",
+                 "hand_tracking", "future_feature_v9")
+        self.headset = self._connect_headset(newer)
+        for robot in (self.robot_a, self.robot_b):
+            caps = _wait(lambda: (c := robot.stats().peer_capabilities) and "blueprint_pause_ghost_v1" in c and c)
+            self.assertTrue(caps, robot.stats())
+            self.assertIn("blueprint_controller_haptic_v1", caps)
+            self.assertIn("blueprint_v1@sha256:feed", caps)
+            self.assertIn("hand_tracking", caps)
+            self.assertNotIn("capture_streams_v1", caps)
+            self.assertNotIn("future_feature_v9", caps)
+        # The robot still sees "capture unsupported", as documented.
+        self.assertFalse(self.robot_a.stats().capture_streams_supported)
+
+        # Headset gone: robots fall back to the baseline, never keep the old peer's.
+        self.headset.close()
+        self.assertTrue(_wait(lambda: tuple(self.robot_a.stats().peer_capabilities) == BASELINE_CAPABILITIES),
+                        (self.robot_a.stats(), self.relay.status()))
+
+    def test_haptics_reach_only_a_headset_that_supports_them(self):
+        haptic = Blueprint(
+            blueprint_id="alpha-ui",
+            revision=2,
+            components=(
+                BlueprintComponent.label("alpha-status", text="alpha ready", visible_binding="shared"),
+                BlueprintComponent.controller_haptic("alpha-buzz", side="right", pulse_binding="buzz",
+                                                     enabled_binding="shared"),
+            ),
+        )
+        self.robot_a.blueprint.set_blueprint(haptic)
+
+        def alpha_types():
+            blueprint = self.headset.latest_blueprint()
+            if not blueprint or blueprint["blueprint_id"] != "alpha-ui" or blueprint["revision"] != 2:
+                return None
+            return {c["type"] for c in blueprint["components"]}
+
+        types = _wait(alpha_types)
+        self.assertTrue(types, self.headset.latest_blueprint())
+        self.assertNotIn("controller_haptic", types)
+        self.assertIn("label", types)
+
+        self.headset.close()
+        self.headset = self._connect_headset(HEADSET_CAPABILITIES + ("blueprint_controller_haptic_v1",))
+        types = _wait(lambda: (t := alpha_types()) and "controller_haptic" in t and t)
+        self.assertTrue(types, self.headset.latest_blueprint())
+        self.robot_a.blueprint.update({"buzz": 7, "shared": True})
+        state = _wait(lambda: (st := self.headset.latest_state()) and st["values"].get("buzz") == 7 and st)
+        self.assertTrue(state, self.headset.latest_state())
+
+    def test_unknown_controller_input_stays_unknown_and_release_is_explicit(self):
+        headset = self.headset
+        headset.hold()
+        headset.hold(right=_controller(grip=1.0, trigger=0.0))
+        self.assertTrue(_wait(lambda: 1.0 in self.log_a.grips()))
+        # The right controller stops sending its input object: the robot sees
+        # "unknown", not a fabricated release.
+        no_input = {k: v for k, v in _controller().items() if k != "input"}
+        headset.hold(right=no_input)
+        snapshot = _wait(lambda: (s := self.robot_a.latest_snapshot()) and s.input_present == (False, False) and s)
+        self.assertTrue(snapshot, self.robot_a.latest_snapshot())
+        # Focus moves away: alpha receives an explicit zero for every key it saw.
+        count = len(self.log_a.frames)
+        self.relay.set_focus("beta")
+        self.assertTrue(_wait(lambda: len(self.log_a.frames) > count))
+        last = self.log_a.frames[-1]
+        self.assertEqual(last.controllers.right.input.values, {"grip": 0.0, "trigger": 0.0})
+        snapshot = self.robot_a.latest_snapshot()
+        self.assertEqual(snapshot.input_present[1], True)
+
     def test_video_follows_focus(self):
         video = socket.create_connection(("127.0.0.1", self.config.video_port), timeout=5.0)
         self.addCleanup(video.close)
@@ -434,6 +545,7 @@ class RelaySyncLoopbackTests(unittest.TestCase):
     RELAY_OPTIONS = {"sync": True, "initial_focus": "*", "view": "all", "spacing": 1.2}
     setUp = RelayLoopbackTests.setUp
     _start_stack = RelayLoopbackTests._start_stack
+    _connect_headset = RelayLoopbackTests._connect_headset
 
     def test_both_robots_follow_and_both_are_shown(self):
         headset = self.headset

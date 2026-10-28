@@ -10,19 +10,61 @@ from __future__ import annotations
 import socket
 import struct
 from dataclasses import dataclass
+from typing import Sequence
 
 from .._blueprint_spec import SPEC_SHA256
 
-#: Capabilities the relay advertises in ``Hello`` to a robot. It advertises
-#: only what it can carry end to end: no capture streams (the robot then sees
-#: the documented "unsupported" status) and dedicated telemetry so the bridge
-#: does not interleave legacy telemetry on the ctrl socket.
-HELLO_CAPABILITIES = (
-    "xr_state_v1",
+#: Properties of the relay-to-robot link itself, advertised in every robot
+#: ``Hello``: the relay speaks ``XrStateFrame`` and reads only dedicated
+#: telemetry, so the bridge never interleaves legacy telemetry on ctrl.
+LINK_CAPABILITIES = ("xr_state_v1", "dedicated_telemetry_v1")
+
+#: What a robot is told before any headset is connected to the relay: the
+#: link plus the relay's own Blueprint contract (it renders the focus label
+#: and caches robot Blueprints). No optional headset feature is claimed, so a
+#: robot that reads ``peer_capabilities`` picks its conservative fallback.
+BASELINE_CAPABILITIES = LINK_CAPABILITIES + ("blueprint_v1", f"blueprint_v1@sha256:{SPEC_SHA256}")
+
+#: Headset capabilities the relay carries end to end and therefore forwards
+#: verbatim to every robot. Blueprint features pass through because the relay
+#: forwards the components untouched and the upstream bridge applies the same
+#: per-connection gate toward the headset. ``capture_streams_v1`` is
+#: deliberately absent: the relay does not carry headset media, so robots see
+#: the documented "capture unsupported" status. Unknown, newer tokens are
+#: dropped too: claiming a feature the relay has not been taught could promise
+#: a robot something that never reaches the operator.
+FORWARDED_CAPABILITIES = frozenset((
     "blueprint_v1",
-    f"blueprint_v1@sha256:{SPEC_SHA256}",
-    "dedicated_telemetry_v1",
-)
+    "blueprint_pause_ghost_v1",
+    "blueprint_controller_haptic_v1",
+    "hand_tracking",
+    "body_tracking",
+    "motion_trackers",
+    "controller",
+))
+#: Spec digests are diagnostic only; the headset's own are forwarded as-is.
+FORWARDED_CAPABILITY_PREFIXES = ("blueprint_v1@sha256:",)
+
+
+def robot_hello_capabilities(headset: Sequence[str] | None) -> tuple[str, ...]:
+    """The ``Hello.capabilities`` every robot receives from the relay.
+
+    ``headset`` is the connected headset's real ``Hello`` capability list
+    (``XrSession.stats().peer_capabilities``), or ``None`` while no headset is
+    connected. Robots therefore see the operator's actual headset features,
+    limited to what the relay carries, never the relay's own spec support.
+    """
+    if headset is None:
+        return BASELINE_CAPABILITIES
+    result = list(LINK_CAPABILITIES)
+    for capability in headset:
+        capability = str(capability)
+        if capability in result:
+            continue
+        if capability in FORWARDED_CAPABILITIES or capability.startswith(FORWARDED_CAPABILITY_PREFIXES):
+            result.append(capability)
+    return tuple(result)
+
 
 MAX_COMMAND_BYTES = 1024
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024

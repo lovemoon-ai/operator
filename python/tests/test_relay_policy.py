@@ -25,9 +25,14 @@ from operator_xr.relay.policy import (
     restrict_streams,
     rewrite_blueprint,
     union_streams,
+    with_input_presence,
 )
 from operator_xr.relay.servers import AnnexBPipe, AssetProxy
+from operator_xr.relay.links import RobotLink
 from operator_xr.relay.wire import (
+    BASELINE_CAPABILITIES,
+    LINK_CAPABILITIES,
+    robot_hello_capabilities,
     annex_b,
     encode_command,
     encode_timed_nal,
@@ -80,6 +85,37 @@ class FrameShapingTests(unittest.TestCase):
         self.assertEqual(neutral["head"], source["head"])
         # The source is never mutated.
         self.assertEqual(source["controllers"]["right"]["input"]["values"]["grip"], 1.0)
+
+    def test_neutral_frame_is_an_explicit_release_of_every_known_input(self):
+        # The SDK keeps an input held while its object (or key) is missing, so
+        # a neutral frame must name every key the robot may have seen held.
+        no_input = {"pose": {"valid": True}, "interaction_profile": "controller"}
+        known = {"left": {"trigger"}, "right": {"grip", "trigger"}}
+        neutral = neutral_frame(frame(left=None, right=no_input), known)
+        right = neutral["controllers"]["right"]
+        self.assertEqual(right["input"]["values"], {"grip": 0.0, "trigger": 0.0})
+        self.assertEqual(right["pose"], {"valid": True})
+        # An absent controller with known keys becomes an untracked, released one.
+        left = neutral["controllers"]["left"]
+        self.assertFalse(left["pose"]["valid"])
+        self.assertEqual(left["input"]["values"], {"trigger": 0.0})
+        # Without known keys an absent controller stays absent, a present one
+        # still gets an explicit (empty) input object.
+        bare = neutral_frame(frame(left=None, right=no_input))
+        self.assertIsNone(bare["controllers"]["left"])
+        self.assertEqual(bare["controllers"]["right"]["input"], {"sample_timestamp_ns": 0, "values": {}})
+        self.assertEqual(neutral_frame({"controllers": None}, known)["controllers"]["left"]["input"]["values"],
+                         {"trigger": 0.0})
+
+    def test_with_input_presence_restores_unknown_input(self):
+        decoded = frame(left=controller(), right=controller(grip=0.0))
+        self.assertIs(with_input_presence(decoded, None), decoded)
+        self.assertIn("input", decoded["controllers"]["left"])
+        with_input_presence(decoded, [False, True])
+        self.assertNotIn("input", decoded["controllers"]["left"])
+        self.assertIn("input", decoded["controllers"]["right"])
+        self.assertEqual(with_input_presence({"controllers": None}, [False, False]), {"controllers": None})
+        self.assertEqual(with_input_presence(frame(), [False, False])["controllers"], {"left": None, "right": None})
 
     def test_controls_released_ignores_axes_and_the_focus_button(self):
         self.assertTrue(controls_released(frame(right=controller(primary_x=0.9, grip=0.1))))
@@ -198,6 +234,69 @@ class FocusControllerTests(unittest.TestCase):
         self.assertFalse(focus.set_focus("a").focus_changed)
 
 
+class FocusReleaseTests(unittest.TestCase):
+    def test_release_zeroes_keys_seen_earlier_even_when_input_went_unknown(self):
+        focus = FocusController(["a", "b"])
+        focus.on_frame(frame(right=controller()))
+        out = focus.on_frame(frame(right=controller(grip=1.0, trigger=0.2)))
+        self.assertEqual(grip_of(out.sends[0][1]), 1.0)
+        # The right controller then stops sending input entirely.
+        unknown = {k: v for k, v in controller().items() if k != "input"}
+        focus.on_frame(frame(right=unknown))
+        out = focus.set_focus("b")
+        released = [f for name, f in out.sends if name == "a"]
+        self.assertTrue(released)
+        self.assertEqual(released[0]["controllers"]["right"]["input"]["values"], {"grip": 0.0, "trigger": 0.0})
+        # A gap release names them too, even with the controller gone.
+        focus.on_frame(frame(right=None))
+        gap = focus.on_gap()
+        self.assertEqual(gap.sends[0][1]["controllers"]["right"]["input"]["values"], {"grip": 0.0, "trigger": 0.0})
+        self.assertFalse(gap.sends[0][1]["controllers"]["right"]["pose"]["valid"])
+
+
+class CapabilityTests(unittest.TestCase):
+    def test_baseline_before_any_headset(self):
+        self.assertEqual(robot_hello_capabilities(None), BASELINE_CAPABILITIES)
+        self.assertIn("blueprint_v1", BASELINE_CAPABILITIES)
+        self.assertNotIn("blueprint_controller_haptic_v1", BASELINE_CAPABILITIES)
+        self.assertNotIn("capture_streams_v1", BASELINE_CAPABILITIES)
+
+    def test_headset_capabilities_are_forwarded_minus_what_the_relay_cannot_carry(self):
+        headset = ["xr_state_v1", "dedicated_telemetry_v1", "blueprint_v1", "blueprint_v1@sha256:abc",
+                   "blueprint_v1@sha256:old", "blueprint_pause_ghost_v1", "blueprint_controller_haptic_v1",
+                   "capture_streams_v1", "hand_tracking", "body_tracking", "motion_trackers", "controller",
+                   "blueprint_v1", "something_new_v3"]
+        self.assertEqual(robot_hello_capabilities(headset), LINK_CAPABILITIES + (
+            "blueprint_v1", "blueprint_v1@sha256:abc", "blueprint_v1@sha256:old", "blueprint_pause_ghost_v1",
+            "blueprint_controller_haptic_v1", "hand_tracking", "body_tracking", "motion_trackers", "controller"))
+
+    def test_headset_without_blueprint_is_not_upgraded_by_the_relay(self):
+        self.assertEqual(robot_hello_capabilities(["xr_state_v1"]), LINK_CAPABILITIES)
+        self.assertEqual(robot_hello_capabilities([]), LINK_CAPABILITIES)
+
+    def test_link_redials_only_when_its_hello_changes(self):
+        link = RobotLink(RobotEndpoint("a", "127.0.0.1", 9))
+        self.assertEqual(link.capabilities, BASELINE_CAPABILITIES)
+        self.assertFalse(link.set_capabilities(BASELINE_CAPABILITIES))
+        # Not connected: the next dial simply uses the new Hello.
+        self.assertFalse(link.set_capabilities(LINK_CAPABILITIES))
+        self.assertEqual(link.capabilities, LINK_CAPABILITIES)
+        left, right = socket.socketpair()
+        self.addCleanup(left.close)
+        self.addCleanup(right.close)
+        link._sock = left
+        # Connected with exactly the wanted Hello already: nothing to do.
+        link.hello_capabilities = BASELINE_CAPABILITIES
+        link._capabilities = LINK_CAPABILITIES
+        self.assertFalse(link.set_capabilities(BASELINE_CAPABILITIES))
+        self.assertFalse(link._redial.is_set())
+        link.hello_capabilities = LINK_CAPABILITIES
+        link._capabilities = LINK_CAPABILITIES
+        self.assertTrue(link.set_capabilities(BASELINE_CAPABILITIES))
+        self.assertTrue(link._redial.is_set())
+        self.assertEqual(right.recv(1), b"")  # the old connection was shut down
+
+
 class SyncFocusTests(unittest.TestCase):
     def test_cycle_includes_all_robots_only_in_sync_mode(self):
         plain = FocusController(["a", "b"])
@@ -310,6 +409,51 @@ class MergeBlueprintTests(unittest.TestCase):
         self.assertIn("alpha:arm.joints", result.bound_keys)
         self.assertNotIn("alpha:ui.status", result.bound_keys)
         self.assertIn("beta:ui.status", result.bound_keys)
+
+    def test_operator_space_primitives_and_new_menu_rows(self):
+        def program(name):
+            scene = self.scene(f"{name}-ui")
+            scene["components"] += [
+                {"id": "buzz", "type": "controller_haptic", "properties": {"side": "right"},
+                 "bindings": {"pulse": "fb.pulse"}},
+                {"id": "ghost", "type": "controller_model", "properties": {"side": "left"},
+                 "transform": {"position": [0.1, 1.0, -0.3]}, "bindings": {"pose": "g.pose", "profile": "g.p"}},
+                {"id": "hand", "type": "hand_model", "properties": {"side": "right"},
+                 "bindings": {"joints": "g.joints"}},
+                {"id": "mode", "type": "menu_select", "properties": {"title": "Mode", "action": "mode",
+                                                                     "item_key": "mode"},
+                 "bindings": {"options": "ui.modes", "value": "ui.mode"}},
+                {"id": "recenter", "type": "input_binding", "properties": {"action": "recenter"},
+                 "bindings": {"available": "r.a", "required": "r.r", "acknowledged_request": "r.k",
+                              "success": "r.s"}},
+            ]
+            return scene
+
+        result = merge_blueprints(
+            [MergeEntry("alpha", "10.0.0.1", program("alpha")), MergeEntry("beta", "10.0.0.2", program("beta"))],
+            primary="beta", asset_port=9000, label=None, spacing=1.0, video_robot=None, relay_revision=1,
+        )
+        by_id = {c["id"]: c for c in result.payload["components"]}
+        # Haptics and pause ghosts are the operator's own: primary only, never spread.
+        for kind_id in ("buzz", "ghost", "hand"):
+            self.assertIn(f"beta:{kind_id}", by_id)
+            self.assertNotIn(f"alpha:{kind_id}", by_id)
+        self.assertEqual(by_id["beta:ghost"]["transform"]["position"], [0.1, 1.0, -0.3])
+        self.assertNotIn("transform", by_id["beta:buzz"])
+        self.assertIn("beta:fb.pulse", result.bound_keys)
+        self.assertNotIn("alpha:fb.pulse", result.bound_keys)
+        # Every robot's menu_select shares the system menu, titled and namespaced.
+        self.assertEqual(by_id["alpha:mode"]["properties"]["title"], "alpha: Mode")
+        self.assertEqual(by_id["alpha:mode"]["properties"]["item_key"], "alpha:mode")
+        self.assertEqual(by_id["alpha:mode"]["bindings"]["options"], "alpha:ui.modes")
+        # The primary's recenter binding stays aimed at its own robot model.
+        self.assertEqual(by_id["beta:recenter"]["properties"]["target_component"], "beta:arm")
+        explicit = program("beta")
+        explicit["components"][-1]["properties"]["target_component"] = "arm"
+        result = merge_blueprints([MergeEntry("beta", "10.0.0.2", explicit)], primary="beta", asset_port=1,
+                                  label=None, spacing=1.0, video_robot=None, relay_revision=1)
+        by_id = {c["id"]: c for c in result.payload["components"]}
+        self.assertEqual(by_id["beta:recenter"]["properties"]["target_component"], "beta:arm")
 
     def test_video_panel_needs_relayable_video_and_limits_hold(self):
         by_id = {c["id"] for c in self.merged(video_robot=None).payload["components"]}

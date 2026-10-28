@@ -24,10 +24,12 @@ from .policy import (
     namespaced_values,
     restrict_streams,
     rewrite_blueprint,
+    with_input_presence,
     split_namespace,
     union_streams,
 )
 from .servers import AnnexBPipe, AssetProxy
+from .wire import BASELINE_CAPABILITIES, robot_hello_capabilities
 
 log = logging.getLogger("operator_xr.relay")
 
@@ -66,6 +68,8 @@ class RelayConfig:
     view: str = "focused"
     #: Distance between robot scenes in the "all" view, metres along X.
     spacing: float = 1.0
+    #: How often the headset's Hello capabilities are checked, seconds.
+    capability_poll_interval: float = 0.1
 
     def __post_init__(self) -> None:
         robots = tuple(self.robots)
@@ -122,6 +126,10 @@ class Relay:
         # (blueprint_id, revision, robot name or None for the relay's own)
         self._active: tuple[str, int, str | None] | None = None
         self._events_thread: threading.Thread | None = None
+        self._capabilities_thread: threading.Thread | None = None
+        #: What every robot is told the headset supports (see wire.py).
+        self.robot_capabilities: tuple[str, ...] = BASELINE_CAPABILITIES
+        self.capability_changes = 0
         self.session: Any = None
         self.focus = FocusController(
             [robot.name for robot in config.robots],
@@ -181,6 +189,10 @@ class Relay:
         self._publish_focus_blueprint()
         self._events_thread = threading.Thread(target=self._pump_events, name="relay-events", daemon=True)
         self._events_thread.start()
+        self._capabilities_thread = threading.Thread(
+            target=self._follow_headset_capabilities, name="relay-capabilities", daemon=True
+        )
+        self._capabilities_thread.start()
         log.info("relay %s up: robots=%s focus=%s streams=%s video=%s", self.config.name,
                  list(self._links), self.focus.focused, list(streams), sorted(self._video_robots))
 
@@ -237,6 +249,8 @@ class Relay:
                 log.warning("closing upstream session: %s", error)
         if self._events_thread is not None:
             self._events_thread.join(timeout=2.0)
+        if self._capabilities_thread is not None:
+            self._capabilities_thread.join(timeout=2.0)
         if self._pipe is not None:
             self._pipe.close()
         if self._assets is not None:
@@ -253,11 +267,14 @@ class Relay:
         """Forward headset frames until ``stop_event`` or the session ends."""
         stop_event = stop_event or self._stop
         native = self.session._native
-        last_id = 0
+        # The SDK's receive cursor, not the headset's frame_id: it survives
+        # headset reconnects and carries which controllers sent an input
+        # object, so "input unknown" is forwarded as unknown, not as released.
+        last_sequence = 0
         last_at = time.monotonic()
         gap_fired = False
         while not stop_event.is_set() and not self._stop.is_set():
-            payload = native.wait_next_json(last_id, frame_timeout)
+            payload = native.wait_snapshot_json(last_sequence, frame_timeout)
             now = time.monotonic()
             if payload is None:
                 if not bool(getattr(self.session, "is_running", True)):
@@ -268,8 +285,9 @@ class Relay:
                     self._dispatch(out)
                     gap_fired = True
                 continue
-            frame = json.loads(payload)
-            last_id = int(frame.get("frame_id", 0))
+            snapshot = json.loads(payload)
+            last_sequence = int(snapshot.get("receive_sequence", last_sequence))
+            frame = with_input_presence(snapshot["frame"], snapshot.get("input_present"))
             last_at = now
             gap_fired = False
             with self._focus_lock:
@@ -292,6 +310,40 @@ class Relay:
             if self._video is not None:
                 self._video.set_focus(self.focus.primary)
             self._publish_focus_blueprint()
+
+    # -- headset capabilities ----------------------------------------------------
+    def _headset_capabilities(self) -> tuple[str, ...] | None:
+        try:
+            stats = self.session.stats()
+        except Exception:  # session closed underneath us
+            return None
+        if not getattr(stats, "connected", False):
+            return None
+        return tuple(getattr(stats, "peer_capabilities", ()) or ())
+
+    def refresh_capabilities(self) -> bool:
+        """Re-advertise the connected headset's real capabilities to every robot.
+
+        Robots see the headset's own ``Hello`` features (limited to what the
+        relay carries), not the relay's spec support. While no headset is
+        connected they see the baseline, so a robot never inherits an earlier
+        headset's capabilities. A change reconnects each robot, which then
+        republishes its Blueprint and is re-latched. Returns True on a change.
+        """
+        wanted = robot_hello_capabilities(self._headset_capabilities())
+        if wanted == self.robot_capabilities:
+            return False
+        log.info("robot Hello capabilities -> %s", list(wanted))
+        self.robot_capabilities = wanted
+        self.capability_changes += 1
+        for link in self._links.values():
+            link.set_capabilities(wanted)
+        return True
+
+    def _follow_headset_capabilities(self) -> None:
+        interval = max(0.01, float(self.config.capability_poll_interval))
+        while not self._stop.wait(interval):
+            self.refresh_capabilities()
 
     # -- Blueprint -------------------------------------------------------------
     def _label(self) -> dict[str, Any]:
@@ -487,6 +539,7 @@ class Relay:
             "focused": list(self.focus.focused),
             "latched": self.focus.latched,
             "focus_changes": self.focus.focus_changes,
+            "robot_capabilities": list(self.robot_capabilities),
             "robots": {
                 name: {
                     "connected": link.connected,
@@ -494,6 +547,7 @@ class Relay:
                     "frames_sent": link.frames_sent,
                     "video": name in self._video_robots,
                     "last_error": link.last_error,
+                    "hello_capabilities": list(link.hello_capabilities),
                 }
                 for name, link in self._links.items()
             },

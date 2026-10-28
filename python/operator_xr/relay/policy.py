@@ -24,27 +24,80 @@ MAX_COMPONENTS = int(_BLUEPRINT_SPEC["limits"]["components"])
 BLUEPRINT_SCHEMA = "operator.blueprint.v1"
 
 
-def neutral_frame(frame: Mapping[str, Any]) -> dict[str, Any]:
+SIDES = ("left", "right")
+
+
+def _invalid_pose() -> dict[str, Any]:
+    return {"valid": False, "sample_timestamp_ns": 0, "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+
+
+def neutral_frame(
+    frame: Mapping[str, Any],
+    known_inputs: Mapping[str, Iterable[str]] | None = None,
+) -> dict[str, Any]:
     """A frame that cannot drive any robot, in the headset's own vocabulary.
 
     Controller poses are kept (a robot may render them) but every input value
     is zeroed, exactly like the APK's settings-page input guard. Hands, body
     and motion trackers are withheld, so optical-hand and body deadmen read
     "not tracked" as well.
+
+    The SDK treats a missing ``input`` object, or a missing key inside one, as
+    *unknown* and keeps a held input held (no synthetic release). A neutral
+    frame therefore always carries an explicit input object whose values zero
+    every key in ``known_inputs`` (every key seen on that side so far), and
+    synthesizes an untracked controller for a side that has known keys but is
+    absent from ``frame``. A robot that saw the grip held always sees it
+    released.
     """
     result = copy.deepcopy(dict(frame))
     controllers = result.get("controllers")
-    if isinstance(controllers, dict):
-        for side in ("left", "right"):
-            state = controllers.get(side)
-            if isinstance(state, dict):
-                inputs = state.get("input")
-                if isinstance(inputs, dict) and isinstance(inputs.get("values"), dict):
-                    inputs["values"] = {key: 0.0 for key in inputs["values"]}
+    if not isinstance(controllers, dict):
+        controllers = {"left": None, "right": None}
+        result["controllers"] = controllers
+    known_inputs = known_inputs or {}
+    for side in SIDES:
+        keys = set(known_inputs.get(side, ()))
+        state = controllers.get(side)
+        if isinstance(state, dict):
+            inputs = state.get("input")
+            timestamp = 0
+            if isinstance(inputs, dict):
+                if isinstance(inputs.get("values"), dict):
+                    keys.update(str(key) for key in inputs["values"])
+                timestamp = inputs.get("sample_timestamp_ns", 0)
+            state["input"] = {"sample_timestamp_ns": timestamp, "values": {key: 0.0 for key in sorted(keys)}}
+        elif keys:
+            controllers[side] = {
+                "pose": _invalid_pose(),
+                "input": {"sample_timestamp_ns": 0, "values": {key: 0.0 for key in sorted(keys)}},
+                "interaction_profile": "",
+            }
     result["hands"] = {"left": None, "right": None}
     result["body"] = None
     result["motion_trackers"] = []
     return result
+
+
+def with_input_presence(frame: dict[str, Any], input_present: Sequence[bool] | None) -> dict[str, Any]:
+    """Restore the headset's input-object membership on a decoded frame.
+
+    The SDK's canonical frame JSON always carries a default ``input`` object;
+    its snapshot ``input_present`` says which controllers actually sent one.
+    Dropping the default where the headset sent none keeps "input unknown"
+    unknown for the robot instead of turning it into "everything released".
+    ``None`` (no presence information) leaves the frame unchanged.
+    """
+    if input_present is None:
+        return frame
+    controllers = frame.get("controllers")
+    if not isinstance(controllers, dict):
+        return frame
+    for side, present in zip(SIDES, input_present):
+        state = controllers.get(side)
+        if not present and isinstance(state, dict):
+            state.pop("input", None)
+    return frame
 
 
 def input_value(frame: Mapping[str, Any], hand: str, name: str) -> float:
@@ -173,6 +226,8 @@ class FocusController:
         # A button held at startup is not a press edge.
         self._was_pressed = True
         self._last_frame: dict[str, Any] | None = None
+        #: Every controller input key seen per side; neutral frames zero them all.
+        self._known_inputs: dict[str, set[str]] = {side: set() for side in SIDES}
         self.focus_changes = 0
 
     def _target_index(self, target: str | Sequence[str]) -> int:
@@ -221,8 +276,19 @@ class FocusController:
     def _release(self, name: str, frame: Mapping[str, Any] | None) -> list[tuple[str, dict[str, Any]]]:
         if frame is None:
             return []
-        neutral = neutral_frame(frame)
+        neutral = neutral_frame(frame, self._known_inputs)
         return [(name, neutral) for _ in range(self.release_frames)]
+
+    def _learn_inputs(self, frame: Mapping[str, Any]) -> None:
+        controllers = frame.get("controllers")
+        if not isinstance(controllers, Mapping):
+            return
+        for side in SIDES:
+            state = controllers.get(side)
+            inputs = state.get("input") if isinstance(state, Mapping) else None
+            values = inputs.get("values") if isinstance(inputs, Mapping) else None
+            if isinstance(values, Mapping):
+                self._known_inputs[side].update(str(key) for key in values)
 
     def set_focus(self, target: str | Sequence[str]) -> Outgoing:
         index = self._target_index(target)
@@ -259,6 +325,7 @@ class FocusController:
 
     def on_frame(self, frame: Mapping[str, Any]) -> Outgoing:
         out = Outgoing()
+        self._learn_inputs(frame)
         if self.focus_input:
             pressed = input_value(frame, self.focus_hand, self.focus_input) >= self.threshold
             if pressed and not self._was_pressed and len(self.targets) > 1:
@@ -277,7 +344,7 @@ class FocusController:
                 self._latched[name] = False
             if self._latched[name]:
                 if neutral is None:
-                    neutral = neutral_frame(forwarded)
+                    neutral = neutral_frame(forwarded, self._known_inputs)
                 out.sends.append((name, neutral))
             else:
                 out.sends.append((name, forwarded))
@@ -423,7 +490,15 @@ def restrict_streams(frame: Mapping[str, Any], streams: Iterable[str]) -> dict[s
 #: merged view ("alpha:arm", "alpha:arm.joints").
 NAMESPACE_SEPARATOR = ":"
 #: Properties that name another component and must follow the id prefix.
-_ID_REFERENCE_PROPERTIES = ("placement_target", "item_key")
+_ID_REFERENCE_PROPERTIES = ("placement_target", "item_key", "secondary_item_key", "target_component")
+#: System-menu rows that every robot contributes; their titles name the robot.
+_TITLED_MENU_PRIMITIVES = frozenset(("menu_item", "menu_select"))
+#: World-anchored primitives that live in the operator's own space rather than
+#: a robot's scene: host-triggered controller haptics and the pause ghosts of
+#: the operator's controllers and hands. They come from the primary robot only
+#: (the operator's hands belong to one robot at a time) and are never spread
+#: along X, which would move a ghost away from where the hand really was.
+OPERATOR_SPACE_PRIMITIVES = frozenset(("controller_haptic", "controller_model", "hand_model"))
 
 
 def namespaced(name: str, key: str) -> str:
@@ -461,8 +536,10 @@ def merge_blueprints(
     * Hand/head-anchored components and singleton primitives (lighting,
       video panel, controller help, ...) come from the ``primary`` robot only,
       so the operator's hands carry one robot's UI, not a pile of them.
-    * Menu items from every robot share the system menu, titled with the
-      robot name.
+    * Operator-space primitives (controller haptics, controller/hand pause
+      ghosts) also come from the primary robot only and are not spread.
+    * Menu items and selections from every robot share the system menu,
+      titled with the robot name.
     * ``robot_model`` assets are proxied exactly as in the focused view.
     """
     components: list[dict[str, Any]] = []
@@ -488,7 +565,7 @@ def merge_blueprints(
             if spec.get("singleton"):
                 if kind in singletons:
                     continue
-            if anchor != "world" and entry.name != primary:
+            if (anchor != "world" or kind in OPERATOR_SPACE_PRIMITIVES) and entry.name != primary:
                 continue
             if kind == "video_panel" and entry.name != video_robot:
                 continue
@@ -503,7 +580,7 @@ def merge_blueprints(
             for key in _ID_REFERENCE_PROPERTIES:
                 if properties.get(key):
                     properties[key] = namespaced(entry.name, str(properties[key]))
-            if kind == "menu_item" and properties.get("title"):
+            if kind in _TITLED_MENU_PRIMITIVES and properties.get("title"):
                 # Every robot's items share the one system menu: say whose it is.
                 properties["title"] = f"{entry.name}: {properties['title']}"
             if kind == "robot_model":
@@ -519,7 +596,7 @@ def merge_blueprints(
                 else:
                     properties["asset_port"] = int(asset_port)
             merged["properties"] = properties
-            if anchor == "world" and spec.get("host") == "node3d" and offset:
+            if anchor == "world" and spec.get("host") == "node3d" and offset and kind not in OPERATOR_SPACE_PRIMITIVES:
                 transform = dict(merged.get("transform") or {})
                 position = list(transform.get("position") or [0.0, 0.0, 0.0])
                 position[0] = float(position[0]) + offset
@@ -528,6 +605,7 @@ def merge_blueprints(
                 transform.setdefault("scale", [1.0, 1.0, 1.0])
                 merged["transform"] = transform
             components.append(merged)
+    _pin_recenter_target(components, primary)
     if label is not None:
         components.append(dict(label))
     payload = {
@@ -537,6 +615,23 @@ def merge_blueprints(
         "components": components,
     }
     return RewrittenBlueprint(payload, assets, frozenset(bound))
+
+
+def _pin_recenter_target(components: list[dict[str, Any]], primary: str) -> None:
+    """Keep the primary's ``input_binding`` recenter aimed at its own robot.
+
+    An empty ``target_component`` means "the only robot_model". The merged
+    view holds every robot's models, so the headset would find several and
+    disable recentering; pin it to the primary's single model instead.
+    """
+    prefix = namespaced(primary, "")
+    models = [c["id"] for c in components if c.get("type") == "robot_model" and str(c["id"]).startswith(prefix)]
+    for component in components:
+        if component.get("type") != "input_binding":
+            continue
+        properties = component.get("properties") or {}
+        if not properties.get("target_component") and len(models) == 1:
+            component["properties"] = dict(properties, target_component=models[0])
 
 
 def namespaced_values(name: str, values: Mapping[str, Any], bound: frozenset[str]) -> dict[str, Any]:

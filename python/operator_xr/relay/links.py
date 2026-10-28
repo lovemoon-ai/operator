@@ -10,7 +10,7 @@ import threading
 from typing import Any, Callable
 
 from .wire import (
-    HELLO_CAPABILITIES,
+    BASELINE_CAPABILITIES,
     annex_b,
     encode_command,
     is_keyframe,
@@ -70,6 +70,7 @@ class RobotLink:
         on_state: Callable[["RobotLink", "dict[str, Any]"], None] = lambda _l, _s: None,
         connect_timeout: float = 2.0,
         retry_interval: float = 1.0,
+        capabilities: "tuple[str, ...]" = BASELINE_CAPABILITIES,
     ) -> None:
         self.endpoint = endpoint
         self.name = endpoint.name
@@ -80,7 +81,12 @@ class RobotLink:
         self._connect_timeout = connect_timeout
         self._retry_interval = retry_interval
         self._stop = threading.Event()
+        self._redial = threading.Event()
         self._thread: threading.Thread | None = None
+        #: ``Hello.capabilities`` for the next connection; see set_capabilities.
+        self._capabilities = tuple(capabilities)
+        #: What the current (or last) connection actually advertised.
+        self.hello_capabilities: tuple[str, ...] = ()
         self._send_lock = threading.Lock()
         self._id_lock = threading.Lock()
         self._state_lock = threading.Lock()
@@ -121,7 +127,37 @@ class RobotLink:
                     log.info("robot %s: %s", self.name, error)
             finally:
                 self._teardown()
+            if self._redial.is_set():
+                # A Hello change, not a failure: dial again right away.
+                self._redial.clear()
+                continue
             self._stop.wait(self._retry_interval)
+
+    @property
+    def capabilities(self) -> tuple[str, ...]:
+        return self._capabilities
+
+    def set_capabilities(self, capabilities: "tuple[str, ...]") -> bool:
+        """Advertise ``capabilities`` to the robot, reconnecting if they changed.
+
+        ``Hello`` is exchanged once per connection, so a robot only learns a
+        new headset's features through a fresh connection. The robot then
+        sees an ordinary headset replacement: it republishes its Blueprint
+        and the relay re-latches it. Returns True when a redial was started.
+        """
+        capabilities = tuple(capabilities)
+        if capabilities == self._capabilities:
+            return False
+        self._capabilities = capabilities
+        sock = self._sock
+        if sock is None or tuple(self.hello_capabilities) == capabilities:
+            return False
+        self._redial.set()
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        return True
 
     def _teardown(self) -> None:
         sock, self._sock = self._sock, None
@@ -144,7 +180,9 @@ class RobotLink:
         )
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self._sock = sock
-        hello = {"version": "2.0", "capabilities": list(HELLO_CAPABILITIES)}
+        capabilities = self._capabilities
+        hello = {"version": "2.0", "client": "operator-relay", "capabilities": list(capabilities)}
+        self.hello_capabilities = capabilities
         sock.sendall(encode_command("Hello", json.dumps(hello).encode()))
         command, payload = read_command(sock)
         if command != "DeviceDescriptor":

@@ -29,7 +29,7 @@ commands, so never run it next to a relay.
 
 | Channel | Toward the headset | Toward each robot |
 | --- | --- | --- |
-| Handshake | An `XrSession` descriptor. `xr_stream` requests the union of every robot's streams. The descriptor advertises one video feed and `blueprint_v1`. | `Hello` with `xr_state_v1`, `blueprint_v1` + spec digest, and `dedicated_telemetry_v1`. It never advertises `capture_streams_v1`. |
+| Handshake | An `XrSession` descriptor. `xr_stream` requests the union of every robot's streams. The descriptor advertises one video feed and `blueprint_v1`. | `Hello` carrying the connected headset's real capabilities, limited to what the relay carries (see [Capabilities](#capabilities)). It never advertises `capture_streams_v1`. |
 | `XrStateFrame` | Received once. | Only the focused robot receives frames, reduced to the streams it requested. Each link has its own increasing `frame_id`. Timestamps pass through unchanged. |
 | Blueprint / state | The focused robot's Blueprint, passed through with its own id, revision, and state sequence. The relay makes the changes listed below. | Received from every robot and cached. |
 | `BlueprintEvent` | Received. | Sent only to the robot whose Blueprint id and revision match the active Blueprint. Events on the relay's focus label are dropped. |
@@ -49,6 +49,33 @@ Blueprint (`operator_relay`) that contains only the label.
 Data only flows to the host that declared it (overview principle 3). A robot
 that did not request `body` never receives the operator's body pose just
 because another robot behind the relay did.
+
+## Capabilities
+
+A robot must see the operator's headset, not the relay. The relay reads the
+headset's actual `Hello` (`XrSession.stats().peer_capabilities`) and sends
+every robot a `Hello` built by `robot_hello_capabilities`:
+
+- always `xr_state_v1` and `dedicated_telemetry_v1`, which describe the
+  relay-to-robot link itself;
+- the headset's own tokens the relay carries end to end: `blueprint_v1`, its
+  `blueprint_v1@sha256:` digests, `blueprint_pause_ghost_v1`,
+  `blueprint_controller_haptic_v1`, `hand_tracking`, `body_tracking`,
+  `motion_trackers`, and `controller`;
+- never `capture_streams_v1` (headset media is not relayed), and never a token
+  the relay does not know, so a robot is not promised a feature that cannot
+  reach the operator.
+
+Before any headset connects, and as soon as it disconnects, robots see the
+baseline: the link tokens plus the relay's own `blueprint_v1` and digest, and
+no optional feature. A robot therefore never inherits an earlier headset's
+capabilities, and capability-gated code (`controller_haptic`, pause ghost
+`auto` mode) picks its conservative fallback. `Hello` is exchanged once per
+connection, so a change re-dials every robot. Each robot sees an ordinary
+headset replacement: it republishes its Blueprint, and the relay re-latches it.
+The robot's own bridge then gates `controller_haptic` and its exclusive state
+keys per connection exactly as it would for that headset directly, and the
+relay's upstream bridge applies the same gate toward the headset.
 
 ## Focus sets and views
 
@@ -77,8 +104,15 @@ In the `all` view:
 - Hand- and head-anchored components, and singleton primitives (lighting,
   video panel, controller help, `input_binding`, ...), come only from the
   primary robot.
-- Menu items from every robot share the system menu, titled with the robot
-  name.
+- Operator-space primitives, `controller_haptic` and the pause ghosts
+  `controller_model` / `hand_model`, also come only from the primary robot and
+  are never spread: the operator's hands belong to one robot at a time, and a
+  ghost must stay where the hand really was.
+- `menu_item` and `menu_select` rows from every robot share the system menu,
+  titled with the robot name. `target_component` and `secondary_item_key` are
+  prefixed like other references, and an `input_binding` without a target is
+  pinned to the primary's only `robot_model`, so recentering still works with
+  several models in the scene.
 - Each robot's `BlueprintState` becomes a namespaced patch on the merged state.
 - Events are routed back by prefix and rewritten into that robot's own
   Blueprint id, revision, and component id.
@@ -99,7 +133,10 @@ can take focus.
   (`control_loop.run`: 0.5 s) stops it.
 - **Losing focus sends neutral frames first.** A neutral frame zeroes every
   controller input value (as the APK's settings-page input guard does) and
-  withholds hands, body, and motion trackers. The robot's bridge is
+  withholds hands, body, and motion trackers. The SDK treats a missing input
+  object or key as unknown and keeps a held input held, so a neutral frame
+  always carries an explicit input object that zeroes every key seen on that
+  side, and an untracked controller for a side that has gone missing. The robot's bridge is
   latest-wins, so the last frame a robot outside the focus can read, even
   through `XrSession.latest()`, is neutral rather than a held grip.
 - **The latch.** Every robot starts latched. A robot re-latches when it
@@ -122,6 +159,12 @@ while latched, but the relay cannot detect an optical-hand "fist" deadman
 that is still held at the moment the controllers are released. Robot
 programs with bare-hand or body-only control rely on their own engage logic
 at that instant, just as they do on a fresh headset connection.
+
+Forwarded frames keep the headset's input-object membership (the SDK
+snapshot's `input_present`): a controller that sent no input object reaches
+the robot without one, so "input unknown" stays unknown instead of becoming
+"released". The forwarding loop follows the SDK receive cursor, which also
+survives headset reconnects that reset `frame_id`.
 
 The relay's single upstream session is latest-wins, like any `XrSession`.
 Input states shorter than a frame interval can be coalesced away, so a
@@ -180,8 +223,8 @@ lives in the `so101-1toN` project outside this repository. Its
 | `python/operator_xr/relay/policy.py` | Pure policy: `FocusController`, neutral frames, stream restriction, Blueprint rewrite. |
 | `python/operator_xr/relay/links.py` | `RobotLink` (headset-shaped ctrl client with reconnect), `VideoTap`, `FocusedVideo`. |
 | `python/operator_xr/relay/servers.py` | `AssetProxy`, `AnnexBPipe`. |
-| `python/operator_xr/relay/runtime.py` | `Relay` / `RelayConfig`: wiring, forwarding loop, Blueprint and event routing. |
-| `python/operator_xr/relay/wire.py` | Command envelope, timed-video codec, NAL classification. |
+| `python/operator_xr/relay/runtime.py` | `Relay` / `RelayConfig`: wiring, forwarding loop, headset capability following, Blueprint and event routing. |
+| `python/operator_xr/relay/wire.py` | Robot `Hello` capabilities, command envelope, timed-video codec, NAL classification. |
 | `python/tests/test_relay_policy.py` | Unit tests for every rule above. |
 | `python/tests/test_relay_loopback.py` | End to end: fake headset → relay → two real `XrSession` robot programs (focus, latch, streams, Blueprint, events, video). |
 | `python/tests/test_real_headset.py::test_relay_routes_real_headset_to_the_focused_robot` | Device test: the installed, unmodified APK → relay → two `XrSession` robots; only the focused robot receives real tracking, and focus moves it (`pytest -m xr_device --run-device`). |
@@ -255,3 +298,5 @@ These are proposed work items. No issues have been created for them.
    descriptor, then headset multi-session as described above.
 5. XR plugin: multiple simultaneous video decoders.
 6. Rust: reject or arbitrate a second headset on adapter-mode `robot-service`.
+7. Relay: offer the upstream feed over `udp` / `auto` transport (it is TCP
+   only today; robot feeds are always tapped over their TCP port).
