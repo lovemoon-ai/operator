@@ -370,8 +370,8 @@ class XrSessionCaptureTests(unittest.TestCase):
         self.assertEqual([stream["name"] for stream in declared["streams"]], ["rgb.hevc", "depth.u16"])
 
     def test_frames_timeout_is_validated_and_clamped_before_the_native_poll(self) -> None:
-        # A huge timeout would overflow the native Duration conversion into a
-        # PanicException, which `except Exception` does not catch.
+        # The native binding rejects an unrepresentable timeout (1e30, inf) with
+        # ValueError; frames() clamps it so a long wait never fails.
         session = self._session().start()
         capture = session.capture
         assert capture is not None
