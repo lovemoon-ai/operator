@@ -152,6 +152,73 @@ def _wait_until(predicate, timeout: float = 2.0) -> bool:
 @unittest.skipUnless(HAS_NATIVE, "requires the built operator_xr native extension")
 class NativeLifecycleTests(unittest.TestCase):
     @pytest.mark.fake_headset
+    def test_controller_haptic_real_hello_projection_preserves_shared_keys(self):
+        # Host wire coverage only, never a replacement for physical acceptance.
+        config = _config()
+        with XrSession(config) as session:
+            declaration = Blueprint("haptic.compat", (
+                BlueprintComponent.controller_haptic("left", side="left", pulse_binding="p", enabled_binding="shared"),
+                BlueprintComponent.label("label", visible_binding="shared", text_binding="message"),
+            ))
+            for capabilities in (["xr_state_v1", "blueprint_v1"],
+                    ["xr_state_v1", "blueprint_v1", "blueprint_controller_haptic_v1"]):
+                session.blueprint.set_blueprint(declaration)
+                session.blueprint.update({"p": 0, "shared": True, "message": "ready"})
+                peer, _ = _connect_fake_headset(config.pose_port, capabilities)
+                try:
+                    capable = "blueprint_controller_haptic_v1" in capabilities
+                    wire = json.loads(_recv_named(peer, "Blueprint"))
+                    self.assertEqual(len(wire["components"]), 2 if capable else 1)
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("p" in state["values"], capable)
+                    self.assertTrue(state["values"]["shared"])
+                    session.blueprint.update({"p": 9, "message": "changed"})
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("p" in state["values"], capable)
+                    self.assertEqual(state["values"]["message"], "changed")
+                    session.blueprint.set_blueprint(declaration)
+                    session.blueprint.update({"p": 10, "shared": False, "message": "replacement"})
+                    wire = json.loads(_recv_named(peer, "Blueprint"))
+                    self.assertEqual(len(wire["components"]), 2 if capable else 1)
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("p" in state["values"], capable)
+                    self.assertFalse(state["values"]["shared"])
+                finally:
+                    peer.close()
+                self.assertTrue(_wait_until(lambda: not session.stats().connected))
+            session.blueprint.clear()
+
+    @pytest.mark.fake_headset
+    def test_real_hello_capabilities_clear_on_disconnect_replace_and_restart(self):
+        # Host wire conformance only; this socket does not establish XR coverage.
+        config = _config()
+        with XrSession(config) as session:
+            self.assertEqual(session.stats().peer_capabilities, ())
+            caps = ["xr_state_v1", "blueprint_v1", "blueprint_controller_haptic_v1",
+                    "blueprint_pause_ghost_v1", "blueprint_v1@sha256:another-minor"]
+            headset, _ = _connect_fake_headset(config.pose_port, caps)
+            try:
+                self.assertTrue(_wait_until(lambda: session.stats().peer_capabilities == tuple(caps)))
+                self.assertTrue(session.stats().blueprint_supported)  # hash mismatch is diagnostic
+                generation = session.stats().connection_generation
+                replacement, _ = _connect_fake_headset(config.pose_port, ["xr_state_v1", "blueprint_v1"])
+                try:
+                    self.assertTrue(_wait_until(lambda: session.stats().connection_generation > generation))
+                    self.assertEqual(session.stats().peer_capabilities, ("xr_state_v1", "blueprint_v1"))
+                    self.assertTrue(session.stats().blueprint_supported)
+                finally:
+                    replacement.close()
+                self.assertTrue(_wait_until(lambda: not session.stats().connected))
+                self.assertEqual(session.stats().peer_capabilities, ())
+                self.assertFalse(session.stats().blueprint_supported)
+            finally:
+                headset.close()
+            session.close()
+            self.assertEqual(session.stats().peer_capabilities, ())
+            session.start()
+            self.assertEqual(session.stats().peer_capabilities, ())
+
+    @pytest.mark.fake_headset
     def test_dedicated_telemetry_capability_disables_command_mirror(self):
         config = _config()
         with XrSession(config):

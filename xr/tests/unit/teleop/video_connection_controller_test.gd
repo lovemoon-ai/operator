@@ -20,6 +20,23 @@ class FakeVideoHandler:
 	func is_connected_to_robot() -> bool:
 		return false
 
+	func get_state() -> int:
+		return TcpHandler.State.DISCONNECTED
+
+
+class FakeControlHandler:
+	extends Node
+	var connected := true
+
+	func is_connected_to_robot() -> bool:
+		return connected
+
+	func get_host() -> String:
+		return "192.168.1.99"
+
+	func get_port() -> int:
+		return 63901
+
 
 class FakeXrtVideoSession:
 	extends Node
@@ -251,8 +268,6 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(controller._video_test_active, "Connect enters preview mode")
 	t.eq(robot_view.show_values.back(), true, "Connect forces the video panel visible")
 	t.eq(settings.close_calls, 1, "Connect closes the settings surface")
-	t.is_true(settings_button.visible, "Connect leaves the preview close button available")
-	t.eq(settings_button.preview_modes, [true], "Connect turns the launcher into a close button")
 	controller._end_video_test()
 
 	controller._on_video_connect_requested({
@@ -275,8 +290,6 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(controller._video_test_active, "XRobotToolkit Connect enters preview mode")
 	t.eq(robot_view.show_values.back(), true, "XRobotToolkit Connect forces the video panel visible")
 	t.eq(settings.close_calls, 2, "XRobotToolkit Connect closes the settings surface")
-	t.is_true(settings_button.visible, "XRobotToolkit Connect leaves the close button available")
-	t.eq(settings_button.preview_modes.back(), true, "XRobotToolkit Connect shows a close button")
 
 	controller._on_xrt_video_frame_received({
 		"frame_id": 4,
@@ -289,10 +302,10 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq((robot_view.packets[0] as Dictionary).get("transport_loss_available"), false,
 		"XRT packets mark transport loss unavailable")
 
-	controller._end_video_test()
-	t.is_false(controller._video_test_active, "closing preview leaves test mode")
+	controller._on_video_test_exit_button_pressed(&"menu_button")
+	t.is_false(controller._video_test_active, "controller menu button closes preview")
+	t.is_true(settings.visible, "closing preview returns to settings")
 	t.eq(robot_view.show_values.back(), false, "closing preview restores video visibility")
-	t.eq(settings_button.preview_modes.back(), false, "closing preview restores the settings button")
 
 	settings.visible = false
 	controller._begin_video_test({"show_video_panel": false})
@@ -300,7 +313,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	controller._handle_video_test_first_frame_timeout(timeout_generation)
 	t.is_false(controller._video_test_active, "first-frame timeout leaves preview mode")
 	t.is_true(settings.visible, "first-frame timeout restores the settings panel")
-	t.eq(settings.video_status, "Video preview timed out waiting for a decoded frame",
+	t.eq(settings.video_status, controller.tr("UI_VIDEO_STATUS_TEST_TIMEOUT"),
 		"first-frame timeout explains why preview closed")
 
 	# Regression: the video panel is only meant to be visible during a running
@@ -340,6 +353,51 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	controller._end_video_test()
 	t.eq(robot_view.show_values.back(), true,
 		"native Operator preview restores Blueprint visibility (visible)")
+
+	# Exercise the production retry timer and manual override, including failed
+	# attempts. Explicit connects still clear, terminal disconnects still exit.
+	var ctrl := FakeControlHandler.new()
+	host_session.tcp_handler = ctrl
+	host_session.active = true
+	host_session.video_override = controller._connect_video_override
+	host_session.video_disconnected.connect(controller._on_video_disconnected)
+	host_session.video_connection_failed.connect(controller._on_video_connection_failed)
+	var manual_options := {
+		"video_protocol": "operator_timed_h264",
+		"video_ip": "192.168.1.20",
+		"video_port": 12345,
+		"video_sbs": true,
+	}
+	controller._on_video_connect_requested(manual_options)
+	robot_view.receiving_video = true
+	var clears_before := robot_view.clear_calls
+	var previews_before := settings.close_calls
+	var generation_before: int = controller._video_test_generation
+	for attempt in range(3):
+		host_session._on_video_disconnected()
+		t.is_true(controller._video_test_active, "transient loss preserves preview")
+		host_session._tick_video_reconnect(0.6)
+		t.eq(tcp.connects.back(), {"host": "192.168.1.20", "port": 12345},
+			"retry uses pinned video endpoint rather than the control endpoint")
+		host_session._on_video_connection_failed("temporary network loss")
+		t.is_true(controller._video_test_active, "failed retry preserves preview")
+		host_session._tick_video_reconnect(0.6)
+		t.eq(robot_view.clear_calls, clears_before, "retry never clears decoded presentation")
+		t.is_true(robot_view.receiving_video, "retry preserves the last decoded picture")
+		t.eq(robot_view.packet_source, tcp, "retry retains the timed-video packet source")
+		t.eq(controller._video_test_generation, generation_before, "retry does not restart preview")
+		t.eq(settings.close_calls, previews_before, "retry does not reopen or reclose settings")
+	var new_options := manual_options.duplicate(true)
+	new_options["video_ip"] = "192.168.1.21"
+	controller._on_video_connect_requested(new_options)
+	t.eq(robot_view.clear_calls, clears_before + 1, "explicit source change clears the old picture")
+	robot_view.receiving_video = true
+	ctrl.connected = false
+	host_session._on_video_disconnected()
+	t.eq(robot_view.clear_calls, clears_before + 2, "terminal disconnect clears presentation")
+	t.is_false(controller._video_test_active, "terminal disconnect exits preview")
+	t.is_true(settings.visible, "terminal disconnect restores settings")
+	ctrl.free()
 
 	controller.free()
 	host_session.free()

@@ -13,11 +13,12 @@ extends Node3D
 ##  - The floating button (face-locked, under XRCamera3D) re-opens the
 ##    panel when pressed.
 ##  - The old left-bottom HUD and right-bottom DynamicHUD are gone — all
-##    status now goes to print() (logcat-visible) and the panel's own
-##    status label while the panel is open.
+##    connection diagnostics go to print() and Settings; host business/status
+##    bindings also populate the independent, read-only TeleopStatus view.
 
 const SettingsUI = preload("res://scripts/ui/teleop_settings_panel.gd")
 const TeleopControllerPanelScript = preload("res://scripts/ui/teleop_controller_panel.gd")
+const TeleopStatusViewScript = preload("res://scripts/ui/teleop_status_view.gd")
 const BodyPoseProviderScript = preload("res://scripts/robot_constraint/body_pose_provider.gd")
 const BodyPoseDebugOverlayScript = preload(
 	"res://scripts/robot_constraint/body_pose_debug_overlay.gd"
@@ -36,6 +37,8 @@ const INSIDE_ROBOT_TARGET_PATH := "res://scripts/teleop/targets/inside_robot_tar
 ## presets that ship the capture stack; loaded by path so Teleop-only presets
 ## can drop it (they then never advertise capture_streams_v1).
 const HOST_CAPTURE_COMPOSITION_PATH := "res://scripts/app/composition/host_capture_composition.gd"
+const UsbLinkSessionScript = preload("res://scripts/session/usb_link_session.gd")
+const StartupPreferences = preload("res://scripts/app/launcher/startup_preferences.gd")
 
 const VIDEO_PROTOCOL_OPERATOR := "operator_timed_h264"
 const VIDEO_PROTOCOL_XROBOT_TOOLKIT := "xrobot_toolkit_fpv"
@@ -142,6 +145,8 @@ var _host_capture: Node = null
 ## Renders the host's dense map (media_down) under the Blueprint `dense_map`
 ## external view; null while no Blueprint declares it visible.
 var _dense_map_view: DenseMapView = null
+## Read-only host status survives hidden/uninitialized video, but not its session.
+var _teleop_status: TeleopStatusView
 ## Latest descriptor of the connected host ({} while disconnected).
 var _descriptor: Dictionary = {}
 var _blueprint_runtime: BlueprintRuntime
@@ -156,6 +161,13 @@ var _xr_state_sender: XrStateSender
 var _xrt_video_session: Node
 ## Operator + XRoboToolkit beacons merged into one protocol-aware map.
 var _host_discovery: HostDiscovery
+## Owner of the wired (USB) control-link intent and its retries. Idle unless
+## the applied Outside Robot link is USB.
+var _usb_link: Node
+var _usb_status_text := ""
+## True while an attempt tears down a leftover socket; its synchronous
+## disconnect event belongs to the old socket, not to the new attempt.
+var _usb_teardown_in_progress := false
 var _outside_target: Node
 var _xrt_target: Node
 var _inside_target: Node
@@ -307,6 +319,7 @@ func _ready() -> void:
 	_host_session.video_connected.connect(_on_video_connected)
 	_host_session.video_disconnected.connect(_on_video_disconnected)
 	_host_session.video_connection_failed.connect(_on_video_connection_failed)
+	_host_session.video_unavailable.connect(_on_usb_video_unavailable)
 	for controller in [_left_controller, _right_controller]:
 		if controller != null:
 			controller.button_pressed.connect(_on_video_test_exit_button_pressed)
@@ -363,6 +376,7 @@ func _process(_delta: float) -> void:
 	# owns the host session.
 	if _host_session != null:
 		_host_session.active = _active_target != null and _active_target == _outside_target
+	_refresh_usb_status()
 	# Position refreshes every frame so the gizmo tracks the controller smoothly;
 	# its orientation only changes when telemetry reports a new captured frame.
 	_update_control_frame_gizmo()
@@ -491,13 +505,15 @@ func _create_v2_nodes() -> void:
 	_host_session.video_view = _robot_view
 	_host_session.endpoint_lookup = func(ip: String, pose_port: int) -> Dictionary:
 		return _find_known_robot(ip, "operator", pose_port)
-	_host_session.video_override = func() -> bool:
-		if _manual_video_options.is_empty():
-			return false
-		_connect_configured_video(_manual_video_options, false)
-		return true
+	_host_session.video_override = _connect_video_override
 	add_child(_host_session)
 	_host_session.setup(_tcp_handler)
+	_usb_link = UsbLinkSessionScript.new()
+	_usb_link.name = "UsbLinkSession"
+	_usb_link.connect("attempt_requested", _on_usb_attempt_requested)
+	_usb_link.connect("drop_requested", _on_usb_drop_requested)
+	_usb_link.connect("status_changed", _on_usb_status_changed)
+	add_child(_usb_link)
 	_blueprint_runtime = BlueprintRuntimeScript.new()
 	_blueprint_runtime.name = "BlueprintRuntime"
 	var blueprint_external_views: Array[String] = []
@@ -597,6 +613,10 @@ func _create_host_capture() -> void:
 
 
 func _create_settings_ui_nodes() -> void:
+	_teleop_status = TeleopStatusViewScript.new()
+	_teleop_status.name = "TeleopStatus"
+	_origin.add_child(_teleop_status)
+	_teleop_status.configure(_camera, _robot_view as Node3D)
 	_settings_panel = SettingsUI.new()
 	_settings_panel.name = "TeleopSettingsPanel"
 	_settings_panel.settings_applied.connect(_on_settings_applied)
@@ -656,6 +676,10 @@ func _update_controller_shell() -> void:
 	var transport_connected: bool = _tcp_handler != null and bool(_tcp_handler.call("is_connected_to_robot"))
 	var connected: bool = transport_connected and _active_target == _outside_target and _outside_target.is_ready()
 	var connecting: bool = _tcp_handler != null and (int(_tcp_handler.call("get_state")) == TcpHandler.State.CONNECTING or (transport_connected and not connected))
+	# A wired link waiting to retry still owns a connection intent: the menu
+	# offers Disconnect (stop retrying), not a second Connect.
+	if not connected and _usb_link_wanted():
+		connecting = true
 	_controller_shell.call("update_context", connected, connecting,
 		outside_operator and _xr_started and not _teleop_suspended and not _settings_menu_open
 		and not _app_paused and not _app_unfocused)
@@ -663,13 +687,26 @@ func _update_controller_shell() -> void:
 
 func _on_controller_connection_requested(connect_requested: bool) -> void:
 	if connect_requested:
-		# The controller menu never connects on its own: choosing the robot and
-		# connecting belong to the settings page, so send the operator there.
 		# Deferred because this runs inside the menu runtime's own dispatch.
-		call_deferred("_open_settings_to_connect")
+		call_deferred("_connect_from_controller_menu")
 	else:
 		_on_settings_disconnect_requested()
 	_update_controller_shell()
+
+
+## The controller menu reconnects the endpoint the settings page last
+## confirmed (saved in user://teleop_settings.cfg). Only when no link was ever
+## saved does it fall back to opening Settings for a first-time selection.
+func _connect_from_controller_menu() -> void:
+	var saved: Dictionary = SettingsUI.load_settings()
+	if bool(saved.get("loaded", false)):
+		print(
+			"[Operator] Controller menu reconnect: scope=%s"
+			% str(saved.get("target_scope", "outside"))
+		)
+		_on_settings_applied(saved)
+	else:
+		_open_settings_to_connect()
 
 
 func _open_settings_to_connect() -> void:
@@ -743,6 +780,8 @@ func _on_xr_started() -> void:
 	if _xr_started:
 		return
 	_xr_started = true
+	if _teleop_status != null:
+		_teleop_status.set_presentation_enabled(true)
 	_configure_passthrough()
 	_robot_view.initialize()
 	print("[Operator] XR Ready — XR started successfully")
@@ -787,6 +826,10 @@ func _on_xr_started() -> void:
 			% [launch_host, launch_port, str(launch_options.get("protocol", "operator"))]
 		)
 		_set_link_active(false)
+		# An explicit host override is a direct (non-USB-owner) connection.
+		launch_options["link"] = SettingsUI.LINK_WIFI
+		if _host_session != null:
+			_host_session.usb_link = false
 		_start_outside_with_options(launch_options)
 		if _teleop_flag_set(TELEOP_KEY_PICO_BODY_CALIBRATE):
 			call_deferred("_on_pico_body_calibration_requested")
@@ -819,8 +862,12 @@ func _configure_passthrough() -> void:
 ## Saves the panel state, hides it, then connects/reconnects with the chosen
 ## endpoint. The robot type is not a client setting — the DeviceDescriptor
 ## received on handshake defines what the client sends and displays.
-func _on_settings_applied(options: Dictionary) -> void:
+func _on_settings_applied(raw_options: Dictionary) -> void:
 	_end_video_test()
+	# Persisted ip/port/protocol always describe the WiFi target; a wired link
+	# resolves to loopback + its own control port + the Operator protocol.
+	var options: Dictionary = SettingsUI.resolve_link_options(raw_options)
+	var usb_link: bool = SettingsUI.is_usb_link(options)
 	var target_scope := str(options.get("target_scope", "outside"))
 	print(
 		(
@@ -832,6 +879,10 @@ func _on_settings_applied(options: Dictionary) -> void:
 		)
 	)
 	_cancel_launch_window()
+	# Cancel the previous wired intent (retry timer, in-flight attempt) before
+	# anything is torn down, so the teardown's socket events cannot schedule a
+	# retry for a session that no longer exists.
+	_stop_usb_link(false)
 	_applied_options = options.duplicate(true)
 	_set_link_active(false)
 
@@ -843,7 +894,11 @@ func _on_settings_applied(options: Dictionary) -> void:
 	# endpoint would then be ignored for the rest of the session. Only touch
 	# an override that is already active, so confirming settings never starts
 	# pinning video for an operator who never asked for one.
-	if not _manual_video_options.is_empty():
+	if usb_link:
+		# The wired session's video comes from its own descriptor on loopback
+		# only; a pinned WiFi video endpoint must not follow it over.
+		_manual_video_options.clear()
+	elif not _manual_video_options.is_empty():
 		var next_video_ip := str(options.get("video_ip", "")).strip_edges()
 		var next_video_port := int(options.get("video_port", 0))
 		if next_video_ip.is_empty() or next_video_port <= 0 or next_video_port > 65535:
@@ -867,8 +922,14 @@ func _on_settings_applied(options: Dictionary) -> void:
 		_command_sender.transport = null
 		_robot_control_sink.set_sending(false)
 		_disconnect_outside_media()
+		if _teleop_status != null:
+			_teleop_status.clear()
 		_inside_target.start(options)
+	elif usb_link:
+		_start_usb_link(options, true)
 	else:
+		if _host_session != null:
+			_host_session.usb_link = false
 		if not _start_outside_with_options(options):
 			_set_link_active(false)
 			return
@@ -888,12 +949,10 @@ func _apply_runtime_settings(options: Dictionary) -> void:
 	var show_video_panel := false
 	if not robot_authored_views:
 		show_video_panel = bool(options.get("show_video_panel", false))
+	if _teleop_status != null:
+		_teleop_status.set_show_system_performance_info(
+			bool(options.get("show_system_performance", false)))
 	if _robot_view:
-		if _robot_view.has_method("set_show_system_performance_info"):
-			_robot_view.call(
-				"set_show_system_performance_info",
-				bool(options.get("show_system_performance", false)),
-			)
 		if _robot_view.has_method("set_show_performance_info"):
 			_robot_view.call(
 				"set_show_performance_info",
@@ -1108,11 +1167,9 @@ func _on_display_options_changed(options: Dictionary) -> void:
 			"set_show_performance_info",
 			bool(options.get("show_video_performance", true)),
 		)
-	if _robot_view and _robot_view.has_method("set_show_system_performance_info"):
-		_robot_view.call(
-			"set_show_system_performance_info",
-			bool(options.get("show_system_performance", false)),
-		)
+	if _teleop_status != null:
+		_teleop_status.set_show_system_performance_info(
+			bool(options.get("show_system_performance", false)))
 
 
 ## Target readiness owns this flag; opening or closing the page does not.
@@ -1222,6 +1279,10 @@ func _on_settings_disconnect_requested() -> void:
 	print("[Operator] Settings disconnect requested")
 	_end_video_test()
 	_cancel_launch_window()
+	# An operator Disconnect pauses the wired intent (no more retries) until
+	# the next explicit Connect.
+	if _usb_link_wanted() or (_host_session != null and _host_session.usb_link):
+		_stop_usb_link(true)
 	_set_link_active(false)
 	_set_revo2_hand_control_unlocked(false)
 	_stop_active_target()
@@ -1292,6 +1353,12 @@ func _optional_tracking_report() -> Dictionary:
 
 
 func _on_tracking_blocked(report: Dictionary) -> void:
+	# Tracking loss requires an explicit Connect after calibration. USB's
+	# transport retry must not complete another handshake under that latch:
+	# it would show Connected while XrStateSender still refuses every frame.
+	if _usb_link_wanted():
+		_stop_usb_link(true)
+		_disconnect_outside_media()
 	_set_link_active(false)
 	_on_tracking_sessions_changed()
 	_show_settings_panel_with_status(tr("UI_TRACKING_REARM_REQUIRED"))
@@ -1305,11 +1372,15 @@ func _on_tracking_blocked(report: Dictionary) -> void:
 ## is torn down cleanly first; the Exit *card* on the launcher itself is
 ## what actually quits the process.
 func _on_settings_exit_requested() -> void:
+	if _teleop_status != null:
+		_teleop_status.set_presentation_enabled(false)
+		_teleop_status.clear()
 	print("[Operator] Settings exit requested — returning to mode select")
 	_set_link_active(false)
 	_clear_blueprint_runtime()
 	_set_revo2_hand_control_unlocked(false)
 	_cancel_launch_window()
+	_stop_usb_link(false)
 	if _robot_control_sink:
 		_robot_control_sink.set_sending(false)
 	if _active_target:
@@ -1320,6 +1391,11 @@ func _on_settings_exit_requested() -> void:
 		_host_session.disconnect_all()
 	if _xrt_video_session:
 		_xrt_video_session.call("stop")
+	if StartupPreferences.is_direct(StartupPreferences.MODE_TELEOP):
+		# Teleop is the direct entry: there is no launcher to return to.
+		print("[Operator] Teleop is the direct entry — quitting app")
+		get_tree().quit()
+		return
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -1492,10 +1568,19 @@ const _LAUNCH_DISCOVERY_WINDOW_SEC: float = 3.0
 
 
 func _begin_launch_window() -> void:
-	var persisted: Dictionary = SettingsUI.load_settings()
+	_begin_launch_window_with(SettingsUI.load_settings())
+
+
+func _begin_launch_window_with(persisted: Dictionary) -> void:
 	if str(persisted.get("target_scope", "outside")) == "inside":
 		print("[Operator] Inside Robot selected — opening embodiment setup")
 		_show_settings_panel_with_status(tr("UI_INSIDE_ROBOT"))
+		return
+	# A confirmed wired link never waits for discovery or a confirmation
+	# prompt, and wins over show_on_launch: the robot is behind adb reverse on
+	# loopback, which no LAN beacon announces. Settings stays reachable.
+	if bool(persisted.get("loaded", false)) and SettingsUI.is_usb_link(persisted):
+		_auto_connect_usb(persisted)
 		return
 	if (
 		PicoPlatformAdapter.is_pico_build()
@@ -1535,6 +1620,9 @@ func _cancel_launch_window() -> void:
 func _finalize_launch(token: int) -> void:
 	if token != _launch_window_token or not _launch_window_active:
 		return
+	if _usb_link_wanted():
+		_launch_window_active = false
+		return
 	_launch_window_active = false
 	var decision := _host_discovery.launch_decision(SettingsUI.load_settings())
 	if str(decision.get("action", "")) == "auto_connect":
@@ -1561,6 +1649,23 @@ func _auto_connect_to_discovered(options: Dictionary) -> void:
 	)
 	_set_link_active(false)
 	_start_outside_with_options(options)
+
+
+## Launch path for a saved wired link: the initial launch attempt, so it
+## re-arms tracking exactly like the WiFi launch auto-connect does.
+func _auto_connect_usb(persisted: Dictionary) -> void:
+	var options: Dictionary = SettingsUI.resolve_link_options(persisted)
+	_cancel_launch_window()
+	_applied_options = options.duplicate(true)
+	_apply_runtime_settings(options)
+	if _settings_panel and _settings_panel.has_method("close"):
+		_settings_panel.close()
+	elif _settings_panel:
+		_settings_panel.visible = false
+	_set_menu_guards(false)
+	print("[Operator] Auto-connecting saved USB link @ 127.0.0.1:%d" % int(options.get("port", 0)))
+	_set_link_active(false)
+	_start_usb_link(options, true)
 
 
 func _show_settings_panel_with_status(text: String) -> void:
@@ -1640,6 +1745,8 @@ func _on_command_sent(command: Dictionary) -> void:
 func _connect_to_robot(ip: String, port: int) -> void:
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_TELEOP_STATUS_AWAITING"))
 	_prepare_outside_runtime_features(ip, port)
 	if _ee_pose_trajectory:
 		_ee_pose_trajectory.clear()
@@ -1668,6 +1775,8 @@ func _start_outside_with_options(options: Dictionary) -> bool:
 			return false
 		_active_target = _xrt_target
 		_clear_blueprint_runtime()
+		if _teleop_status != null:
+			_teleop_status.clear()
 		_command_sender.transport = null
 		_robot_control_sink.set_sending(false)
 		_xr_state_sender.set_sending(false)
@@ -1685,6 +1794,8 @@ func _start_outside_with_options(options: Dictionary) -> bool:
 
 
 func _on_connected() -> void:
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_TELEOP_STATUS_AWAITING"))
 	if _controller_shell != null:
 		_controller_shell.call("set_error", "")
 	_set_revo2_hand_control_unlocked(false)
@@ -1693,11 +1804,18 @@ func _on_connected() -> void:
 		_teleop_controller_panel.call("set_bridge_connected", true)
 	if _outside_target:
 		_outside_target.mark_transport_connected()
+	# Socket open is not "connected": the wired link waits for the descriptor.
+	if _usb_link != null:
+		_usb_link.call("on_transport_connected")
 
 
 func _on_disconnected() -> void:
+	if _usb_link != null and not _usb_teardown_in_progress:
+		_usb_link.call("on_transport_failed", "robot-service disconnected")
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_DISCONNECTED"))
 	_set_status(tr("UI_DISCONNECTED"))
 	_robot_control_sink.set_sending(false)
 	_xr_state_sender.set_sending(false)
@@ -1714,10 +1832,16 @@ func _on_disconnected() -> void:
 
 
 func _on_connection_failed(reason: String) -> void:
+	# Schedule the wired retry first: the target fault below must see that a
+	# retry owns this failure and leave the settings page closed.
+	if _usb_link != null and not _usb_teardown_in_progress:
+		_usb_link.call("on_transport_failed", reason)
 	if _controller_shell != null:
 		_controller_shell.call("set_error", reason)
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_CONNECTION_FAILED") % reason)
 	_set_status(tr("UI_CONNECTION_FAILED") % reason)
 	if _outside_target:
 		_outside_target.mark_connection_failed(reason)
@@ -1815,6 +1939,9 @@ var _blueprint_video_placement := {}
 
 
 func _apply_blueprint_video_panel(visible: bool, properties: Dictionary) -> void:
+	# State belongs to the host session, even if video is hidden or absent.
+	if _teleop_status != null:
+		_teleop_status.apply_host_properties(properties)
 	if _robot_view == null:
 		return
 	if properties.has("follow_camera"):
@@ -1827,18 +1954,6 @@ func _apply_blueprint_video_panel(visible: bool, properties: Dictionary) -> void
 		if _blueprint_video_placement.get("distance") != distance:
 			_blueprint_video_placement["distance"] = distance
 			_robot_view.call("set_panel_distance", distance)
-	if _robot_view.has_method("set_status_text"):
-		_robot_view.call(
-			"set_status_text",
-			str(properties.get("status_state", "")),
-			str(properties.get("status_text", "")),
-		)
-	if properties.has("system_performance_text") \
-			and _robot_view.has_method("set_system_performance_text"):
-		_robot_view.call(
-			"set_system_performance_text",
-			str(properties["system_performance_text"]),
-		)
 	if not _video_test_active and _robot_view.has_method("set_show_video_panel"):
 		_robot_view.call("set_show_video_panel", visible)
 
@@ -1935,9 +2050,12 @@ func _sync_blueprint_visibility_options() -> void:
 
 func _clear_blueprint_runtime() -> void:
 	_teardown_dense_map()
+	_blueprint_video_placement.clear()
 	if _blueprint_runtime != null:
 		_blueprint_runtime.clear()
 	_blueprint_external_view_visibility.clear()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_UNKNOWN"))
 	_refresh_revo2_visualization_ownership()
 	_sync_blueprint_visibility_options()
 
@@ -1958,16 +2076,18 @@ func _on_video_connected() -> void:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_CONNECTED"))
 
 
-func _on_video_disconnected(_retrying: bool = false) -> void:
+func _on_video_disconnected(retrying: bool = false) -> void:
 	if _manual_video_protocol == VIDEO_PROTOCOL_OPERATOR:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_DISCONNECTED"))
-		_return_from_failed_video_test()
+		if not retrying:
+			_return_from_failed_video_test()
 
 
-func _on_video_connection_failed(reason: String) -> void:
+func _on_video_connection_failed(reason: String, retrying: bool = false) -> void:
 	if _manual_video_protocol == VIDEO_PROTOCOL_OPERATOR:
 		_set_video_status(tr("UI_VIDEO_STATUS_OPERATOR_FAILED") % reason)
-		_return_from_failed_video_test()
+		if not retrying:
+			_return_from_failed_video_test()
 
 
 func _on_video_frame_received(packet: Dictionary) -> void:
@@ -2009,7 +2129,16 @@ func _video_panel_size() -> Vector2:
 	return panel_size
 
 
-func _connect_configured_video(options: Dictionary, show_test: bool) -> void:
+func _connect_video_override(reconnecting: bool) -> bool:
+	if _manual_video_options.is_empty():
+		return false
+	_connect_configured_video(_manual_video_options, false, reconnecting)
+	return true
+
+
+func _connect_configured_video(
+	options: Dictionary, show_test: bool, reconnecting: bool = false
+) -> void:
 	var protocol := str(options.get("video_protocol", VIDEO_PROTOCOL_OPERATOR))
 	var host := str(options.get("video_ip", "")).strip_edges()
 	var port := int(options.get("video_port", 0))
@@ -2024,7 +2153,9 @@ func _connect_configured_video(options: Dictionary, show_test: bool) -> void:
 		"codec": "h264",
 		"stereo": bool(options.get("video_sbs", false)),
 	}
-	if _robot_view and _robot_view.has_method("clear_video_stream"):
+	# Only a new source clears presentation. Automatic retries must keep the
+	# last texture and the idempotently configured decoder alive.
+	if not reconnecting and _robot_view and _robot_view.has_method("clear_video_stream"):
 		_robot_view.clear_video_stream()
 
 	if protocol == VIDEO_PROTOCOL_XROBOT_TOOLKIT:
@@ -2245,6 +2376,8 @@ func _on_device_disconnected() -> void:
 		_host_capture.call("on_host_disconnected")
 	_set_revo2_hand_control_unlocked(false)
 	_clear_blueprint_runtime()
+	if _teleop_status != null:
+		_teleop_status.invalidate(tr("UI_DISCONNECTED"))
 	_sdk_mode = false
 	_robot_control_sink.set_sending(false)
 	_xr_state_sender.set_sending(false)
@@ -2445,6 +2578,8 @@ func _bind_target_signals(target: Node) -> void:
 func _on_target_ready(descriptor: Dictionary, target: Node) -> void:
 	if target != _active_target:
 		return
+	if target == _outside_target and _usb_link != null:
+		_usb_link.call("mark_ready")
 	_set_link_active(true)
 	var execution: Dictionary = descriptor.get("execution", {})
 	var kind := str(execution.get("kind", target.get("target_kind")))
@@ -2494,6 +2629,12 @@ func _on_target_warning(code: String, message: String, target: Node) -> void:
 func _on_target_fault(code: String, message: String, target: Node) -> void:
 	if target != _active_target:
 		return
+	if target == _outside_target and code == "connection_failed" and _usb_link_wanted():
+		# The wired link retries on its own; its state is on the status bar
+		# and in the settings status. Popping the page on every refused
+		# attempt would only take the operator's view away.
+		print("[Operator] USB connection attempt failed: %s" % message)
+		return
 	_set_status("%s: %s" % [code, message])
 	_show_settings_panel_with_status(message)
 
@@ -2523,6 +2664,139 @@ func _disconnect_outside_media() -> void:
 		_xrt_video_session.call("stop")
 	if _robot_view and _robot_view.has_method("clear_video_stream"):
 		_robot_view.clear_video_stream()
+
+
+# --- Wired (USB) link -----------------------------------------------------------
+#
+# The settings/launch paths decide *that* the wired link should be up
+# (`_start_usb_link`); UsbLinkSession decides *when* each attempt happens. An
+# attempt reuses the ordinary Operator connect path but never re-arms the
+# tracking safety latch: only the explicit Connect / launch start does.
+
+
+## True while a wired intent is connecting, handshaking, ready or waiting.
+func _usb_link_wanted() -> bool:
+	return _usb_link != null and bool(_usb_link.call("has_intent"))
+
+
+func _start_usb_link(options: Dictionary, explicit: bool) -> void:
+	var control_port := int(options.get("port", UsbLinkSessionScript.DEFAULT_CONTROL_PORT))
+	if _host_session != null:
+		_host_session.usb_link = true
+	# Explicit Connect (or the initial launch attempt) is the only path that
+	# releases the tracking safety latch; automatic retries do not.
+	if explicit and _xr_state_sender != null:
+		_xr_state_sender.rearm_tracking()
+	_active_target = _outside_target
+	if _command_sender != null:
+		_command_sender.transport = _outside_target
+	print("[Operator] USB link start: 127.0.0.1:%d telemetry=%d (Operator protocol)" % [
+		control_port, UsbLinkSessionScript.TELEMETRY_PORT])
+	if not bool(_usb_link.call("start", control_port)):
+		_show_settings_panel_with_status(tr("UI_INVALID_PORT"))
+
+
+## Drops the wired intent (pending retry and in-flight attempt). A user
+## Disconnect leaves it STOPPED ("Disconnected"); a mode switch/exit IDLE.
+func _stop_usb_link(user_requested: bool) -> void:
+	if _usb_link == null:
+		return
+	_usb_link.call("stop", user_requested)
+	if not user_requested and _host_session != null:
+		_host_session.usb_link = false
+
+
+## One attempt of the current wired intent: a fresh control connection to
+## loopback. Clears the previous session's Blueprint, status and hand unlock
+## (via `_connect_to_robot`); does not re-arm tracking or re-send anything.
+func _on_usb_attempt_requested(control_port: int, attempt: int) -> void:
+	if _host_session == null or not _host_session.usb_link:
+		return
+	print("[Operator] USB attempt %d -> 127.0.0.1:%d" % [attempt, control_port])
+	if _tcp_handler != null and int(_tcp_handler.call("get_state")) != TcpHandler.State.DISCONNECTED:
+		_usb_teardown_in_progress = true
+		_host_session.disconnect_all()
+		_usb_teardown_in_progress = false
+	_active_target = _outside_target
+	if _command_sender != null:
+		_command_sender.transport = _outside_target
+	_connect_to_robot(SettingsUI.USB_HOST, control_port)
+
+
+## Handshake timeout on an open socket: drop it so the next attempt can run.
+func _on_usb_drop_requested(reason: String) -> void:
+	print("[Operator] USB link dropped: %s" % reason)
+	if _host_session != null:
+		_host_session.disconnect_all()
+	elif _tcp_handler != null:
+		_tcp_handler.call("disconnect_from_robot")
+
+
+func _on_usb_status_changed(state: int, detail: String) -> void:
+	if not detail.is_empty():
+		print("[Operator] USB link state=%d detail=%s" % [state, detail])
+	if _settings_ui and _settings_ui.has_method("set_link_intent"):
+		_settings_ui.call("set_link_intent", _usb_link_wanted())
+	_refresh_usb_status(true)
+	_update_controller_shell()
+
+
+## Human-readable local wired-link state, or "" when no wired link applies.
+func _usb_link_status_text() -> String:
+	if _usb_link == null:
+		return ""
+	var state: int = int(_usb_link.get("state"))
+	var body := ""
+	if state == UsbLinkSessionScript.State.CONNECTING:
+		body = tr("UI_USB_STATE_CONNECTING") % [int(_usb_link.get("port")), int(_usb_link.get("attempts"))]
+	elif state == UsbLinkSessionScript.State.HANDSHAKING:
+		body = tr("UI_USB_STATE_HANDSHAKING")
+	elif state == UsbLinkSessionScript.State.READY:
+		body = tr("UI_USB_STATE_CONNECTED")
+	elif state == UsbLinkSessionScript.State.WAITING:
+		var remaining: float = maxf(float(_usb_link.call("retry_remaining")), 0.0)
+		body = tr("UI_USB_STATE_RETRYING") % [
+			ceilf(remaining), _usb_failure_text(str(_usb_link.get("last_failure")))]
+	elif state == UsbLinkSessionScript.State.STOPPED:
+		body = tr("UI_USB_STATE_DISCONNECTED")
+	else:
+		return ""
+	return tr("UI_USB_LINK_STATUS") % body
+
+
+func _usb_failure_text(reason: String) -> String:
+	match reason:
+		"Connection error":
+			return tr("UI_USB_REASON_REFUSED")
+		"Connection timed out":
+			return tr("UI_USB_REASON_TIMEOUT")
+		"robot-service disconnected", "Connection reset":
+			return tr("UI_USB_REASON_CLOSED")
+		"handshake timed out":
+			return tr("UI_USB_REASON_HANDSHAKE")
+	return reason
+
+
+## Pushes the wired-link state to the settings status and the session status
+## bar. State changes (`force`) also go to logcat; the per-frame call only
+## refreshes a changed text (the retry countdown) on screen.
+func _refresh_usb_status(force := false) -> void:
+	var text := _usb_link_status_text()
+	if text == _usb_status_text and not force:
+		return
+	_usb_status_text = text
+	if _teleop_status != null:
+		_teleop_status.set_link_notice(text)
+	if text.is_empty():
+		return
+	if force:
+		_set_status(text)
+	elif _settings_ui and _settings_panel and _settings_panel.visible and _settings_ui.has_method("set_status"):
+		_settings_ui.set_status(text)
+
+
+func _on_usb_video_unavailable(reason: String) -> void:
+	_set_video_status(tr("UI_USB_VIDEO_UNAVAILABLE") % reason)
 
 
 # --- Synthetic (headless CI) autopilot ----------------------------------------

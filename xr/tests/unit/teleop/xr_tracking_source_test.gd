@@ -5,6 +5,7 @@ const CASE_ID := "teleop.xr_tracking_source"
 
 class FakeProvider:
 	extends TrackingProvider
+	var orientation_valid := true
 
 	func get_all_tracking_data() -> Dictionary:
 		return {
@@ -31,6 +32,7 @@ class FakeProvider:
 			"right_controller_input": {"grip": 0.75, "timestamp_ns": 103},
 			"left_hand_joints": [{
 				"tracked": true,
+				"orientation_valid": orientation_valid,
 				"position": Vector3(-0.1, 1.0, -0.3),
 				"rotation": Quaternion.IDENTITY,
 				"radius": 0.01,
@@ -38,7 +40,7 @@ class FakeProvider:
 			"right_hand_joints": [],
 		}
 
-	func get_controller_profile(hand: int) -> String:
+	func get_active_controller_profile(hand: int) -> String:
 		return "/interaction_profiles/test/%s" % ("left" if hand == 0 else "right")
 
 	func is_hand_tracking_active(hand: int) -> bool:
@@ -182,6 +184,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	_test_predicted_display_time_is_opt_in(t)
 	_test_predicted_display_time_fallback(t)
 	_test_configurable_body_rate_and_reset(t)
+	_test_render_frame_tracking(t)
 	_test_body_shutdown_ownership(t)
 	_test_requested_streams(t)
 	_test_motion_only_mode(t)
@@ -286,6 +289,12 @@ func _test_snapshot_shape_and_default_rate(t: OperatorTestAssertions) -> void:
 	sampler.sample_frame()
 	t.eq(bridge.body_samples, 2, "default body cache refreshes at 33333 us")
 	t.eq(bridge.motion_samples, 0, "later body samples cannot switch Pico into object mode")
+
+	provider.orientation_valid = false
+	sampler.now_us += 20000
+	var invalid_hand_frame := sampler.sample_frame()
+	t.is_false(bool(invalid_hand_frame["hands"]["left"]["joints"][0]["pose"]["valid"]), "invalid orientation cannot become a valid historical ghost snapshot")
+	provider.orientation_valid = true
 
 	provider.free()
 
@@ -405,6 +414,42 @@ func _test_configurable_body_rate_and_reset(t: OperatorTestAssertions) -> void:
 	sampler.sample_frame()
 	t.eq(bridge.body_samples, 3, "reset invalidates the slow tracking cache")
 
+	provider.free()
+
+
+func _test_render_frame_tracking(t: OperatorTestAssertions) -> void:
+	var provider := FakeProvider.new()
+	for hz: int in [72, 90, 120]:
+		var bridge := FakePicoBridge.new()
+		var sampler := DeterministicSampler.new()
+		sampler.tracking_provider = provider
+		sampler.fake_bridge = bridge
+		sampler.configure({
+			"streams": ["body"], "body_rate_hz": 30, "tracking_every_frame": true})
+		for frame: int in range(10):
+			# Alternating frame jitter must never cause a skipped body locate.
+			sampler.now_us = int(float(frame) * 1_000_000.0 / float(hz)) + (frame % 2) * 200
+			var snapshot: Dictionary = sampler.sample_frame()
+			t.eq(bridge.body_samples, frame + 1, "%d Hz body freshly sampled each render frame" % hz)
+			t.eq(snapshot["body"]["sample_timestamp_ns"], sampler.now_us * 1000,
+				"body timestamp belongs to this render sample")
+		sampler.shutdown()
+		# Reconfiguration restores the compatibility consumer's 30 Hz cache.
+		sampler.configure({"streams": ["body"]})
+		sampler.sample_frame()
+		sampler.now_us += 8000
+		sampler.sample_frame()
+		t.eq(bridge.body_samples, 11, "legacy consumer keeps independent 30 Hz cadence")
+	var motion_bridge := FakePicoBridge.new()
+	var motion_sampler := DeterministicSampler.new()
+	motion_sampler.tracking_provider = provider
+	motion_sampler.fake_bridge = motion_bridge
+	motion_sampler.configure({"streams": ["motion_trackers"], "tracking_every_frame": true})
+	for frame: int in range(10):
+		motion_sampler.now_us = frame * 8000
+		motion_sampler.sample_frame()
+	t.eq(motion_bridge.motion_samples, 10, "motion-only mode refreshes every render frame")
+	motion_sampler.shutdown()
 	provider.free()
 
 

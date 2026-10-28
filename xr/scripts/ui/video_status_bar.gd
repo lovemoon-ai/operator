@@ -1,6 +1,7 @@
 extends "res://scripts/ui/composition_viewport_ui.gd"
 class_name VideoStatusBar
 
+const CompactLayout = preload("res://scripts/ui/compact_status_layout.gd")
 const VIEWPORT_SIZE := Vector2i(1280, 92)
 const PANEL_SIZE := Vector2(3.2, 0.23)
 
@@ -8,12 +9,14 @@ var _label: Label
 var _panel_style: StyleBoxFlat
 var _recording_dot: Panel
 var _blink_elapsed := 0.0
+var _compact := false
+var _state_color := Color(0.35, 0.78, 1.0, 0.98)
 
 
 func _init() -> void:
 	interaction_priority = 5
 	var viewport := _setup_viewport_layer(
-		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0
+		"VideoStatusBarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 0.0, true
 	)
 	_build_content(viewport)
 	visible = false
@@ -43,7 +46,30 @@ func set_status(state: String, message: String) -> void:
 		"error":
 			color = Color(1.0, 0.34, 0.30, 0.98)
 	_label.add_theme_color_override("font_color", color)
-	_panel_style.border_color = Color(color.r, color.g, color.b, 0.88)
+	_state_color = color
+	_update_layout()
+
+
+func set_compact_layout(enabled: bool) -> void:
+	if _compact == enabled:
+		return
+	_compact = enabled
+	_update_layout()
+
+
+func _update_layout() -> void:
+	var size_px := VIEWPORT_SIZE
+	if _compact:
+		size_px = CompactLayout.fit(_label, 36 if _recording_dot.visible else 0, 72)
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _compact else TextServer.AUTOWRAP_OFF
+	var text_width := size_px.x - CompactLayout.PADDING - (36 if _recording_dot.visible else 0)
+	_label.custom_minimum_size.x = text_width if _compact else 0
+	# Projection surfaces copy the physical bounds during viewport resize.
+	quad_size = Vector2(size_px) * (PANEL_SIZE.x / VIEWPORT_SIZE.x) * (0.6 if _compact else 1.0)
+	set_viewport_size(size_px)
+	_panel_style.set_border_width_all(1 if _compact else 2)
+	_panel_style.set_corner_radius_all(20 if _compact else 14)
+	_panel_style.border_color = Color(_state_color.r, _state_color.g, _state_color.b, 0.32 if _compact else 0.88)
 
 
 func is_interaction_target_visible() -> bool:
@@ -80,6 +106,7 @@ func _build_content(viewport: SubViewport) -> void:
 
 	_recording_dot = Panel.new()
 	_recording_dot.custom_minimum_size = Vector2(22, 22)
+	_recording_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var dot_style := StyleBoxFlat.new()
 	dot_style.bg_color = Color(1.0, 0.08, 0.06, 1.0)
 	dot_style.set_corner_radius_all(11)

@@ -36,3 +36,5 @@ getrandom = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util", "macros"] }
+# Regression subprocess restores C/C++'s default SIGPIPE disposition.
+libc = "0.2"

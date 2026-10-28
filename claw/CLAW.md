@@ -15,6 +15,8 @@ so design intent belongs in the live architecture docs.
 - `architecture/wire-protocol.md` - teleop, video, live-feed, and ego-upload
   wire contracts.
 - `architecture/live-feed-cloud.md` - Live Feed server integration.
+- `architecture/video-transport.md` - timed-video TCP vs UDP latency
+  evaluation, loss model, and transport recommendation.
 - `architecture/rust-agent.md` - Rust crates and runtime responsibilities.
 - `architecture/operator_xr-app-control.md` - proposed RFC for making
   `operator_xr` a first-class lifecycle and in-app control surface for the XR

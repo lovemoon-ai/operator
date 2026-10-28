@@ -35,6 +35,21 @@ Quest, and Android XR-class devices.
 
 Warning: pico neo3 or older version, and quest2 or older version is not supported.
 
+## SDK package names
+
+Python, Rust and C++ distributions use **operator-xr**:
+
+| Language | Code / build entry point |
+| --- | --- |
+| Python | `import operator_xr` |
+| Rust | Cargo package `operator-xr`, `operator_xr::XrSession` |
+| C++ | `find_package(OperatorXR CONFIG REQUIRED)`, `OperatorXR::operator_xr` |
+
+The shared 1.x session SDK is a development candidate. See the
+[installation and compatibility guide](claw/architecture/sdk-session.md) for
+immutable pins and the [verification report](claw/architecture/sdk-session-verification.md)
+for validated platforms and outstanding release gates.
+
 ## Why Operator
 
 | Points | What it unlocks |
@@ -118,6 +133,9 @@ xr_bridge.stop()
 
 See [`python/README.md`](python/README.md) for custom `Robot`,
 retargeting/IK, record/replay, and the existing standalone-bridge hosted mode.
+Blueprint component reference: open [`docs/blueprint/index.html`](docs/blueprint/index.html)
+(LLM-friendly index: [`docs/blueprint/llms.txt`](docs/blueprint/llms.txt)); regenerate it
+with `python3 scripts/generate_blueprint_docs.py` after changing the Blueprint spec.
 
 ```bash
 # Robot-authored Outside Robot UI without physical hardware.
