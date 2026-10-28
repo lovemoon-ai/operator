@@ -10,6 +10,10 @@ from typing import Any, Mapping
 Vec3 = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
 
+#: Hello capability of a headset that sends ``XrFrame.ui_capture`` in every
+#: ``xr_state`` frame (check ``SessionStats.peer_capabilities``).
+XR_STATE_UI_CAPTURE_CAPABILITY = "xr_state_ui_capture_v1"
+
 
 def _vec3(value: Any) -> Vec3:
     values = value if isinstance(value, (list, tuple)) else (0.0, 0.0, 0.0)
@@ -94,8 +98,39 @@ class MotionTrackerState:
 
 
 @dataclass(frozen=True)
+class UiCaptureSide:
+    """Whether the headset's own UI is using one hand.
+
+    ``since_ns`` is when the current capture started, in headset
+    ``godot_ticks_ns`` -- the same domain as ``XrFrame.timestamp_ns`` and
+    ``BlueprintEvent.timestamp_ns``. It is 0 when the hand was never captured.
+    """
+
+    active: bool = False
+    since_ns: int = 0
+
+
+@dataclass(frozen=True)
+class UiCapture:
+    """Per-hand headset UI occupancy reported in ``xr_state``.
+
+    Left is active while the palm menu is shown; right while a fingertip is
+    within the approach zone of any menu button. The headset only reports the
+    fact; freezing arm following or trimming recordings is the host's choice.
+    """
+
+    left: UiCaptureSide = field(default_factory=UiCaptureSide)
+    right: UiCaptureSide = field(default_factory=UiCaptureSide)
+
+
+@dataclass(frozen=True)
 class XrFrame:
-    """One atomic headset snapshot; never assembled from separate getters."""
+    """One atomic headset snapshot; never assembled from separate getters.
+
+    ``ui_capture`` is ``None`` when the headset does not report it (APKs
+    without ``xr_state_ui_capture_v1``): that means *unknown*, not "no hand
+    is captured".
+    """
 
     schema_version: int
     frame_id: int
@@ -106,6 +141,7 @@ class XrFrame:
     hands: HandPair
     body: BodyState | None
     motion_trackers: tuple[MotionTrackerState, ...]
+    ui_capture: UiCapture | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +228,23 @@ def _hand(data: Mapping[str, Any] | None) -> HandState | None:
     )
 
 
+def _ui_capture_side(data: Mapping[str, Any] | None) -> UiCaptureSide:
+    data = data or {}
+    return UiCaptureSide(
+        active=bool(data.get("active", False)),
+        since_ns=int(data.get("since_ns", 0)),
+    )
+
+
+def _ui_capture(data: Mapping[str, Any] | None) -> UiCapture | None:
+    if data is None:
+        return None
+    return UiCapture(
+        left=_ui_capture_side(data.get("left")),
+        right=_ui_capture_side(data.get("right")),
+    )
+
+
 def frame_from_dict(data: Mapping[str, Any]) -> XrFrame:
     version = int(data.get("schema_version", 0))
     if version != 1:
@@ -234,6 +287,7 @@ def frame_from_dict(data: Mapping[str, Any]) -> XrFrame:
         hands=HandPair(left=_hand(hands.get("left")), right=_hand(hands.get("right"))),
         body=body,
         motion_trackers=trackers,
+        ui_capture=_ui_capture(data.get("ui_capture")),
     )
 
 
@@ -298,7 +352,7 @@ def frame_to_dict(frame: XrFrame) -> dict[str, Any]:
             "body_flags": frame.body.body_flags,
             "joints": [joint(item) for item in frame.body.joints],
         }
-    return {
+    result: dict[str, Any] = {
         "schema_version": frame.schema_version,
         "frame_id": frame.frame_id,
         "timestamp_ns": frame.timestamp_ns,
@@ -320,6 +374,15 @@ def frame_to_dict(frame: XrFrame) -> dict[str, Any]:
             for tracker in frame.motion_trackers
         ],
     }
+    if frame.ui_capture is not None:
+        result["ui_capture"] = {
+            side: {"active": value.active, "since_ns": value.since_ns}
+            for side, value in (
+                ("left", frame.ui_capture.left),
+                ("right", frame.ui_capture.right),
+            )
+        }
+    return result
 
 
 def frame_to_json(frame: XrFrame) -> str:

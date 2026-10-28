@@ -735,3 +735,82 @@ def draw_audio_cue():
     body += text(240, 250, "80 ms notes + 20 ms gaps = 380 ms")
     body += text(240, 280, "Replace / cancel · local mute wins · no backlog", size=12)
     return svg(body, "audio_cue bounded melody"), "Point-count progress selects a melody; body-part order is host-owned."
+
+def draw_menu_action():
+    def cell(x, y, label, fill, fg=WHITE, w=88, h=36, glow=False):
+        ring = (f'<rect x="{_f(x - 4)}" y="{_f(y - 4)}" width="{_f(w + 8)}" height="{_f(h + 8)}" rx="12" '
+                f'fill="none" stroke="{BLUE}" stroke-width="2.5" opacity="0.6"/>') if glow else ""
+        return (ring + f'<rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="10" fill="{fill}" '
+                f'stroke="{INK}" stroke-width="2"/>' + text(x + w / 2, y + h / 2 + 4.5, label, size=12, fill=fg, weight="700"))
+
+    body = (
+        panel(16, 34, 214, 236, title="Menu")
+        + text(30, 86, "ROBOT", size=10, fill=MUTED, weight="700", anchor="start")
+        + cell(30, 94, "STOP", RED, w=186, h=40)
+        + cell(30, 144, "→ Teleop", "#334155")
+        + cell(128, 144, "Success", BLUE)
+        + cell(30, 188, "Failure", "#334155")
+        + cell(128, 188, "Stop 03:12", "#334155", glow=True)
+        + f'<line x1="28" y1="238" x2="218" y2="238" stroke="#dbe3ef" stroke-width="2"/>'
+        + text(30, 256, "SYSTEM  ⚙  ⟳  ▣", size=10, fill=MUTED, weight="700", anchor="start")
+        + pointing_hand(176, 222, 0.9, rotate=-25)
+        + tag(358, 62, "style=\"danger\" · pinned", color=RED, point=(216, 112), mono=False)
+        + tag(358, 110, "event value = intent", point=(218, 202), mono=False)
+        + tag(358, 150, "highlight · bound text", color=BLUE, mono=False)
+        + tag(358, 214, "ack_sequence == event.sequence", color=GREEN, size=11)
+        + text(358, 246, "✓ accepted · ✗ rejected · … deferred", size=11, fill=MUTED)
+    )
+    return (svg(body, "menu_action: momentary buttons in the system menu", floor=False),
+            "Momentary button rows (STOP, recording, labels) with intent-checked events and per-row acknowledgement.")
+
+
+def draw_countdown():
+    cx, cy, r = 240, 132, 54
+    sweep = 2 * math.pi * (1800 / 3000)
+    ex, ey = cx + r * math.sin(sweep), cy - r * math.cos(sweep)
+    body = (
+        operator(240, 268, 0.7)
+        + f'<path d="M150 236 L104 40 H376 L330 236" fill="{WHITE}" opacity="0.35"/>'
+        + f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#dbe3ef" stroke-width="7"/>'
+        + f'<path d="M{cx} {cy - r} A{r} {r} 0 1 1 {_f(ex)} {_f(ey)}" fill="none" stroke="{ORANGE}" '
+          'stroke-width="7" stroke-linecap="round"/>'
+        + text(cx, cy + 22, "2", size=62, weight="800", extra=f' stroke="{WHITE}" stroke-width="2" paint-order="stroke"')
+        + text(cx, cy + 82, "Start recording", size=15, weight="700")
+        + text(cx, cy + 100, "Press again to cancel", size=11, fill=MUTED)
+        + tag(84, 74, "remaining_ms 1800", color=ORANGE)
+        + tag(84, 104, "sample 17 (≥10 Hz)", color=PURPLE)
+        + tag(400, 74, "total_ms 3000", color=MUTED)
+        + tag(400, 104, "head-locked", color=MUTED, mono=False)
+        + text(240, 26, "Host owns the deadline; headset extrapolates from receipt", size=12, fill=MUTED)
+    )
+    return (svg(body, "countdown: head-locked countdown", floor=False),
+            "A head-locked countdown driven by host-published remaining time; it never triggers anything itself.")
+
+
+def draw_hand_joystick():
+    ox, oy = 170, 214
+    body = (
+        f'<ellipse cx="{ox}" cy="{oy}" rx="118" ry="38" fill="{CYAN}" fill-opacity="0.12" stroke="{CYAN}" stroke-width="2.5"/>'
+        + f'<ellipse cx="{ox}" cy="{oy}" rx="26" ry="9" fill="{INK}" fill-opacity="0.18" stroke="{GREY}" stroke-width="1.6"/>'
+        + arrow(ox, oy, ox + 22, oy - 26, color=ORANGE, width=4)
+        + f'<circle cx="{ox + 30}" cy="{oy - 30}" r="6" fill="{WHITE}" stroke="{INK}" stroke-width="2"/>'
+        + f'<line x1="{ox + 30}" y1="{oy - 30}" x2="{ox + 30}" y2="{oy - 86}" stroke="{MUTED}" stroke-width="1.6" stroke-dasharray="4 3"/>'
+        + f'<g transform="translate({ox + 30} {oy - 112})">'
+        + "".join(f'<rect x="{kx}" y="-30" width="11" height="18" rx="5.5" fill="{SKIN}" stroke="{INK}" stroke-width="2.2"/>'
+                  for kx in (-22, -11, 0, 11))
+        + f'<rect x="-24" y="-20" width="48" height="38" rx="14" fill="{SKIN}" stroke="{INK}" stroke-width="2.4"/>'
+        + f'<rect x="-30" y="-12" width="20" height="12" rx="6" fill="{SKIN}" stroke="{INK}" stroke-width="2.2"/></g>'
+        + text(ox + 30, oy - 154, "0.42 m/s", size=13, weight="700", fill=CYAN)
+        + tag(66, 92, "origin", color=CYAN, point=(ox, oy))
+        + tag(300, 260, "axes [0.2, 0.42]", color=ORANGE, point=(ox + 18, oy - 20))
+        + tag(92, 274, "dead_zone_m 0.02", color=GREY, point=(ox - 20, oy + 2))
+        + f'<rect x="318" y="150" width="140" height="12" rx="6" fill="{CYAN}" fill-opacity="0.15" stroke="{CYAN}" stroke-width="2"/>'
+        + f'<rect x="378" y="150" width="20" height="12" fill="{INK}" opacity="0.18"/>'
+        + f'<circle cx="420" cy="156" r="9" fill="{WHITE}" stroke="{INK}" stroke-width="2"/>'
+        + text(388, 136, "mode=\"lateral\"", size=12, mono=True)
+        + text(388, 186, "right hand: turn", size=11, fill=MUTED)
+        + tag(372, 90, "same space as xr_state.hands", color=MUTED, mono=False, size=11)
+        + text(240, 26, "Host computes everything; headset only draws", size=12, fill=MUTED)
+    )
+    return (svg(body, "hand_joystick: virtual fist joystick feedback"),
+            "Draws the host's virtual joystick around the operator's fist: origin, dead zone, saturation ring and output.")

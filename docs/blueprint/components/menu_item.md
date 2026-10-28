@@ -1,11 +1,24 @@
 # `menu_item`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
-Contribute one item to the system-owned hand/controller menu.
+Contribute one on/off row to the system-owned hand/controller menu.
+
+The row shows `title` and `locked_text` / `unlocked_text` for the
+bound boolean `value`; selecting it emits `action` with the toggled
+value (a boolean). The headset never changes `value` itself.
 
 Optional item_key explicitly merges identical declarations in this
 Blueprint. The first declaration owns the emitted event identity.
+
+Optional text bindings: a bound `text` replaces the locked/unlocked
+status text (`unavailable_text` still applies when unavailable),
+`title` replaces the static title, and `detail` adds a small
+second line. `order` (-100..100, default 0) sorts robot rows by
+`(order, declaration order)`. The `ack_*` bindings show the host's
+result for this row's own event; the rule is described on
+`menu_action`. Headsets without these optional fields drop them and
+show the static text without acknowledgement feedback.
 
 | Attribute | Value |
 |---|---|
@@ -137,6 +150,13 @@ BlueprintComponent.menu_item(
     unavailable_text='Unavailable',
     user_overridable=None,
     properties=None,
+    text_binding=None,
+    title_binding=None,
+    detail_binding=None,
+    order=None,
+    ack_sequence_binding=None,
+    ack_result_binding=None,
+    ack_text_binding=None,
 )
 ```
 
@@ -157,8 +177,8 @@ pub struct BlueprintComponent {
     pub bindings: HashMap<String, String>,  // binding name -> state key
     pub user_overridable: bool,             // default true
 }
-// menu_item properties: visible, settings_label, title, action, item_key, locked_text, unlocked_text, unavailable_text
-// menu_item bindings:   visible, value, available
+// menu_item properties: visible, settings_label, title, action, item_key, locked_text, unlocked_text, unavailable_text, order
+// menu_item bindings:   visible, value, available, text, title, detail, ack_sequence, ack_result, ack_text
 ```
 
 ### C++
@@ -182,12 +202,19 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
     "item_key": "",                     // string
     "locked_text": "Enable",            // string
     "unlocked_text": "Disable",         // string
-    "unavailable_text": "Unavailable"   // string
+    "unavailable_text": "Unavailable",  // string
+    "order": 0                          // integer
   },
   "bindings": {
-    "visible": "<state key>",    // optional, boolean
-    "value": "<state key>",      // required, boolean
-    "available": "<state key>"   // optional, boolean
+    "visible": "<state key>",       // optional, boolean
+    "value": "<state key>",         // required, boolean
+    "available": "<state key>",     // optional, boolean
+    "text": "<state key>",          // optional, string
+    "title": "<state key>",         // optional, string
+    "detail": "<state key>",        // optional, string
+    "ack_sequence": "<state key>",  // optional, integer
+    "ack_result": "<state key>",    // optional, string
+    "ack_text": "<state key>"       // optional, string
   },
   "user_overridable": true
 }
@@ -205,6 +232,7 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | locked_text | string | default "Enable" |  |
 | unlocked_text | string | default "Disable" |  |
 | unavailable_text | string | default "Unavailable" |  |
+| order | integer | default 0 | -100 … 100 |
 
 ## State bindings
 
@@ -213,6 +241,12 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | visible | boolean | optional |  |
 | value | boolean | required |  |
 | available | boolean | optional |  |
+| text | string | optional |  |
+| title | string | optional |  |
+| detail | string | optional |  |
+| ack_sequence | integer | optional | ≥ 0 |
+| ack_result | string | optional | one of , accepted, rejected, deferred |
+| ack_text | string | optional |  |
 
 ## Events
 

@@ -1,14 +1,15 @@
 # Operator Blueprint Components
 
-> Reference for the 24 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+> Reference for the 27 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
 
-Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985.
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8.
 
 ## Scene components
 
 - [ground_grid](components/ground_grid.md): Transparent XZ floor grid; dimensions/spacing/line width are metres.
 - [model_lighting](components/model_lighting.md): One shadow-free key/fill rig per Blueprint, lighting robot_model only.
 - [audio_cue](components/audio_cue.md): Play a host-selected short melody, independent of physical controllers.
+- [choice_dialog](components/choice_dialog.md): Automatically show up to three immediate-choice buttons in front of the wearer.
 - [controller_haptic](components/controller_haptic.md): Trigger physical controller feedback from host state, without geometry.
 - [controller_model](components/controller_model.md): Offline translucent controller ghost at a historical xr_state pose.
 - [hand_model](components/hand_model.md): Offline skinned hand ghost driven only by this instance's history.
@@ -18,13 +19,15 @@ Every component declaration has `id`, `type`, `anchor`, `transform` (position/ro
 - [path](components/path.md): Polyline such as a planned route drawn on the ground.
 - [marker](components/marker.md): Goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`.
 - [input_binding](components/input_binding.md): Both physical triggers held continuously -> action with a request ID.
+- [countdown](components/countdown.md): Head-locked countdown before the host starts something (singleton).
+- [hand_joystick](components/hand_joystick.md): Visualize a host-computed virtual joystick around the operator's hand.
 - [fingertip_tactile](components/fingertip_tactile.md): Per-fingertip tactile feedback drawn on the operator's tracked hands.
-- [choice_dialog](components/choice_dialog.md): Automatically show up to three immediate-choice buttons in front of the wearer.
 
 ## System menu contributions
 
-- [menu_item](components/menu_item.md): Contribute one item to the system-owned hand/controller menu.
 - [text_input](components/text_input.md): Contribute a free-text prompt row to the system-owned menu.
+- [menu_item](components/menu_item.md): Contribute one on/off row to the system-owned hand/controller menu.
+- [menu_action](components/menu_action.md): Momentary button row in the system-owned hand/controller menu.
 - [menu_select](components/menu_select.md): Contribute a choose-one row to the system-owned hand/controller menu.
 - [controller_menu](components/controller_menu.md): Compatibility declaration; contributes rows to the system menu.
 - [palm_menu](components/palm_menu.md): Compatibility declaration; contributes one row to the system menu.

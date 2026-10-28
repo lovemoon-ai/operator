@@ -26,6 +26,21 @@ fn primitive_spec(component_type: &str) -> Option<&'static Map<String, Value>> {
     .as_object()
 }
 
+/// Hello capability of a headset that renders `controller_haptic`.
+pub const BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY: &str = "blueprint_controller_haptic_v1";
+/// Hello capability of a headset that implements the bare-hand operation
+/// primitives `countdown`, `menu_action` and `hand_joystick`.
+pub const BLUEPRINT_HAND_OPS_CAPABILITY: &str = "blueprint_hand_ops_v1";
+
+/// The Hello capability a connected headset must advertise before it is sent
+/// components of this primitive (the spec's optional `peer_capability`).
+/// `None` means every `blueprint_v1` peer receives it.
+pub fn blueprint_primitive_peer_capability(component_type: &str) -> Option<&'static str> {
+    primitive_spec(component_type)?
+        .get("peer_capability")?
+        .as_str()
+}
+
 fn is_color_string(value: &str) -> bool {
     matches!(value.len(), 4 | 5 | 7 | 9)
         && value.starts_with('#')
@@ -239,6 +254,70 @@ impl Blueprint {
             }
         }
         (ignored, ignored_state_keys)
+    }
+
+    /// Whether one connected peer, identified by its Hello capabilities, may
+    /// receive this component (see [`blueprint_primitive_peer_capability`]).
+    fn peer_supports<S: AsRef<str>>(component_type: &str, peer_capabilities: &[S]) -> bool {
+        blueprint_primitive_peer_capability(component_type).is_none_or(|required| {
+            peer_capabilities
+                .iter()
+                .any(|capability| capability.as_ref() == required)
+        })
+    }
+
+    /// Whether [`Self::retain_peer_supported`] would remove anything for a
+    /// peer advertising `peer_capabilities`.
+    pub fn needs_peer_projection<S: AsRef<str>>(&self, peer_capabilities: &[S]) -> bool {
+        self.components
+            .iter()
+            .any(|c| !Self::peer_supports(&c.component_type, peer_capabilities))
+    }
+
+    /// State keys bound only by components a peer with `peer_capabilities`
+    /// does not receive. Keys shared with a retained component stay visible.
+    pub fn peer_unsupported_state_keys<S: AsRef<str>>(
+        &self,
+        peer_capabilities: &[S],
+    ) -> HashSet<String> {
+        let mut keys = HashSet::new();
+        if !self.needs_peer_projection(peer_capabilities) {
+            return keys;
+        }
+        for component in &self.components {
+            if !Self::peer_supports(&component.component_type, peer_capabilities) {
+                keys.extend(component.bindings.values().cloned());
+            }
+        }
+        for component in &self.components {
+            if Self::peer_supports(&component.component_type, peer_capabilities) {
+                for key in component.bindings.values() {
+                    keys.remove(key);
+                }
+            }
+        }
+        keys
+    }
+
+    /// Per-connection projection for one real peer: drop components whose
+    /// primitive declares a `peer_capability` the peer's Hello did not
+    /// advertise. Returns the removed component ids and the state keys only
+    /// they used. Unlike [`Self::retain_supported`] (which only reflects this
+    /// build's local spec), this answers what the connected headset renders.
+    pub fn retain_peer_supported<S: AsRef<str>>(
+        &mut self,
+        peer_capabilities: &[S],
+    ) -> (Vec<String>, HashSet<String>) {
+        let keys = self.peer_unsupported_state_keys(peer_capabilities);
+        let mut removed = Vec::new();
+        self.components.retain(|component| {
+            let keep = Self::peer_supports(&component.component_type, peer_capabilities);
+            if !keep {
+                removed.push(component.id.clone());
+            }
+            keep
+        });
+        (removed, keys)
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -552,7 +631,9 @@ impl BlueprintComponent {
             .unwrap_or_default()
             .into();
             // toggle (boolean event), select (bound options) or text (free string).
-            let kind = if primitive["bindings"].get("options").is_some() {
+            let kind = if primitive["implementation"] == "menu_action" {
+                "action"
+            } else if primitive["bindings"].get("options").is_some() {
                 "select"
             } else if primitive["events"][event]["value_type"] == "string" {
                 "text"
@@ -920,5 +1001,107 @@ mod pause_ghost_compatibility {
         assert_eq!(keys, HashSet::from(["pulse".into(), "amp".into()]));
         assert!(!keys.contains("shared"));
         bp.validate().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod peer_capability_projection {
+    use super::*;
+
+    fn mixed() -> Blueprint {
+        serde_json::from_value(serde_json::json!({
+            "schema": BLUEPRINT_SCHEMA, "blueprint_id":"hand-ops", "revision":1,
+            "components":[
+                {"id":"cd", "type":"countdown",
+                 "bindings":{"active":"cd.active", "remaining_ms":"cd.remaining",
+                             "sample":"cd.sample", "text":"shared.text"}},
+                {"id":"stop", "type":"menu_action",
+                 "properties":{"action":"stop", "style":"danger"},
+                 "bindings":{"intent":"stop.intent", "ack_sequence":"ui.ack.sequence",
+                             "visible":"shared.visible"}},
+                {"id":"walk", "type":"hand_joystick", "properties":{"side":"left"},
+                 "bindings":{"active":"js.active", "origin":"js.origin", "frame":"js.frame",
+                             "axes":"js.axes", "sample":"js.sample"}},
+                {"id":"haptic", "type":"controller_haptic", "properties":{"side":"left"},
+                 "bindings":{"pulse":"pulse"}},
+                {"id":"row", "type":"menu_item", "properties":{"title":"Rec", "action":"rec"},
+                 "bindings":{"value":"rec", "ack_sequence":"ui.ack.sequence",
+                             "visible":"shared.visible"}},
+                {"id":"label", "type":"label", "bindings":{"text":"shared.text"}}
+            ]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn spec_declares_peer_capabilities() {
+        for kind in ["countdown", "menu_action", "hand_joystick"] {
+            assert_eq!(
+                blueprint_primitive_peer_capability(kind),
+                Some(BLUEPRINT_HAND_OPS_CAPABILITY)
+            );
+        }
+        assert_eq!(
+            blueprint_primitive_peer_capability("controller_haptic"),
+            Some(BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY)
+        );
+        assert_eq!(blueprint_primitive_peer_capability("menu_item"), None);
+        assert_eq!(blueprint_primitive_peer_capability("unknown"), None);
+    }
+
+    #[test]
+    fn old_peer_loses_hand_ops_and_exclusive_keys_only() {
+        let mut bp = mixed();
+        bp.validate().unwrap();
+        let caps = [
+            "xr_state_v1",
+            "blueprint_v1",
+            BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY,
+        ];
+        assert!(bp.needs_peer_projection(&caps));
+        let (removed, keys) = bp.retain_peer_supported(&caps);
+        assert_eq!(removed, vec!["cd", "stop", "walk"]);
+        let ids: Vec<_> = bp.components.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["haptic", "row", "label"]);
+        let expected: HashSet<String> = [
+            "cd.active",
+            "cd.remaining",
+            "cd.sample",
+            "stop.intent",
+            "js.active",
+            "js.origin",
+            "js.frame",
+            "js.axes",
+            "js.sample",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(keys, expected);
+        for shared in ["shared.text", "shared.visible", "ui.ack.sequence"] {
+            assert!(!keys.contains(shared), "{shared}");
+        }
+        bp.validate().unwrap();
+    }
+
+    #[test]
+    fn new_peer_keeps_everything_and_haptic_gate_is_independent() {
+        let caps = [
+            "blueprint_v1".to_string(),
+            BLUEPRINT_HAND_OPS_CAPABILITY.to_string(),
+            BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY.to_string(),
+        ];
+        let mut bp = mixed();
+        assert!(!bp.needs_peer_projection(&caps));
+        assert!(bp.peer_unsupported_state_keys(&caps).is_empty());
+        let (removed, keys) = bp.retain_peer_supported(&caps);
+        assert!(removed.is_empty() && keys.is_empty());
+        assert_eq!(bp, mixed());
+
+        let mut bp = mixed();
+        let (removed, keys) =
+            bp.retain_peer_supported(&["blueprint_v1", BLUEPRINT_HAND_OPS_CAPABILITY]);
+        assert_eq!(removed, vec!["haptic"]);
+        assert_eq!(keys, HashSet::from(["pulse".to_string()]));
     }
 }

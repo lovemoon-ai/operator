@@ -138,6 +138,35 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(dict(frame.controllers.right.input.values), {})
         self.assertEqual(frame_from_json(frame_to_json(frame)), frame)
 
+    def test_ui_capture_round_trips_and_absence_means_unknown(self) -> None:
+        from operator_xr import UiCapture, UiCaptureSide, XR_STATE_UI_CAPTURE_CAPABILITY
+
+        self.assertEqual(XR_STATE_UI_CAPTURE_CAPABILITY, "xr_state_ui_capture_v1")
+        data = sample_frame(3)
+        data["ui_capture"] = {
+            "left": {"active": True, "since_ns": 123},
+            "right": {"active": False, "since_ns": 0},
+        }
+        frame = frame_from_dict(data)
+        self.assertEqual(
+            frame.ui_capture,
+            UiCapture(left=UiCaptureSide(True, 123), right=UiCaptureSide(False, 0)),
+        )
+        self.assertEqual(frame_to_dict(frame)["ui_capture"], data["ui_capture"])
+        self.assertEqual(frame_from_json(frame_to_json(frame)), frame)
+
+        # Old APKs omit the field: unknown (None), never "not captured".
+        old = frame_from_dict(sample_frame(4))
+        self.assertIsNone(old.ui_capture)
+        self.assertNotIn("ui_capture", frame_to_dict(old))
+        self.assertEqual(frame_from_json(frame_to_json(old)), old)
+
+        partial = dict(sample_frame(5), ui_capture={"right": {"active": True}})
+        self.assertEqual(
+            frame_from_dict(partial).ui_capture,
+            UiCapture(left=UiCaptureSide(), right=UiCaptureSide(True, 0)),
+        )
+
     def test_unknown_schema_is_rejected(self) -> None:
         data = sample_frame()
         data["schema_version"] = 99

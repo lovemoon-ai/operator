@@ -93,7 +93,32 @@ envelope. Its JSON payload is defined by
 - head pose, both controllers and their complete input maps;
 - both 26-joint hands;
 - optional body joint set and external motion trackers;
-- a `sample_timestamp_ns` on every pose/input/hand/body sample.
+- a `sample_timestamp_ns` on every pose/input/hand/body sample;
+- optional `ui_capture` (below).
+
+`ui_capture` reports which hands the headset's own UI is using in this frame:
+
+```json
+"ui_capture": {"left": {"active": true, "since_ns": 123}, "right": {"active": false, "since_ns": 0}}
+```
+
+`left.active` is true while the palm menu is shown; `right.active` while a
+fingertip is inside the approach zone of any menu button. `since_ns` is the
+start of the current capture in `godot_ticks_ns` (the domain of `timestamp_ns`
+and `BlueprintEvent.timestamp_ns`). Headsets advertising the Hello capability
+`xr_state_ui_capture_v1` send it in every frame, independent of the requested
+stream names; older APKs omit it, which SDKs expose as `None`/absent and which
+means *unknown*, not "not captured" (Rust `XrStateFrame.ui_capture:
+Option<UiCapture>`, Python `XrFrame.ui_capture: UiCapture | None`; C++
+`XrFrame` carries the frame JSON unchanged). The headset only reports the fact:
+freezing arm following while a hand operates the menu, or trimming a recording
+to before the menu appeared, is the host's decision.
+
+The stream stops while teleop is suspended: when the headset settings are open,
+or the app is paused or loses focus (e.g. a system gesture menu), the headset
+sends no `xr_state` frames. There is no explicit suspended flag on the wire.
+Hosts must treat a frame gap longer than their control timeout as stop (hold or
+safe-stop the robot) and must not extrapolate the last frame.
 
 The headset builds the dictionary without yielding during one Godot render
 tick. The bridge publishes it through a Rust `watch` channel: backpressure

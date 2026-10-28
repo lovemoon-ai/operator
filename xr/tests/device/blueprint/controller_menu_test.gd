@@ -4,6 +4,7 @@ const Runtime := preload("res://scripts/blueprint/blueprint_runtime.gd")
 const Host := preload("res://scripts/blueprint/system_menu_host.gd")
 const Router := preload("res://scripts/ui/settings_interaction_router.gd")
 const Surface := preload("res://scripts/ui/composition_viewport_ui.gd")
+const Layout := preload("res://scripts/ui/system_menu_layout.gd")
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
@@ -49,13 +50,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq(remote.component_node("control"), null, "menu_item is data, not a panel")
 	t.eq(remote.component_node("legacy"), null, "legacy palm declaration cannot create another panel")
 	t.eq(remote.component_node("controller"), null, "legacy controller declaration cannot create another panel")
-	t.eq(remote.menu_entries().size(), 5, "explicit shared identity merges only identical rows")
+	t.eq(remote.menu_entries().size(), 7, "explicit shared identity merges only identical rows")
 	var groups: Dictionary = menu.get("_groups")
 	t.eq(groups["system"].size(), 2, "Settings and connection remain without a robot model")
 	t.eq(str(groups["system"][0]["text"]), "Settings", "Settings is the first menu item")
-	t.eq(groups["robot"].size(), 5, "robot rows are appended separately")
+	t.eq(groups["robot"].size(), 7, "robot rows are appended separately")
 	var menu_viewport: SubViewport = menu.get("_viewport")
-	t.eq(menu_viewport.size.y, 500, "two visible system rows and robot rows grow the menu panel")
+	t.eq(menu_viewport.size.y, _layout_height(2, false, 7), "two visible system rows and robot rows grow the menu panel")
 	t.eq(
 		menu.layer_viewport,
 		menu_viewport,
@@ -74,6 +75,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_false(menu.visible, "held Menu at startup does not open")
 	_toggle(trackers[0], menu)
 	t.is_true(menu.visible, "fresh left Menu opens the sole system panel")
+	# New rows lock their slots briefly (relayout protection); wait it out.
+	await tree.create_timer(Layout.RELAYOUT_LOCK_MS / 1000.0 + 0.05).timeout
 	_aim(trackers[1], menu, &"robot_0")
 	router._on_controller_button_pressed(&"trigger_click", controllers[1])
 	t.eq(remote_events.size(), 0, "ray press alone cannot submit")
@@ -103,14 +106,14 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		menu.call("update_presentation", "hands", true, palm, camera.transform, null, 0.02)
 	t.is_true(menu.visible, "palm pose opens the same panel")
 	var hand_rect: Rect2 = (menu.get("_action_rects") as Dictionary)[&"robot_0"]
-	t.is_true(is_equal_approx(hand_rect.size.y, 70.0 * 1.2),
-		"palm presenter makes menu buttons 1.2x taller for fingertip touch")
 	var hand_size: Vector2i = menu.get("_viewport_size")
 	var hand_quad: Vector2 = menu.get("quad_size")
-	var offset: Transform3D = menu.call("_palm_anchor_offset")
-	var base_height_m := hand_quad.x * float(hand_size.y - int(menu.get("_layout_extra_height_px"))) / float(hand_size.x)
-	t.is_true(is_equal_approx(offset.origin.y + hand_quad.y * 0.5, base_height_m * 0.5),
-		"taller palm menu keeps its top edge, growing downward away from the hand")
+	var metres_per_px := hand_quad.x / float(hand_size.x)
+	t.is_true(is_equal_approx(hand_rect.size.y * metres_per_px, Layout.CELL_SIZE_MM.y / 1000.0),
+		"palm presenter uses 40 mm tall grid buttons")
+	var offset: Transform3D = menu.get("_blueprint_anchor_offset")
+	t.is_true(is_equal_approx(offset.origin.y + hand_quad.y * 0.5, hand_quad.x * Layout.full_height_ratio() * 0.5),
+		"palm menu keeps the top edge fixed as the grid changes")
 	var point := _slot_local(menu, &"robot_0")
 	var near_tip := menu.transform * (point + Vector3(0, 0, 0.003))
 	menu.call("update_presentation", "hands", true, palm, camera.transform, near_tip, 0.02)
@@ -147,7 +150,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq(groups["robot"].size(), 0, "disconnect removes all robot contributions")
 	t.eq(
 		(menu.get("_viewport") as SubViewport).size.y,
-		280,
+		_layout_height(2, false, 0),
 		"dropping the robot rows shrinks the menu panel back"
 	)
 	t.eq(groups["system"].size(), 2, "Settings and connection remain after disconnect")
@@ -178,7 +181,8 @@ func _definition() -> Dictionary:
 	controller["properties"]["secondary_text"] = "Remote recenter"
 	controller["bindings"]["secondary_available"] = "ready"
 	var components: Array = [primary, legacy, controller]
-	for i in range(3):
+	# Seven composed rows: more than one screen (6 cells), so the grid pages.
+	for i in range(5):
 		var item := primary.duplicate(true)
 		item["id"] = "extra_%d" % i
 		item["properties"]["item_key"] = ""
@@ -270,3 +274,8 @@ func _ordinary_button_cancel(origin: Node3D, tree: SceneTree, t: OperatorTestAss
 			surface.set_pointer_pressed(false)
 	t.eq(clicks.size(), 1, "real Godot Button clicks on release but never on repeated cancellation")
 	surface.free()
+
+
+func _layout_height(system_rows: int, has_danger: bool, grid_rows: int) -> int:
+	var size: Vector2i = Layout.geometry(Layout.shape(system_rows, has_danger, grid_rows))["size"]
+	return size.y

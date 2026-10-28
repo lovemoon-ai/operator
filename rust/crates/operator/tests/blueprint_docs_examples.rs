@@ -158,6 +158,101 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+mod text_input {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "prompt",
+        "type": "text_input",
+        "properties": {
+            "title": "Prompt",
+            "action": "prompt.submit",
+            "placeholder": "Type a prompt",
+            "max_length": 200
+        },
+        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "prompt.ready": true,
+        "prompt.text": "walk forward two steps"
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod choice_dialog {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "result",
+        "type": "choice_dialog",
+        "properties": {
+            "action": "episode.resolve",
+            "title": "Recording stopped",
+            "choices": ["success", "failure", "discarded"],
+            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
+        },
+        "bindings": {
+            "visible": "result.visible",
+            "available": "result.available",
+            "request_id": "result.id",
+            "text": "result.text",
+            "acknowledged_request": "result.ack",
+            "message": "result.message"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "result.id": "episode-42",
+        "result.visible": true,
+        "result.available": true,
+        "result.text": "Choose the result",
+        "result.ack": "",
+        "result.message": ""
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
 mod controller_haptic {
 use operator_xr::BlueprintPublisher;
 use serde_json::json;
@@ -534,22 +629,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-mod text_input {
+mod menu_action {
 use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let component = json!({
-        "id": "prompt",
-        "type": "text_input",
+        "id": "rec.toggle",
+        "type": "menu_action",
         "properties": {
-            "title": "Prompt",
-            "action": "prompt.submit",
-            "placeholder": "Type a prompt",
-            "max_length": 200
+            "action": "rec.toggle",
+            "text": "Start recording",
+            "style": "primary",
+            "order": 10
         },
-        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+        "bindings": {
+            "text": "rec.text",
+            "highlight": "rec.active",
+            "intent": "rec.intent",
+            "ack_sequence": "ui.ack.sequence",
+            "ack_result": "ui.ack.result",
+            "ack_text": "ui.ack.text"
+        }
     });
 
     let publisher = BlueprintPublisher::new();
@@ -562,8 +664,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
     publisher.update_values_json(r#"{
-        "prompt.ready": true,
-        "prompt.text": "walk forward two steps"
+        "rec.text": "Start recording",
+        "rec.intent": "start",
+        "rec.active": false
     }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
@@ -737,6 +840,105 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
     publisher.update_values_json(r#"{
         "teleop.unlocked": false
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod countdown {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "rec.countdown",
+        "type": "countdown",
+        "bindings": {
+            "active": "cd.active",
+            "remaining_ms": "cd.remaining_ms",
+            "sample": "cd.sample",
+            "total_ms": "cd.total_ms",
+            "text": "cd.text",
+            "cancel_hint": "cd.hint",
+            "outcome": "cd.outcome",
+            "outcome_text": "cd.outcome_text"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "cd.active": true,
+        "cd.remaining_ms": 1800,
+        "cd.total_ms": 3000,
+        "cd.sample": 17,
+        "cd.text": "Start recording",
+        "cd.hint": "Press again to cancel"
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod hand_joystick {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "walk",
+        "type": "hand_joystick",
+        "properties": {"side": "left"},
+        "bindings": {
+            "active": "walk.active",
+            "origin": "walk.origin",
+            "frame": "walk.frame",
+            "axes": "walk.axes",
+            "sample": "walk.sample",
+            "displacement": "walk.displacement",
+            "text": "walk.text"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "walk.active": true,
+        "walk.origin": [0.12, 1.05, -0.32],
+        "walk.frame": [0.0, 0.0, 0.0, 1.0],
+        "walk.displacement": [0.02, 0.0, -0.05],
+        "walk.axes": [0.0, 0.42],
+        "walk.sample": 31,
+        "walk.text": "0.42 m/s"
     }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
@@ -970,59 +1172,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
     publisher.update_values_json(r#"{
         "map.display": "minimap"
-    }"#, now_ns)?;
-
-    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
-    Ok(())
-}
-
-    #[test]
-    fn runs() {
-        main().unwrap();
-    }
-}
-
-mod choice_dialog {
-use operator_xr::BlueprintPublisher;
-use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let component = json!({
-        "id": "result",
-        "type": "choice_dialog",
-        "properties": {
-            "action": "episode.resolve",
-            "title": "Recording stopped",
-            "choices": ["success", "failure", "discarded"],
-            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
-        },
-        "bindings": {
-            "visible": "result.visible",
-            "available": "result.available",
-            "request_id": "result.id",
-            "text": "result.text",
-            "acknowledged_request": "result.ack",
-            "message": "result.message"
-        }
-    });
-
-    let publisher = BlueprintPublisher::new();
-    publisher.set_blueprint_json(&json!({
-        "schema": "operator.blueprint.v1",
-        "blueprint_id": "demo",
-        "revision": 1,
-        "components": [component]
-    }).to_string())?;
-
-    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(r#"{
-        "result.id": "episode-42",
-        "result.visible": true,
-        "result.available": true,
-        "result.text": "Choose the result",
-        "result.ack": "",
-        "result.message": ""
     }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.

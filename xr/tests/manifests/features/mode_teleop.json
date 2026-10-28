@@ -85,6 +85,34 @@
       "script": "res://tests/unit/blueprint/menu_select_dialog_test.gd"
     },
     {
+      "id": "blueprint.system_menu_layout",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/system_menu_layout_test.gd"
+    },
+    {
+      "id": "blueprint.countdown",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/countdown_view_test.gd"
+    },
+    {
+      "id": "blueprint.hand_joystick",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/hand_joystick_view_test.gd"
+    },
+    {
+      "id": "blueprint.xr_state_ui_capture",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/xr_state_ui_capture_test.gd"
+    },
+    {
       "id": "contracts.dual_trigger_hold",
       "level": "unit",
       "suite": "contracts.controller_workflow",

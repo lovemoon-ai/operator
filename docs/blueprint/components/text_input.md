@@ -1,6 +1,6 @@
 # `text_input`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute a free-text prompt row to the system-owned menu.
 
@@ -23,6 +23,7 @@ capability is absent, so older headsets keep the rest of the Blueprint.
 | Default anchor | world |
 | Allowed anchors | world |
 | Headset visibility override | yes |
+| Requires peer capability | blueprint_text_input_v1 |
 
 ## Example
 

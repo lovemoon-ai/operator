@@ -212,35 +212,16 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"bare-hand menu presses play the dedicated touch-press sound")
 	t.eq(HandPalmMenuScript.touch_feedback_event("toggle_on"), "toggle_on",
 		"bare-hand lock toggles keep their state prompts")
-	t.eq(SystemMenuViewScript.layout_row_scale("hands"), 1.2,
-		"bare-hand palm menu buttons are 1.2x taller for fingertip touch")
-	t.eq(SystemMenuViewScript.layout_row_scale("controllers"), 1.0,
-		"controller menu keeps its original row height")
-	for expanded in [false, true]:
-		for rows in [1, 4]:
-			var base: Dictionary = SystemMenuViewScript.menu_layout(rows, expanded, 1.0)
-			var hands: Dictionary = SystemMenuViewScript.menu_layout(rows, expanded, 1.2)
-			var base_buttons: Dictionary = base["buttons"]
-			var hand_buttons: Dictionary = hands["buttons"]
-			var added := 0.0
-			for action_v: Variant in hand_buttons:
-				var base_h: float = (base_buttons[action_v] as Rect2).size.y
-				var hand_h: float = (hand_buttons[action_v] as Rect2).size.y
-				if action_v != &"next":
-					added += hand_h - base_h
-				t.is_true(hand_h >= roundf(base_h * 1.2) - 0.001,
-					"hand-mode button %s is 1.2x taller" % action_v)
-			t.eq(int(hands["height"]) - int(base["height"]), roundi(added),
-				"panel grows only by the added button height (no extra blank space)")
-			t.eq(hands["title"], base["title"], "menu title keeps its size and place")
-			t.eq((hands["detail"] as Rect2).size, (base["detail"] as Rect2).size,
-				"detail text keeps its size")
-	var controller_layout: Dictionary = SystemMenuViewScript.menu_layout(4, true, 1.0)
-	t.eq(int(controller_layout["height"]), 648, "controller layout is unchanged")
-	t.eq(controller_layout["buttons"][&"robot_1"], Rect2(18, 448, 324, 70),
-		"controller robot rows keep their original rects")
-	t.eq(int(SystemMenuViewScript.menu_layout(4, false, 1.0)["height"]), 428,
-		"controller layout without robot rows is unchanged")
+	t.almost_eq(SystemMenuViewScript.HANDS_WIDTH_M, 0.20, 0.0001,
+		"hand menu uses the physical two-column layout width")
+	var menu_layout := preload("res://scripts/ui/system_menu_layout.gd")
+	var layout: Dictionary = menu_layout.geometry(menu_layout.shape(4, true, 6))
+	var robot_rect: Rect2 = layout["slots"][&"robot_0"]
+	var px_per_m := float((layout["size"] as Vector2i).x) / SystemMenuViewScript.HANDS_WIDTH_M
+	t.almost_eq(robot_rect.size.x / px_per_m, 0.086, 0.0001,
+		"bare-hand grid buttons are 86 mm wide")
+	t.almost_eq(robot_rect.size.y / px_per_m, 0.040, 0.0001,
+		"bare-hand grid buttons are 40 mm tall")
 	var sound_bus := UISoundScript.new()
 	sound_bus._build_streams()
 	t.is_true(sound_bus._streams.has(HandPalmMenuScript.TOUCH_PRESS_SOUND),

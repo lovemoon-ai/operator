@@ -55,6 +55,8 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	router.set_targets([dialog, menu])
 	_toggle(trackers[0], menu)
 	t.is_true(menu.visible, "left Menu opens the system menu")
+	# The new row locks its slot briefly (relayout protection); wait it out.
+	await tree.create_timer(0.35).timeout
 	_click(trackers[1], controllers[1], router, menu, _menu_rect(menu, &"robot_0"))
 	t.eq(events.size(), 0, "opening the dialog sends nothing to the robot")
 	t.is_true(bool(dialog.call("is_open")), "clicking the row opens the dialog")

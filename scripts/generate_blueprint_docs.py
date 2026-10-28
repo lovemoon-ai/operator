@@ -336,7 +336,8 @@ def meta_rows(component: dict) -> list[tuple[str, str]]:
         ("Default anchor", primitive["default_anchor"]),
         ("Allowed anchors", ", ".join(primitive["anchors"])),
         ("Headset visibility override", "yes" if primitive["user_visibility_override"] else "no"),
-    ]
+    ] + ([("Requires peer capability", primitive["peer_capability"])]
+         if primitive.get("peer_capability") else [])
 
 
 def constraint_notes(component: dict) -> list[str]:

@@ -663,6 +663,9 @@ func _create_settings_ui_nodes() -> void:
 	_controller_shell.name = "SystemMenuHost"
 	add_child(_controller_shell)
 	_controller_shell.call("configure", _origin, _camera, _left_controller, _right_controller, _tracking_provider, _blueprint_runtime)
+	if _xr_state_sender != null:
+		# Every XrStateFrame reports which hand the system menu currently owns.
+		_xr_state_sender.ui_capture_provider = Callable(_controller_shell, "ui_capture_state")
 	_controller_shell.connect("connection_requested", _on_controller_connection_requested)
 	_controller_shell.connect("settings_requested", _on_settings_button_pressed)
 	_controller_shell.connect("video_visibility_requested", _on_video_visibility_requested, CONNECT_DEFERRED)

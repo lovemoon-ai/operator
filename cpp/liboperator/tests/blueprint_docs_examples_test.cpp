@@ -128,6 +128,81 @@ int main() {
 }
 }  // namespace audio_cue
 
+namespace text_input {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "prompt",
+        "type": "text_input",
+        "properties": {
+            "title": "Prompt",
+            "action": "prompt.submit",
+            "placeholder": "Type a prompt",
+            "max_length": 200
+        },
+        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "prompt.ready": true,
+      "prompt.text": "walk forward two steps"
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace text_input
+
+namespace choice_dialog {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "result",
+        "type": "choice_dialog",
+        "properties": {
+            "action": "episode.resolve",
+            "title": "Recording stopped",
+            "choices": ["success", "failure", "discarded"],
+            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
+        },
+        "bindings": {
+            "visible": "result.visible",
+            "available": "result.available",
+            "request_id": "result.id",
+            "text": "result.text",
+            "acknowledged_request": "result.ack",
+            "message": "result.message"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "result.id": "episode-42",
+      "result.visible": true,
+      "result.available": true,
+      "result.text": "Choose the result",
+      "result.ack": "",
+      "result.message": ""
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace choice_dialog
+
 namespace controller_haptic {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -414,7 +489,7 @@ int main() {
 }
 }  // namespace menu_item
 
-namespace text_input {
+namespace menu_action {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
   publisher.set_blueprint_json(R"({
@@ -422,29 +497,37 @@ int main() {
     "blueprint_id": "demo",
     "revision": 1,
     "components": [{
-        "id": "prompt",
-        "type": "text_input",
+        "id": "rec.toggle",
+        "type": "menu_action",
         "properties": {
-            "title": "Prompt",
-            "action": "prompt.submit",
-            "placeholder": "Type a prompt",
-            "max_length": 200
+            "action": "rec.toggle",
+            "text": "Start recording",
+            "style": "primary",
+            "order": 10
         },
-        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+        "bindings": {
+            "text": "rec.text",
+            "highlight": "rec.active",
+            "intent": "rec.intent",
+            "ack_sequence": "ui.ack.sequence",
+            "ack_result": "ui.ack.result",
+            "ack_text": "ui.ack.text"
+        }
     }]
   })");
 
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "prompt.ready": true,
-      "prompt.text": "walk forward two steps"
+      "rec.text": "Start recording",
+      "rec.intent": "start",
+      "rec.active": false
   })", now_ns);
 
   // Forward publisher.definition_message_json() / state_message_json() to the bridge.
   return 0;
 }
-}  // namespace text_input
+}  // namespace menu_action
 
 namespace menu_select {
 int main() {
@@ -578,6 +661,85 @@ int main() {
   return 0;
 }
 }  // namespace palm_menu
+
+namespace countdown {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "rec.countdown",
+        "type": "countdown",
+        "bindings": {
+            "active": "cd.active",
+            "remaining_ms": "cd.remaining_ms",
+            "sample": "cd.sample",
+            "total_ms": "cd.total_ms",
+            "text": "cd.text",
+            "cancel_hint": "cd.hint",
+            "outcome": "cd.outcome",
+            "outcome_text": "cd.outcome_text"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "cd.active": true,
+      "cd.remaining_ms": 1800,
+      "cd.total_ms": 3000,
+      "cd.sample": 17,
+      "cd.text": "Start recording",
+      "cd.hint": "Press again to cancel"
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace countdown
+
+namespace hand_joystick {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "walk",
+        "type": "hand_joystick",
+        "properties": {"side": "left"},
+        "bindings": {
+            "active": "walk.active",
+            "origin": "walk.origin",
+            "frame": "walk.frame",
+            "axes": "walk.axes",
+            "sample": "walk.sample",
+            "displacement": "walk.displacement",
+            "text": "walk.text"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "walk.active": true,
+      "walk.origin": [0.12, 1.05, -0.32],
+      "walk.frame": [0.0, 0.0, 0.0, 1.0],
+      "walk.displacement": [0.02, 0.0, -0.05],
+      "walk.axes": [0.0, 0.42],
+      "walk.sample": 31,
+      "walk.text": "0.42 m/s"
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace hand_joystick
 
 namespace fingertip_tactile {
 int main() {
@@ -752,54 +914,13 @@ int main() {
 }
 }  // namespace dense_map
 
-namespace choice_dialog {
-int main() {
-  operator_sdk::BlueprintPublisher publisher;
-  publisher.set_blueprint_json(R"({
-    "schema": "operator.blueprint.v1",
-    "blueprint_id": "demo",
-    "revision": 1,
-    "components": [{
-        "id": "result",
-        "type": "choice_dialog",
-        "properties": {
-            "action": "episode.resolve",
-            "title": "Recording stopped",
-            "choices": ["success", "failure", "discarded"],
-            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
-        },
-        "bindings": {
-            "visible": "result.visible",
-            "available": "result.available",
-            "request_id": "result.id",
-            "text": "result.text",
-            "acknowledged_request": "result.ack",
-            "message": "result.message"
-        }
-    }]
-  })");
-
-  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-      std::chrono::system_clock::now().time_since_epoch()).count();
-  publisher.update_values_json(R"({
-      "result.id": "episode-42",
-      "result.visible": true,
-      "result.available": true,
-      "result.text": "Choose the result",
-      "result.ack": "",
-      "result.message": ""
-  })", now_ns);
-
-  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
-  return 0;
-}
-}  // namespace choice_dialog
-
 int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
   if (model_lighting::main() != 0) return 1;
   if (audio_cue::main() != 0) return 1;
+  if (text_input::main() != 0) return 1;
+  if (choice_dialog::main() != 0) return 1;
   if (controller_haptic::main() != 0) return 1;
   if (controller_model::main() != 0) return 1;
   if (hand_model::main() != 0) return 1;
@@ -809,18 +930,19 @@ int main() {
   if (path::main() != 0) return 1;
   if (marker::main() != 0) return 1;
   if (menu_item::main() != 0) return 1;
-  if (text_input::main() != 0) return 1;
+  if (menu_action::main() != 0) return 1;
   if (menu_select::main() != 0) return 1;
   if (controller_menu::main() != 0) return 1;
   if (input_binding::main() != 0) return 1;
   if (palm_menu::main() != 0) return 1;
+  if (countdown::main() != 0) return 1;
+  if (hand_joystick::main() != 0) return 1;
   if (fingertip_tactile::main() != 0) return 1;
   if (video_panel::main() != 0) return 1;
   if (controller_help::main() != 0) return 1;
   if (control_frame::main() != 0) return 1;
   if (operation_trajectory::main() != 0) return 1;
   if (dense_map::main() != 0) return 1;
-  if (choice_dialog::main() != 0) return 1;
   std::puts("blueprint docs examples ok");
   return 0;
 }

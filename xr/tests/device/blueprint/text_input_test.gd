@@ -169,6 +169,7 @@ static func open_editor_by_ray(menu: Node3D, router: Node, tracker: XRPositional
 static func click_by_ray(menu: Node3D, router: Node, tracker: XRPositionalTracker,
 		controller: XRController3D, action: StringName, tree: SceneTree) -> void:
 	_present(menu)
+	await tree.create_timer(0.32).timeout
 	_aim(tracker, menu, action)
 	router.call("_on_controller_button_pressed", &"trigger_click", controller)
 	router.call("_on_controller_button_released", &"trigger_click", controller)

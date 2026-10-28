@@ -1,6 +1,6 @@
 # `menu_select`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute a choose-one row to the system-owned hand/controller menu.
 
@@ -15,6 +15,11 @@ headset never changes `value` itself: publish the accepted choice.
 Empty strings in `options` are selectable and emit `""`. If a
 state update changes the options or selected choice during a pointer
 press, that press is cancelled; press again to confirm the new choice.
+
+Optional: bound `title` replaces the static title, `detail` adds a
+small second line, `order` (-100..100) sorts robot rows, and the
+`ack_*` bindings acknowledge the confirmed choice's event sequence
+(rule described on `menu_action`).
 
 | Attribute | Value |
 |---|---|
@@ -160,6 +165,12 @@ BlueprintComponent.menu_select(
     unavailable_text='Unavailable',
     user_overridable=None,
     properties=None,
+    title_binding=None,
+    detail_binding=None,
+    order=None,
+    ack_sequence_binding=None,
+    ack_result_binding=None,
+    ack_text_binding=None,
 )
 ```
 
@@ -180,8 +191,8 @@ pub struct BlueprintComponent {
     pub bindings: HashMap<String, String>,  // binding name -> state key
     pub user_overridable: bool,             // default true
 }
-// menu_select properties: visible, settings_label, title, action, item_key, dialog_title, confirm_text, cancel_text, empty_text, unavailable_text
-// menu_select bindings:   visible, options, value, available
+// menu_select properties: visible, settings_label, title, action, item_key, dialog_title, confirm_text, cancel_text, empty_text, unavailable_text, order
+// menu_select bindings:   visible, options, value, available, title, detail, ack_sequence, ack_result, ack_text
 ```
 
 ### C++
@@ -207,13 +218,19 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
     "confirm_text": "Confirm",          // string
     "cancel_text": "Cancel",            // string
     "empty_text": "Not set",            // string
-    "unavailable_text": "Unavailable"   // string
+    "unavailable_text": "Unavailable",  // string
+    "order": 0                          // integer
   },
   "bindings": {
-    "visible": "<state key>",    // optional, boolean
-    "options": "<state key>",    // required, string_array
-    "value": "<state key>",      // required, string
-    "available": "<state key>"   // optional, boolean
+    "visible": "<state key>",       // optional, boolean
+    "options": "<state key>",       // required, string_array
+    "value": "<state key>",         // required, string
+    "available": "<state key>",     // optional, boolean
+    "title": "<state key>",         // optional, string
+    "detail": "<state key>",        // optional, string
+    "ack_sequence": "<state key>",  // optional, integer
+    "ack_result": "<state key>",    // optional, string
+    "ack_text": "<state key>"       // optional, string
   },
   "user_overridable": true
 }
@@ -233,6 +250,7 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | cancel_text | string | default "Cancel" |  |
 | empty_text | string | default "Not set" |  |
 | unavailable_text | string | default "Unavailable" |  |
+| order | integer | default 0 | -100 … 100 |
 
 ## State bindings
 
@@ -242,6 +260,11 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | options | string_array | required |  |
 | value | string | required |  |
 | available | boolean | optional |  |
+| title | string | optional |  |
+| detail | string | optional |  |
+| ack_sequence | integer | optional | ≥ 0 |
+| ack_result | string | optional | one of , accepted, rejected, deferred |
+| ack_text | string | optional |  |
 
 ## Events
 
