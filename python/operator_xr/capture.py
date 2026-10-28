@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import math
+import numbers
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping
 
 if TYPE_CHECKING:  # pragma: no cover - imported lazily at runtime
@@ -461,6 +462,26 @@ def _controls(values: Any, kind: type) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+#: Longest single native media poll. The native binding rejects a timeout it
+#: cannot represent as a Rust ``Duration`` / monotonic deadline (``1e30``,
+#: ``inf``) with ``ValueError``; ``frames()`` clamps instead so any large
+#: timeout means "keep waiting" rather than failing. Kept short
+#: (the value from the duplicate task 7b6a7a) so that, even if a stop path did
+#: not wake the native wait, ``frames()`` notices a stopped session within 1 s.
+MAX_POLL_TIMEOUT_S = 1.0
+
+
+def _poll_timeout(timeout: float | None) -> float:
+    if timeout is None:
+        return MAX_POLL_TIMEOUT_S
+    if isinstance(timeout, bool) or not isinstance(timeout, numbers.Real):
+        raise TypeError(f"timeout must be a number of seconds or None, got {type(timeout).__name__}")
+    value = float(timeout)
+    if math.isnan(value) or value < 0:
+        raise ValueError(f"timeout must be non-negative, got {timeout!r}")
+    return min(value, MAX_POLL_TIMEOUT_S)
+
+
 class XrCapture:
     """Granted headset media for ``BridgeConfig.capture_streams`` (``xr.capture``).
 
@@ -489,12 +510,20 @@ class XrCapture:
         #: ``xr.stats().media_down_connected`` turns true to restore the map.
         self.results: ResultPublisher = ResultPublisher(self._send_result_frame)
 
-    def frames(self, timeout: float = 0.25) -> Iterator[Sample]:
+    def frames(self, timeout: float | None = 0.25) -> Iterator[Sample]:
         """Samples from successive headset media sessions, in arrival order;
-        stops when the XrSession closes. ``pts_ns`` is headset ``godot_ticks_ns``."""
+        stops when the XrSession closes. ``pts_ns`` is headset ``godot_ticks_ns``.
+
+        ``timeout`` is how long each native poll waits before re-checking that
+        the session still runs; ``None`` or any value above
+        :data:`MAX_POLL_TIMEOUT_S` (``math.inf`` included) polls in
+        :data:`MAX_POLL_TIMEOUT_S` slices, which is indistinguishable because
+        closing the session wakes a waiting poll. ``ValueError``: negative or
+        NaN."""
+        poll_timeout = _poll_timeout(timeout)
         if not self._is_running():
             raise RuntimeError("capture is not running; start the XrSession first")
-        return self._frames(timeout)
+        return self._frames(poll_timeout)
 
     def _frames(self, timeout: float) -> Iterator[Sample]:
         from .live_feed.protocol import StreamEvent

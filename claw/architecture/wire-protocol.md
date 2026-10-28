@@ -212,6 +212,13 @@ standalone hosted path exposes them through `operator_xr.hosted.HostedStreams`,
 which declares streams but carries no media: capture media requires the
 embedded `XrSession`, whose `BridgeConfig.media_up_port` / `media_down_port`
 (default `63905` / `63906`) are the ports the bridge advertises.
+Under back-pressure the bridge's `media_up` queue sheds the oldest droppable
+frame but never `session_start` / `rgb_csd` / `depth_metadata` /
+`session_end`. RGB packets are shed a whole GOP at a time: dropping one drops
+the rest of its GOP up to the next keyframe, and, until that keyframe arrives,
+any incoming non-key packets. The host sees a gap of at most one GOP (about
+1 s at the headset encoder's keyframe interval) instead of packets that decode
+into corruption. `XrSession.stats().media_up_dropped` counts every shed frame.
 
 Compatibility:
 

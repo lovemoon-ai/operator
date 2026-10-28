@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 import json
+import math
 import socket
 import threading
 import time
 import unittest
 import zlib
+
+import numpy as np
 
 import pytest
 
@@ -35,6 +38,7 @@ from operator_xr.hosted import (
     create_server,
     make_descriptor,
 )
+from operator_xr.capture import MAX_POLL_TIMEOUT_S
 from operator_xr.live_feed import align_by_timestamp
 from operator_xr.live_feed.models import Sample, SessionStartSample
 from operator_xr.live_feed.protocol import (
@@ -300,6 +304,7 @@ class CaptureNative(FakeNative):
         self.up_frames: list[tuple] = []
         self.down_frames: list[tuple] = []
         self.down_error: Exception | None = None
+        self.poll_timeouts: list[float] = []
 
     def streams_status_json(self):
         return self.status_json
@@ -308,6 +313,7 @@ class CaptureNative(FakeNative):
         self.controls.append(payload)
 
     def poll_media_frame(self, timeout: float):
+        self.poll_timeouts.append(timeout)
         return self.up_frames.pop(0) if self.up_frames else None
 
     def send_media_down_frame(self, frame_type, flags, pts_ns, duration_ns, payload) -> None:
@@ -362,6 +368,27 @@ class XrSessionCaptureTests(unittest.TestCase):
             (session.config.media_up_port, session.config.media_down_port),
         )
         self.assertEqual([stream["name"] for stream in declared["streams"]], ["rgb.hevc", "depth.u16"])
+
+    def test_frames_timeout_is_validated_and_clamped_before_the_native_poll(self) -> None:
+        # The native binding rejects an unrepresentable timeout (1e30, inf) with
+        # ValueError; frames() clamps it so a long wait never fails.
+        session = self._session().start()
+        capture = session.capture
+        assert capture is not None
+        native = session._native
+        for timeout, expected in ((1e30, MAX_POLL_TIMEOUT_S), (math.inf, MAX_POLL_TIMEOUT_S),
+                                  (None, MAX_POLL_TIMEOUT_S), (0, 0.0), (0.5, 0.5),
+                                  (np.float32(0.5), 0.5), (np.int64(3), MAX_POLL_TIMEOUT_S)):
+            with self.subTest(timeout=timeout):
+                native.poll_timeouts.clear()
+                native.up_frames = [
+                    (TYPE_SESSION_START, 0, 0, 0, encode_json(session_start_payload(stream_name="s0"))),
+                ]
+                next(capture.frames(timeout=timeout))
+                self.assertEqual(native.poll_timeouts, [expected])
+        for timeout, error in ((-1, ValueError), (math.nan, ValueError), ("1", TypeError), (True, TypeError)):
+            with self.subTest(timeout=timeout), self.assertRaises(error):
+                capture.frames(timeout=timeout)
 
     def test_frames_parse_relayed_media_and_stop_with_the_session(self) -> None:
         session = self._session().start()

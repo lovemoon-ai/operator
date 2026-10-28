@@ -26,6 +26,23 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.eq(BuildInfo.build_time().length(), 16, "the exported APK carries its build time")
 	t.contains(build_texts, BuildInfo.build_time(), "Version info shows the build time")
 
+	# Output = local pushes nothing, so live-server Connect is disabled and a
+	# stray press reports that instead of sitting on "Connecting…".
+	var connect_button := panel.get("_live_connect_button") as Button
+	var status_label := panel.get("_live_server_status_label") as Label
+	t.is_true(connect_button != null, "Live server group builds a Connect button")
+	panel.call("_on_capture_output_option_pressed", "local")
+	t.is_true(connect_button.disabled, "Connect is disabled while Output = local")
+	panel.call("_on_connect_live_server_button_pressed")
+	t.eq(status_label.text, panel.tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "Connect with Output = local reports that nothing is streamed")
+	panel.call("_on_capture_output_option_pressed", "ingest")
+	t.is_false(connect_button.disabled, "Connect is enabled for a streaming Output")
+	panel.call("set_live_server_connectivity_status", "Connecting…", "normal")
+	panel.call("_on_capture_output_option_pressed", "local")
+	t.eq(status_label.text, panel.tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "Switching back to local replaces a stale connection status")
+	panel.call("_on_capture_output_option_pressed", "both")
+	t.is_false(status_label.visible, "A streaming Output clears the local-only notice")
+
 	panel.queue_free()
 
 

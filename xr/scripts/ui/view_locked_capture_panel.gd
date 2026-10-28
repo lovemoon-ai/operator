@@ -113,6 +113,9 @@ var _local_upload_upload_button: Button
 var _local_upload_sessions: Array = []
 var _local_upload_selection: Dictionary = {}
 var _live_server_status_label: Label
+## Live-server Connect. Disabled while Output = local: nothing would be pushed,
+## so the status would otherwise sit on "Connecting…" forever.
+var _live_connect_button: Button
 ## Read-only readout of the streams the server asked for. Live Feed only.
 var _server_streams_label: Label
 var _storage_view_button: Button
@@ -569,12 +572,13 @@ func _build_live_server_group() -> void:
 			tr("UI_SCAN_SERVER_QR_TOOLTIP"),
 			_on_scan_live_server_button_pressed
 		)
-	_add_live_connect_button(server_host_row)
+	_live_connect_button = _add_live_connect_button(server_host_row)
 	# Callout sits between the host row and the connection-status label so the
 	# warning visually attaches to the input the user must fix.
 	_build_live_server_required_callout(live)
 	_live_server_status_label = _add_status_label_to(live, "")
 	_live_server_status_label.visible = false
+	_refresh_live_connect_button()
 
 	_add_field_label(live, tr("UI_LIVE_SERVER_PORT"))
 	_server_port = SpinBox.new()
@@ -1033,6 +1037,23 @@ func _refresh_capture_output_select() -> void:
 	_capture_output_button.text = _capture_output_label(_capture_output)
 	if _capture_output_menu != null:
 		_capture_output_menu.visible = false
+	_refresh_live_connect_button()
+
+
+## Output = local never mounts ingest, so Connect would start nothing. Disable
+## it and say why; a status left over from a streaming Output is replaced.
+func _refresh_live_connect_button() -> void:
+	var local_only := _capture_output == OUTPUT_LOCAL
+	if _live_connect_button != null:
+		_live_connect_button.disabled = local_only
+		_live_connect_button.tooltip_text = tr("UI_LIVE_SERVER_OUTPUT_LOCAL") if local_only else tr("UI_LIVE_SERVER_CONNECT_TOOLTIP")
+	if _live_server_status_label == null or not _live_server_status_label.visible:
+		return
+	if local_only:
+		set_live_server_connectivity_status(tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "normal")
+	elif _live_server_status_label.text == tr("UI_LIVE_SERVER_OUTPUT_LOCAL"):
+		# Back on a streaming Output: the local-only notice no longer applies.
+		set_live_server_connectivity_status("", "normal")
 
 
 func _on_capture_output_button_pressed() -> void:
@@ -1946,6 +1967,10 @@ func _on_scan_live_server_button_pressed() -> void:
 
 func _on_connect_live_server_button_pressed() -> void:
 	print("[LiveServer] connect button pressed")
+	if _capture_output == OUTPUT_LOCAL:
+		# Nothing is pushed for a local Output; do not promise a connection.
+		set_live_server_connectivity_status(tr("UI_LIVE_SERVER_OUTPUT_LOCAL"), "warning")
+		return
 	set_live_server_connectivity_status(
 		tr("UI_LIVE_SERVER_CONNECTING") % [_configured_server_host(), _configured_result_port()],
 		"normal"
