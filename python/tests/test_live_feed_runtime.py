@@ -1968,3 +1968,44 @@ class CaptureRequestAnnounceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_received_welcome_observes_completed_connection_promotion():
+    """Force the old send-welcome/update-state race without timing the network."""
+    from operator_xr.live_feed.results import ResultChannel
+    channel = ResultChannel('127.0.0.1', 0, True, quiet=True, auth_token='secret')
+    server, client = socket.socketpair()
+    sent, release, read_started, read_done = (threading.Event() for _ in range(4))
+    class PausedWelcome:
+        def __getattr__(self, name): return getattr(server, name)
+        def sendall(self, data):
+            server.sendall(data)
+            sent.set()
+            assert release.wait(3)
+    conn = PausedWelcome()
+    channel._pending_conns.add(conn)
+    observed = []
+    def inspect():
+        read_started.set()
+        observed.append(channel.connected)
+        read_done.set()
+    promoter = threading.Thread(target=channel._authenticate_and_install, args=(conn, ('local',0)))
+    reader = threading.Thread(target=inspect)
+    try:
+        client.sendall(pack_frame(TYPE_RESULT_HELLO,0,0,0,encode_json({'schema':'operator.result_hello.v1','auth_token':'secret'})))
+        promoter.start()
+        assert sent.wait(3)
+        assert read_frame(client).frame_type == TYPE_RESULT_WELCOME
+        reader.start(); assert read_started.wait(3)
+        # Old implementation returns False here; correct promotion synchronizes
+        # the reader until the acknowledged connection has been installed.
+        read_done.wait(0.1)
+        release.set()
+        promoter.join(3); reader.join(3)
+        assert not promoter.is_alive() and not reader.is_alive()
+        assert observed == [True]
+    finally:
+        release.set()
+        if promoter.ident: promoter.join(3)
+        if reader.ident: reader.join(3)
+        channel.close(); server.close(); client.close()

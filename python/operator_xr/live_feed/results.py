@@ -176,7 +176,9 @@ class ResultChannel:
 
     @property
     def connected(self) -> bool:
-        return self._connected.is_set()
+        # A received welcome must observe the completed connection promotion.
+        with self._lock:
+            return self._connected.is_set()
 
     def start(self) -> None:
         if not self.enabled:
@@ -351,22 +353,20 @@ class ResultChannel:
                         "server_instance_id": self.server_instance_id,
                     }
                 )
-                try:
-                    conn.sendall(pack_frame(TYPE_RESULT_WELCOME, 0, 0, 0, welcome))
-                except OSError as error:
-                    self._log(
-                        f"result welcome failed {peer[0]}:{peer[1]}: {error}"
-                    )
-                    return
                 with self._lock:
                     if self._stop.is_set() or conn not in self._pending_conns:
+                        return
+                    try:
+                        conn.sendall(pack_frame(TYPE_RESULT_WELCOME, 0, 0, 0, welcome))
+                    except OSError as error:
+                        self._log(f"result welcome failed {peer[0]}:{peer[1]}: {error}")
                         return
                     self._pending_conns.remove(conn)
                     self._close_conn_locked()
                     self._conn = conn
                     self.accepted_count += 1
                     installed = True
-                self._connected.set()
+                    self._connected.set()
                 self._log(f"result accepted {peer[0]}:{peer[1]}")
                 if self.on_client_connected is not None:
                     try:

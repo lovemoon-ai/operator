@@ -1,0 +1,86 @@
+{
+  "apk_status": "NOT BUILT: release QA gate not passed",
+  "artifacts": {
+    "operator-xr-cpp-linux-aarch64.tar.gz": {
+      "bytes": 2907818,
+      "file": "operator-xr-cpp-linux-aarch64.tar.gz",
+      "sha256": "b4ce20ff716bd7e02be2833f46a67c8453e8a534f500f3c246a1810bf43faec1"
+    },
+    "operator-xr-cpp-linux-x86_64.tar.gz": {
+      "bytes": 2986169,
+      "file": "operator-xr-cpp-linux-x86_64.tar.gz",
+      "sha256": "0b9bdaad3dab4e0c06a4a805aa976fd6cbda398479f14f466ccaa56a43fac35d"
+    },
+    "operator-xr-session-linux-aarch64": {
+      "bytes": 1905552,
+      "file": "operator-xr-session-linux-aarch64",
+      "sha256": "7debd85c308f729a8bc5172626e6fd824a3b5b7d648d0960332de9b320519cee"
+    },
+    "operator-xr-session-linux-x86_64": {
+      "bytes": 2053480,
+      "file": "operator-xr-session-linux-x86_64",
+      "sha256": "c3d52ec33d8325ee54f5baf5770de4f7384b8c3abf54b3e7fc77868824f6855c"
+    },
+    "operator-xr-source-5251080.tar.gz": {
+      "bytes": 2773163,
+      "file": "operator-xr-source-5251080.tar.gz",
+      "sha256": "0b102ccffd6cb575482d17622a6d2bf68d720660e857b98f510d3914c52ea30c"
+    },
+    "operator_xr-1.0.0-cp39-abi3-manylinux_2_34_x86_64.whl": {
+      "bytes": 1636048,
+      "file": "operator_xr-1.0.0-cp39-abi3-manylinux_2_34_x86_64.whl",
+      "sha256": "e3ef739b575098aa5a2f22455d46a51c2dbadc44b32511d8d6dd4776ceeb689d"
+    },
+    "operator_xr-1.0.0-cp39-abi3-manylinux_2_39_aarch64.whl": {
+      "bytes": 1604067,
+      "file": "operator_xr-1.0.0-cp39-abi3-manylinux_2_39_aarch64.whl",
+      "sha256": "91685bca9f93de7577394f151432da216c73993e452187b64cc5c72de05507b6"
+    }
+  },
+  "blueprint_spec_sha256": "0ce60d8ad3b736adb55b98b56a7be0bc30ca901d5a03996d4e254f007077bc09",
+  "channel": "candidate",
+  "distributions": {
+    "cpp": {
+      "c_abi_package": "operator-xr-c",
+      "cmake_package": "OperatorXR",
+      "cmake_target": "OperatorXR::operator_xr",
+      "library": "operator_xr",
+      "package": "operator-xr"
+    },
+    "python": {
+      "module": "operator_xr",
+      "package": "operator-xr"
+    },
+    "rust": {
+      "crate": "operator_xr",
+      "package": "operator-xr"
+    }
+  },
+  "integration_baseline": "005b4ce864bcecb35e93604c8222ae2b084d2b8e",
+  "media_protocol": "OLCP v1",
+  "protocol_and_spec_files": {
+    "rust/crates/teleop-protocol/src/adapter.rs": "046c1260e56352cc1e64ad7f58018d7ec08f9d63c4b2c1873e31a0cb5748de9f",
+    "rust/crates/teleop-protocol/src/blueprint.rs": "03a9aae0a89e6a2ebbfc9bda460ee660444a34cfd2836132ad0c61a2825b1c3e",
+    "rust/crates/teleop-protocol/src/blueprint_spec.rs": "53b123de0083c12a282dc348a3513c6074d3670695cd7eb39efe482833742900",
+    "rust/crates/teleop-protocol/src/descriptor.rs": "68cd7c9a4a221cef8d6dfc3db8a85223db7537a63fd54843c3c42a98544c3823",
+    "rust/crates/teleop-protocol/src/lib.rs": "b5a4e83e684cfbb997c9e7bf8721b2f47bdf4db6146cb166cf8e5fdea2468ac2",
+    "rust/crates/teleop-protocol/src/streams.rs": "5e356f5001a188090733304c1f0690a604a1227305a6eb83688f22ebbfd90a8a",
+    "rust/crates/teleop-protocol/src/transport.rs": "b97adb1b789a72a46b771ebadb2800bd13d11ee11fbd41fc9cb6225c82d7d625",
+    "rust/crates/teleop-protocol/src/wire.rs": "e9cff4004a05610f5a35b3fa0e5c702a4cbbd30eed56db0fc362191854f3c7a4",
+    "rust/crates/teleop-protocol/src/xr_state.rs": "69b533555ccad1a769326d63f28357a37bd60674eca3a778c8e7995a34b45f48",
+    "specs/blueprint/v1.json": "b06097d683956f7879942b1a17bb06683853e2adf020a8315bfe11acd090aa78"
+  },
+  "publishable": false,
+  "release_requirements": [
+    "passing same-version QA report",
+    "Pico/Quest APK hashes",
+    "physical headset and robot verification",
+    "upstream immutable commit/tag",
+    "all platform artifacts and install checks"
+  ],
+  "repository": "https://github.com/lovemoon-ai/operator",
+  "schema": "operator.sdk_candidate.v1",
+  "source_commit": "525108070c3a68e5c91e5b2d639f29b738528cdf",
+  "version": "1.0.0",
+  "xr_state_schema_version": 1
+}

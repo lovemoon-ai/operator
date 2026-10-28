@@ -26,13 +26,25 @@ signal streams_control_received(control: Dictionary)
 signal video_packet_received(packet: Dictionary)
 signal video_connected()
 signal video_disconnected(retrying: bool)
-signal video_connection_failed(reason: String)
+signal video_connection_failed(reason: String, retrying: bool)
+## Wired (USB) link only: the descriptor offers no TCP video endpoint, so no
+## video is started. The control session is unaffected.
+signal video_unavailable(reason: String)
 
 const DEFAULT_TELEMETRY_PORT := 63903
+## Wired (USB, `adb reverse`) link: telemetry always uses this TCP port,
+## whatever control port the operator configured.
+const USB_TELEMETRY_PORT := 63903
 const TELEMETRY_PORT_OFFSET := 2
 const TELEMETRY_RETRY_DELAY_SEC := 1.0
 const VIDEO_RECONNECT_DELAY_SEC := 0.5
 const DEFAULT_VIDEO_PORT := 12345
+## A `transport: auto` feed that has not delivered a single UDP datagram
+## within this window (firewall, AP client isolation, NAT) reconnects on TCP.
+const UDP_AUTO_FALLBACK_SEC := 3.0
+## Descriptor video comes from the ctrl host, whose clock RobotClockSync
+## tracks, so the view may drop frames that are already this old on arrival.
+const STALE_FRAME_MAX_AGE_MS := 150.0
 
 ## ctrl transport (the scene-owned TcpHandler; typed as Node like the mode's
 ## own reference so tests can inject a transport double).
@@ -54,14 +66,27 @@ var active := false
 var endpoint_lookup := Callable()
 var active_telemetry_port := DEFAULT_TELEMETRY_PORT
 var active_video_transport := "tcp"
-## () -> bool. When set and it returns true, the mode connected a video
+## (reconnecting: bool) -> bool. A video-only retry preserves presentation.
+## When set and it returns true, the mode connected a video
 ## endpoint pinned in settings ("Connect video") and the descriptor feed is
 ## not used.
 var video_override := Callable()
+## Wired (USB) link policy. When true the session talks to loopback only:
+## telemetry is pinned to USB_TELEMETRY_PORT, video uses only the descriptor's
+## TCP port (never UDP, never the discovery announcement, never the manual
+## "Connect video" override), and LAN discovery events are ignored.
+var usb_link := false
 
 var _last_video_feed: Dictionary = {}
 var _telemetry_retry_remaining := 0.0
 var _video_retry_remaining := -1.0
+## Seconds left before an unanswered `auto` UDP stream falls back to TCP;
+## negative when no probe is pending.
+var _udp_probe_remaining := -1.0
+var _udp_probe_baseline_bytes := 0
+## "ip:udp_port" endpoints whose `auto` UDP stream fell back in this ctrl
+## session; they stay on TCP until the ctrl connection is re-established.
+var _udp_fallback_endpoints: Dictionary = {}
 
 
 ## Builds the session's channel nodes. `ctrl` is the scene's command
@@ -122,6 +147,7 @@ func setup(ctrl: TcpHandler) -> void:
 func _process(delta: float) -> void:
 	_tick_telemetry_reconnect(delta)
 	_tick_video_reconnect(delta)
+	_tick_udp_auto_probe(delta)
 
 
 func host() -> String:
@@ -148,6 +174,8 @@ func prepare_endpoint(ip: String, pose_port: int) -> void:
 
 
 func telemetry_port_for(ip: String, pose_port: int) -> int:
+	if usb_link:
+		return USB_TELEMETRY_PORT
 	var info := _lookup(ip, pose_port)
 	var discovered_port := int(info.get("telemetry_port", 0))
 	if discovered_port > 0 and discovered_port <= 65535:
@@ -171,6 +199,8 @@ func send_streams_status(status: Dictionary) -> Error:
 ## Discovery saw (ip, pose_port) again; when it is this session's peer, follow
 ## a changed telemetry port and re-establish media.
 func on_endpoint_discovered(ip: String, pose_port: int, telemetry_port: int) -> void:
+	if usb_link:
+		return
 	if not is_connected_to_host() or host() != ip or port() != pose_port:
 		return
 	active_telemetry_port = telemetry_port
@@ -180,6 +210,8 @@ func on_endpoint_discovered(ip: String, pose_port: int, telemetry_port: int) -> 
 
 ## Discovery lost (ip, pose_port): drop this session's media if it was ours.
 func on_endpoint_lost(ip: String, pose_port: int) -> void:
+	if usb_link:
+		return
 	if not is_connected_to_host() or host() != ip or port() != pose_port:
 		return
 	if video_tcp_handler.is_connected_to_robot():
@@ -226,12 +258,20 @@ func _on_connected() -> void:
 	session.on_connected()
 	connected.emit()
 	connect_telemetry(host())
-	connect_video(host(), port())
+	# The wired link takes its video port from this session's descriptor only;
+	# `_on_device_connected` connects video once it arrives.
+	if not usb_link:
+		connect_video(host(), port())
 	if clock_sync:
 		clock_sync.start()
 
 
 func _on_disconnected() -> void:
+	_udp_fallback_endpoints.clear()
+	if usb_link:
+		# A reconnected wired session must adopt its own descriptor's feed,
+		# never the previous session's port.
+		_last_video_feed = {}
 	disconnect_media()
 	session.on_disconnected()
 	if clock_sync:
@@ -335,21 +375,33 @@ static func extract_primary_video_feed(descriptor: Dictionary) -> Dictionary:
 	return {}
 
 
-## [issue 005 / item 1+2] Transport for the negotiated video feed.
-static func select_video_transport(feed: Dictionary) -> String:
+## Transport for the negotiated video feed. `udp` is strict; `auto` prefers
+## UDP but uses TCP for loopback hosts (`adb reverse` forwards TCP only) and
+## for endpoints that already fell back in this session.
+static func select_video_transport(
+	feed: Dictionary, ip: String = "", udp_fell_back: bool = false
+) -> String:
 	var transport := str(feed.get("transport", "tcp")).to_lower()
 	var udp_port := int(feed.get("udp_port", 0))
 	if transport == "udp" and udp_port > 0:
 		return "udp"
-	if transport == "auto" and udp_port > 0:
+	if transport == "auto" and udp_port > 0 and not udp_fell_back and not is_loopback_host(ip):
 		return "udp"
 	return "tcp"
 
 
+static func is_loopback_host(ip: String) -> bool:
+	var host_name := ip.strip_edges().to_lower()
+	return host_name == "localhost" or host_name == "::1" or host_name.begins_with("127.")
+
+
 ## Connects the operator timed-video stream for (ip, pose_port): a pinned
 ## manual endpoint wins, else the descriptor feed, else discovery's port.
-func connect_video(ip: String, pose_port: int = 0) -> void:
-	if video_override.is_valid() and bool(video_override.call()):
+func connect_video(ip: String, pose_port: int = 0, reconnecting: bool = false) -> void:
+	if usb_link:
+		_connect_usb_video(ip)
+		return
+	if video_override.is_valid() and bool(video_override.call(reconnecting)):
 		return
 	if ip.is_empty():
 		return
@@ -361,8 +413,10 @@ func connect_video(ip: String, pose_port: int = 0) -> void:
 		tcp_port = int(info.get("video_port", tcp_port))
 	if int(_last_video_feed.get("port", 0)) > 0:
 		tcp_port = int(_last_video_feed["port"])
-	var transport := select_video_transport(_last_video_feed)
 	var udp_port := int(_last_video_feed.get("udp_port", 0))
+	var transport := select_video_transport(
+		_last_video_feed, ip, _udp_fallback_endpoints.has("%s:%d" % [ip, udp_port])
+	)
 
 	# Already pointed at the right host+port: don't churn the connection —
 	# that flushes decoder state.
@@ -386,6 +440,7 @@ func connect_video(ip: String, pose_port: int = 0) -> void:
 			return
 
 	# Never run both transports at once or we'd see duplicate frames.
+	_udp_probe_remaining = -1.0
 	video_tcp_handler.disconnect_from_robot()
 	video_udp_handler.disconnect_from_robot()
 
@@ -396,11 +451,17 @@ func connect_video(ip: String, pose_port: int = 0) -> void:
 	var configure_arg: Dictionary = {}
 	if not _last_video_feed.is_empty():
 		configure_arg = {"video_feeds": [_last_video_feed]}
+	_set_stale_frame_drop(true)
 	if transport == "udp":
 		print("[Operator] Connecting video stream (UDP) to %s:%d" % [ip, udp_port])
 		active_video_transport = "udp"
 		configure_video_from_descriptor(configure_arg)
+		if video_udp_handler.has_method("set_codec"):
+			video_udp_handler.call("set_codec", str(_last_video_feed.get("codec", "h264")))
 		video_udp_handler.connect_to_video_stream(ip, udp_port)
+		if str(_last_video_feed.get("transport", "")).to_lower() == "auto":
+			_udp_probe_remaining = UDP_AUTO_FALLBACK_SEC
+			_udp_probe_baseline_bytes = _udp_received_bytes()
 		if video_view and video_view.has_method("set_packet_source"):
 			video_view.set_packet_source(video_udp_handler)
 	else:
@@ -410,6 +471,53 @@ func connect_video(ip: String, pose_port: int = 0) -> void:
 		video_tcp_handler.connect_to_video_stream(ip, tcp_port)
 		if video_view and video_view.has_method("set_packet_source"):
 			video_view.set_packet_source(video_tcp_handler)
+
+
+## TCP port the wired link may use for `feed`, or 0 when the feed has none.
+## A strict `udp` feed has no TCP endpoint to tunnel through `adb reverse`.
+static func usb_video_tcp_port(feed: Dictionary) -> int:
+	if feed.is_empty():
+		return 0
+	var transport := str(feed.get("transport", "tcp")).to_lower()
+	if transport == "udp":
+		return 0
+	var tcp_port := int(feed.get("port", 0))
+	return tcp_port if tcp_port > 0 and tcp_port <= 65535 else 0
+
+
+## Wired link video: the control peer (loopback) and the descriptor's TCP
+## port, nothing else. Without one the stream is reported unavailable rather
+## than guessed, sent over UDP, or routed to a LAN address.
+func _connect_usb_video(ip: String) -> void:
+	if ip.is_empty():
+		return
+	var tcp_port := usb_video_tcp_port(_last_video_feed)
+	if tcp_port <= 0:
+		_udp_probe_remaining = -1.0
+		video_tcp_handler.disconnect_from_robot()
+		video_udp_handler.disconnect_from_robot()
+		active_video_transport = ""
+		var reason := "descriptor offers no TCP video port"
+		print("[Operator] USB video unavailable: %s" % reason)
+		video_unavailable.emit(reason)
+		return
+	video_udp_handler.disconnect_from_robot()
+	if (
+		video_tcp_handler.is_connected_to_robot()
+		and video_tcp_handler.get_host() == ip
+		and video_tcp_handler.get_port() == tcp_port
+	):
+		active_video_transport = "tcp"
+		return
+	_udp_probe_remaining = -1.0
+	video_tcp_handler.disconnect_from_robot()
+	_set_stale_frame_drop(true)
+	print("[Operator] Connecting USB video stream (TCP) to %s:%d" % [ip, tcp_port])
+	active_video_transport = "tcp"
+	configure_video_from_descriptor({"video_feeds": [_last_video_feed]})
+	video_tcp_handler.connect_to_video_stream(ip, tcp_port)
+	if video_view and video_view.has_method("set_packet_source"):
+		video_view.set_packet_source(video_tcp_handler)
 
 
 ## Connects operator timed video to an endpoint from settings
@@ -423,6 +531,7 @@ func connect_manual_video(options: Dictionary) -> void:
 		"codec": "h264",
 		"stereo": bool(options.get("video_sbs", false)),
 	}
+	_udp_probe_remaining = -1.0
 	video_udp_handler.disconnect_from_robot()
 	# Disconnect before configuring: disconnect_from_robot() emits
 	# disconnected_from_server synchronously, and a disconnect handler clears
@@ -430,6 +539,9 @@ func connect_manual_video(options: Dictionary) -> void:
 	video_tcp_handler.disconnect_from_robot()
 	if video_view and video_view.has_method("configure_video_stream"):
 		video_view.configure_video_stream(feed)
+	# A pinned endpoint may be another machine; the ctrl clock offset does not
+	# apply to its send stamps.
+	_set_stale_frame_drop(false)
 	active_video_transport = "tcp"
 	if video_view and video_view.has_method("set_packet_source"):
 		video_view.set_packet_source(video_tcp_handler)
@@ -439,6 +551,8 @@ func connect_manual_video(options: Dictionary) -> void:
 ## Stops operator timed video (another transport, e.g. XRoboToolkit FPV,
 ## takes the decoder over).
 func release_video() -> void:
+	_udp_probe_remaining = -1.0
+	_set_stale_frame_drop(false)
 	video_tcp_handler.disconnect_from_robot()
 	video_udp_handler.disconnect_from_robot()
 	active_video_transport = ""
@@ -463,8 +577,8 @@ func _on_video_disconnected() -> void:
 
 func _on_video_connection_failed(reason: String) -> void:
 	print("[Operator] Video connection failed: %s" % reason)
-	_schedule_video_reconnect()
-	video_connection_failed.emit(reason)
+	var retrying := _schedule_video_reconnect()
+	video_connection_failed.emit(reason, retrying)
 
 
 func _schedule_video_reconnect() -> bool:
@@ -493,7 +607,42 @@ func _tick_video_reconnect(delta: float) -> void:
 		return
 	_video_retry_remaining = -1.0
 	print("[Operator] Reconnecting latest-frame video stream")
-	connect_video(host(), port())
+	connect_video(host(), port(), true)
+
+
+func _set_stale_frame_drop(enabled: bool) -> void:
+	if video_view and video_view.has_method("set_stale_frame_drop"):
+		video_view.call("set_stale_frame_drop", enabled, STALE_FRAME_MAX_AGE_MS)
+
+
+func _udp_received_bytes() -> int:
+	if video_udp_handler == null or not video_udp_handler.has_method("get_total_received_bytes"):
+		return 0
+	return int(video_udp_handler.call("get_total_received_bytes"))
+
+
+## An `auto` UDP stream that stays silent falls back to TCP for this session.
+func _tick_udp_auto_probe(delta: float) -> void:
+	if _udp_probe_remaining < 0.0:
+		return
+	if active_video_transport != "udp" or not bool(video_udp_handler.call("is_connected_to_robot")):
+		_udp_probe_remaining = -1.0
+		return
+	if _udp_received_bytes() > _udp_probe_baseline_bytes:
+		_udp_probe_remaining = -1.0
+		return
+	_udp_probe_remaining -= maxf(delta, 0.0)
+	if _udp_probe_remaining > 0.0:
+		return
+	_udp_probe_remaining = -1.0
+	var ip := str(video_udp_handler.call("get_host"))
+	var udp_port := int(video_udp_handler.call("get_port"))
+	_udp_fallback_endpoints["%s:%d" % [ip, udp_port]] = true
+	print(
+		"[Operator] No UDP video from %s:%d within %.1fs; falling back to TCP"
+		% [ip, udp_port, UDP_AUTO_FALLBACK_SEC]
+	)
+	connect_video(ip, port())
 
 
 func _lookup(ip: String, pose_port: int) -> Dictionary:

@@ -101,7 +101,7 @@ and `media_down`, never `SensorFrame`s.
 | `components/sinks/` (RefCounted) | `live_push_sink.gd` (OLCP `media_up`), `xr_state_sink.gd` (XrStateFrame encoder) alongside `sinks/spatialmp4`, `sinks/upload`, `sinks/robot_control` |
 | `components/views/` (Node3D) | `dense_map_view.gd`, mounted under a Blueprint `dense_map` external view or as the ingest minimap |
 | `components/permissions/` (RefCounted) | `permission_table.gd` (category to policy, grants remembered per host and declaration hash), `stream_planner.gd` (declaration x local limits x permission x advertised capability), `endpoint_registry.gd`, `endpoint_verifier.gd` |
-| `session/` | `host_session.gd` (1:1; the only place ctrl commands are sent and received), `host_discovery.gd`, `ingest_session.gd` (N:1) |
+| `session/` | `host_session.gd` (1:1; the only place ctrl commands are sent and received), `host_discovery.gd`, `usb_link_session.gd` (wired-link connection intent and retry owner), `ingest_session.gd` (N:1) |
 
 Declarations and permissions only enter `StreamPlanner`; it only decides what
 to connect and never touches data.
@@ -149,6 +149,162 @@ exactly or capture is rejected. No product model, codename, or device serial is
 used to select a camera profile, so the same `Pico` export is shared by PICO
 headsets with different camera shapes.
 
+## XR display and xr_state cadence
+
+Teleop Settings -> Display offers **XR Frame Rate** (72 / 90 / 120 Hz,
+default 72). `XRFrameRate` is an app-wide autoload: it reads
+`settings.xr_frame_rate_hz` from the existing `user://teleop_settings.cfg`,
+applies it after OpenXR session startup, and retains the preference across
+mode changes. A choice saves immediately and preserves the connected endpoint
+and other preferences. Startup uses the saved rate even without opening Settings.
+
+The runtime's `OpenXRInterface.get_available_display_refresh_rates()` is the
+capability authority; unsupported buttons are disabled and grey with
+“Not supported on this device” / “本设备不支持”. No product/serial allowlist
+invents a supported mode. Empty enumeration disables all choices and reports
+that the refresh-rate extension is unavailable. The UI separately shows the
+selected rate and the actual `display_refresh_rate` readback, including failed
+switches and system reductions. It observes `refresh_rate_changed` and polls
+once per second so a missing event cannot leave the effective value stale.
+
+Godot 4.5.1 supplies the `XR_FB_display_refresh_rate` API wrapper in the engine;
+godotopenxrvendors and the custom PICO tracking plugin do not need a second
+refresh-rate implementation. Enumeration, requests and readback still depend on
+the active vendor runtime exposing that extension. Neither Android's
+`dumpsys display` modes nor a loader/plugin version proves the session's
+OpenXR extension support. The attached A9210's reported Android 60–90 Hz range
+is preliminary evidence only. The initial session probe on that device
+(5.15.5, runtime 2.2.0, c60d3b2 APK) confirmed `FB_display_refresh_rate=true`,
+but enumerated only `[72.0]` and read back 72 Hz. A later boot/session probe
+with the same app implementation enumerated `[72.0, 90.0]`; 90 therefore
+becomes selectable while 120 remains disabled. In that later session, 72 Hz
+was applied and cross-checked against Android's active display mode. A
+preliminary uninterrupted 745-packet head/controller/hand trace measured
+71.74 Hz (source interval p5/p50/p95: 12.59/13.94/15.01 ms), with no frame-ID
+gaps. This approximately 10-second segment is not a completed 30-second
+72/90/body acceptance run.
+This is a session capability restriction, not proof that the hardware cannot
+run at 90 Hz. Godot forwards `xrEnumerateDisplayRefreshRatesFB` without filtering;
+neither the project's frame settings nor XR Tools' default target of 0 creates
+that single-rate list.
+
+A follow-up comparison inspected the local XRoboToolkit PICO 1.1.1 APK and its
+[tagged source](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client/tree/v1.1.1).
+It uses Unity's PICO XR Platform 3.1.2 backend (`PxrPlatform` pre-init), whereas
+Operator uses OpenXR. Its `FPSDisplay.UpdateTime()` is called in the tracking
+socket-send loop (`TcpHandler.cs`), so the app's FPS label measures tracking
+send intervals rather than reading the display rate. Both apps enable
+passthrough; this weakens a blanket explanation based on passthrough alone.
+No explicit 90 Hz request was found in the inspected XRoboToolkit app scripts;
+its SDK display-frequency setting and manifest `display_rate` are both 0.
+
+Offline inspection of a cached PICO OpenXR runtime 2.2.0 native binary found
+that enumeration and requests share a session refresh-rate cap. Session creation
+copies this from the runtime's `sdk_refreshRate` configuration-service value
+(`sdk`, type 3). A cap of 0 enumerates only 72; a cap of 90 includes 72 and 90.
+Thus this cached runtime can hide 90 even when the physical display supports it,
+and requesting 90 directly does not bypass the same cap. This is a strong
+configuration-policy lead, not a verified fix: the cached runtime has version
+code 200200709; the later installed runtime is version code 200201366, despite
+both reporting 2.2.0. Their arm64 library hashes differ. The cached cap behavior
+therefore cannot establish the installed runtime's restriction, and the live
+`sdk_refreshRate` value remains unmeasured. The live log's separate per-package performance
+configuration was absent (`refreshRate 0`); that field must not be assumed to
+be identical to the SDK cap.
+
+Next device checks must compare actual display readback against tracking packet
+rate in both apps and inspect SDK and package performance configuration if 90
+is hidden again. The first run lost ADB when USB switched to Mass Storage;
+the resumed run restored ADB and obtained the preliminary trace above. Full
+72/90 cadence, restart persistence and physical body freshness still require
+an uninterrupted focused capture. A system/app-list launch can replace the
+ADB test intent and its explicit localhost endpoint; verify the test-start
+marker and diagnostic descriptor before treating a capture as acceptance. Extension-unavailable devices
+keep their actual render cadence and do not pretend a 72 Hz request succeeded.
+See [Godot's OpenXRInterface API](https://docs.godotengine.org/en/4.5/classes/class_openxrinterface.html)
+and [the OpenXR refresh-rate contract](https://registry.khronos.org/OpenXR/specs/1.0/man/html/XR_FB_display_refresh_rate.html).
+
+`XrStateSender` attempts one complete atomic snapshot per distinct render
+frame (guarded by `Engine.get_process_frames()`), without a time accumulator.
+SDK `xr_stream.rate_hz` remains accepted and logged as a legacy advisory hint;
+it does not schedule sending. The source enables `tracking_every_frame`:
+head/controllers/hands/body/motion are sampled afresh in that same tick.
+Tracking readiness, interlocks, requested-stream filtering and timestamp
+semantics are unchanged: predicted display time mapped to Godot ticks when
+available, with the existing sampling-time fallback. Native locate at a fresh
+predicted time can still return unchanged physical sensor data.
+
+There is no protocol field addition: v1 frame shape, SDK descriptor and
+Rust/Python readers remain compatible. Actual display rate is visible in UI
+and `[XRFrameRate]` logs; source and receipt intervals can be measured from
+raw frames. TCP's existing latest-only backpressure policy can replace an
+unsent snapshot. SDK watch/consumer readers can also skip samples. “One attempt
+per render frame” therefore cannot promise lossless delivery under overload.
+
+The shared source defaults to its prior 30 Hz body/motion cache for other
+consumers. XRoboToolkit's 72 Hz tracking and 72 Hz body settings, legacy
+CommandSender/RobotControlSink/PoseSender gates, Inside retargeting and VR pose
+60 Hz limits, video/camera clocks, MP4 controller/body 30 Hz, motion 90 Hz
+limits and native hand 60 Hz clocks are unchanged. A higher display rate naturally raises render-driven
+work; independent recording/video rates are not rewritten.
+
+### Device acceptance after explicit approval
+
+Do not install or launch on a shared headset before the user approves it.
+Keep source SHA, APK SHA256 and logs together. For the attached PICO serial
+`PA9410MGL5160902G`, install with `adb -s SERIAL install --no-incremental APK`
+only after approval. No robot or robot driver is needed.
+
+1. Open Teleop Settings -> Display. Record the active OpenXR enumeration;
+   verify every unoffered mode is grey with “本设备不支持” (the initial A9210
+   probe offered only 72, so 90/120 were unoffered). Record the readback in
+   `[XRFrameRate]` logs. Select 72, then 90 only if it is offered;
+   verify “实际生效” reads 72/90 and cross-check read-only `dumpsys display`.
+   Force-stop/relaunch after each selection to verify persistence. Test a failed
+   switch/system reduction when the runtime permits it; UI must show readback.
+2. Connect to a diagnostics-only SDK host requesting head/controllers/hands/body
+   (with no robot adapter); calibrate and confirm PICO tracking normally. Record
+   at least 30 seconds of **every raw TCP XrStateFrame** before SDK latest-only
+   publication, with host monotonic receipt timestamps. Also retain pcap and
+   logcat. Repeat in motion-only mode: the existing PICO body-priority contract
+   intentionally suppresses standalone motion trackers while body mode owns them.
+3. Save JSONL rows `{"frame": <wire dict>, "receipt_monotonic_ns": <host time>}`.
+   Run `python3 scripts/xr_frame_rate_report.py trace.jsonl`. Review source and
+   receipt interval p5/p50/p95: roughly 13.89 ms at 72 and 11.11 ms at 90;
+   look for frame-ID gaps and a long-tail mode at multiples of these intervals.
+   Source intervals isolate sampling cadence; receipt intervals include network
+   jitter. A zero gap count and source intervals at one display period provide
+   the evidence for no missing outgoing render samples in that trace.
+4. During deliberate body motion, review body sample-clock intervals, geometric
+   change Hz and exact identical-position ratio across adjacent consecutive IDs
+   with matching joint sets. Unknown/missing/gapped pairs are reported separately.
+   Geometry repeats while every-frame sample clocks advance can indicate native
+   tracking cadence, but stillness/quantization also cause repeats; timestamps
+   alone do not certify physical sensor freshness. The change-Hz denominator is
+   source duration, matching the reference-rate-report transition convention.
+5. Run `cicd/xr_module_harness.sh --platform pico --suite teleop.frame_rate`
+   and `--suite teleop.compatibility --case teleop.xr_tracking_source` after
+   approval (the latter includes source sampling regression cases). These two
+   cases passed on the attached PICO with the c60d3b2 Test APK.
+   `cicd/xr_frame_rate_probe.py` waits for the headset's first complete command
+   before opening the SDK connection, so time spent paused behind a system
+   screen does not consume the SDK's five-second Hello deadline. A six-second
+   delayed-Hello test against the real SDK verified this path.
+   The probe places a raw TCP tap ahead of the actual
+   Python SDK, records complete packets with host receipt clocks, and never
+   configures a robot adapter. Forward only its diagnostic port 34821 via adb.
+   Run the `teleop.frame_rate_live` suite with explicit
+   `operator.teleop.host=127.0.0.1`, `operator.teleop.port=34821` and
+   `operator.teleop.protocol=operator` intent extras. It starts the real
+   Teleop/OpenXR scene, presses the production settings buttons, captures the
+   settings viewport and compares queued snapshots with rendered ticks for
+   30 seconds per offered 72/90 mode. Unsupported modes are logged as not
+   tested. The live test requires a focused session and an accepted SDK
+   descriptor, and rejects windows interrupted by a system pause. Then launch
+   `teleop.frame_rate_restart` in a new process with the
+   same extras to verify the saved selection and actual readback. These tests run on the device; no desktop
+   headless XR runtime is used. Quest 120 Hz needs a separate real Quest check.
+
 ## UI Pointer Ownership
 
 `OperatorInteraction` selects the UI input source and supplies the same
@@ -192,7 +348,19 @@ proof that a ray was actually displayed.
 The settings page has one `Robot Control` group. Its first row picks the
 type — `Inside` or `Outside` — and only that side's settings are shown: the
 robot picker and retargeting backend for Inside, or discovery, address, and
-connection state for Outside.
+connection state for Outside. The Inside/Outside, Protocol and WiFi/USB rows
+stay on the page but are shown only when their switch in the `Startup` group
+is on (`show_scope_choice`, `show_protocol_choice`, `show_link_choice`, all off
+by default, saved when flipped). A hidden row fixes its value to Outside,
+Operator and WiFi; switching it off again applies that value to the form.
+
+The `Startup` group of Teleop and of Ego capture also offers "open directly
+(hide launcher)". It is an app-level preference
+(`scripts/app/launcher/startup_preferences.gd`, `user://operator_startup.cfg`)
+so only one mode holds it and the launcher can read it before loading a mode.
+While a mode holds it, every launcher visit opens that mode (an explicit
+automation/test request still wins), and that mode's settings Back is
+relabelled "Exit app" and quits instead of returning to the launcher.
 
 The discovered-host list belongs to one wire protocol at a time. A host only
 answers the protocol its beacon announced, so choosing a protocol re-lists the
@@ -223,6 +391,43 @@ Blueprint widgets are suspended and the Revo2 palm unlock re-locks while the
 page is open. The bottom action closes the page and saves display
 preferences, never the endpoint: launch auto-connect only targets an endpoint
 that `Connect` saved.
+
+### Outside Robot wired (USB) link
+
+Outside settings offer `WiFi` (the original discovery/address behaviour) and
+`Wired (USB)`, persisted by `Connect` as `link=wifi|usb` in
+`teleop_settings.cfg`. A config without `link`, and a fresh install, stay on
+WiFi; nothing is inferred from a loopback address. The saved `ip`/`port`/
+`protocol` always describe the WiFi target; USB keeps its own `usb_port`
+(default 63901), so switching links never overwrites the WiFi endpoint.
+
+USB resolves to `127.0.0.1:<usb_port>` with the Operator protocol (the page
+locks the protocol row and says so; XRoboToolkit and Inside Robot have no USB
+path). The robot side owns adb, device selection and every `adb reverse`
+mapping (control port, TCP 63903, the descriptor's TCP video port); the app
+never runs adb. A confirmed USB link skips the discovery window, the
+confirmation prompt and `show_on_launch`; discovery and old launch timers can
+never retarget it. `HostSession.usb_link` pins telemetry to TCP 63903 and video
+to the descriptor's TCP port on loopback: no UDP, no discovery port, no manual
+video override; a feed without a TCP port is reported unavailable.
+
+`UsbLinkSession` is the single owner of the USB connection intent: the first
+attempt is immediate, then failures, timeouts and drops retry after 1 s, 2 s,
+then 3 s (cap) with no attempt limit, one attempt and one timer at a time. An
+open socket is only "connecting" (adb accepts it even when nothing listens);
+the back-off resets when the DeviceDescriptor is accepted. A socket without a
+handshake is dropped after the single-attempt budget (10 s). Operator
+`Disconnect` pauses the intent until `Connect`; switching link, scope,
+protocol or port, and Teleop exit cancel it. Retries go through the ordinary
+connect path but never call `rearm_tracking()`: only an explicit Connect or the
+launch start releases the tracking latch. A tracking interlock cancels the USB
+intent and its pending retry, so the settings page offers Connect after calibration
+instead of reconnecting under the latch and showing Connected without frames.
+The existing disconnect
+freeze/clear and per-descriptor control-mode reset still apply. The local
+state ("USB wired · waiting/connecting/retrying/connected/disconnected") is
+shown in the settings status and as a local notice on the session status bar,
+which needs no video frame and yields to host-published status.
 
 `Display` options are the live view rather than a staged form, so each applies
 and persists the moment it is flipped. `Show VR Pose` renders the canonical
@@ -324,7 +529,13 @@ to render a menu.
 
 Video transport is descriptor-driven. TCP is the default and supports USB
 `adb reverse`; UDP is selected when the descriptor advertises a usable UDP
-port and `transport` is `udp` or `auto`.
+port and `transport` is `udp` or `auto`. `auto` stays on TCP for loopback
+hosts and falls back to TCP when UDP stays silent for 3 s. `UdpVideoHandler`
+emits only complete access units and holds inter frames after a loss until
+the next keyframe (`claw/architecture/video-transport.md`). For descriptor
+video from the ctrl host, `LiveVideoView`'s stale-frame gate drops access
+units that are older than 150 ms on arrival (clock-sync corrected) and resumes
+at the next keyframe, so a TCP backlog after a stall is never replayed.
 
 The Teleop settings surface also exposes an independent `Video` group. It can
 connect directly to Operator timed H.264 at a configured host/port, or select
@@ -393,6 +604,133 @@ quaternion and maps PICO's right system/select action to legacy `menuButton`.
 The Inside profile registry is deliberately not consulted by Outside Robot.
 This prevents a headset release from becoming the compatibility gate for a new
 real robot or outside simulator.
+
+### Teleop status independent of video
+
+`TeleopStatusView` (`scripts/ui/teleop_status_view.gd`) is owned by the Teleop
+scene under the XR origin, alongside `LiveVideoView`. It owns one
+`VideoStatusBar` and one `VideoPerformancePanel` for host system performance.
+Neither inherits video visibility nor depends on decoder initialization or
+first-frame arrival. The Teleop adapter routes existing `video_panel` bindings
+`status_state`, `status_text`, and `system_performance_text` to this container;
+no new primitive, protocol field, or SDK clock/input contract is introduced.
+
+The status container reads `LiveVideoView.get_status_layout()` for placement
+only. When video is actually visible, status retains the old position below
+the video and host performance stays above its video-performance diagnostics.
+When the picture is hidden/minimized, waiting for a first frame, or absent,
+the same components become a compact head-relative strip below the main field
+of view. Compact cards measure the actual font and content, quantize width
+in 64 px steps between 320 and 768 px, and wrap long text rather than shrink
+the font. Their viewport and quad resize together at 0.0015 m/px (60% of the
+attached text scale). Their shared scene projection surfaces resize with the
+physical bounds before the viewport changes, retaining main's XR-layer budget
+fix. Ordinary compositor-backed menus still rebind resized viewports to
+refresh their OpenXR swapchains.
+They use a 2 m distance, a top edge 0.68 m below the camera, a 0.018 m gap,
+and reserve only visible content's height. A subtle one-pixel border and
+shared dark background replace the standalone full-width colored frames. Switching layout does not recreate components,
+subscribe again, send recording controls, or change video transport.
+
+Host control-loop/system performance follows the existing
+`show_system_performance` preference independently of `show_video_panel`.
+It is labeled as host control/system data. Video receive/decode/upload/display
+FPS and latency remain the addon's separate `show_video_performance`
+diagnostics and stay hidden without a displayed video frame. If a transport
+retry preserves an old picture, diagnostics show no recent frames after two
+seconds without a newly displayed frame, instead of showing cached latency
+or interval samples as current. Host performance is never calculated from
+those video rates. Status accepts real host values
+only; absent/null/empty optional bindings clear old text, and no empty status
+or performance panel is shown. A nonempty business state remains visible even
+when its message is empty.
+
+`BlueprintRuntime` continues dispatching changed resolved properties while
+an external view is hidden or suspended. Settings, the user's Minimize
+override, and video-stream cleanup therefore do not reset business state or
+stop its updates. Declaration clear, transport/device disconnect, and host
+replacement invalidate both recording and host-performance values. A local
+unknown/disconnected notice replaces previously displayed host data; it never
+retains an old `recording` indicator or FPS. Reconnect waits for current-session
+values. The adapter clears its video placement cache across declaration/session
+replacement so the new host's layout is applied independently. Switching to
+Inside Robot or PICO-only XRoboToolkit clears this host status scope; those
+modes do not invent recording/performance values without a source. Teleop exit
+disables the status presentation before teardown, and the origin owns all its
+children.
+
+The status components remain read-only: their
+`is_interaction_target_visible()` and `captures_teleop_input()` return false.
+They cannot win ray targeting or capture controller/hand Teleop controls.
+Connection controls/status lamps and video transport optimization remain
+separate requirements. Reviewed SDK candidate/source pins remain unchanged.
+
+The builder docstring, hidden-video example, two-layout illustration,
+`docs/blueprint/`, and generated Rust/C++ examples describe this behavior.
+Keep them synchronized using `scripts/generate_blueprint_docs.py` and the
+checks required by `AGENTS.md`.
+
+Acceptance remains A–F from Conductor issue
+`3b4859ef-8447-4607-92ab-d39a70afd3c5`: valid host status without video;
+continuous updates and one display across hide/minimize/reopen; first-frame
+wait/video loss versus business-session invalidation; independent performance
+settings and accurate labels; readable, passive UI with clean Settings/Teleop
+lifecycle; and real Quest/PICO verification (XRoboToolkit on PICO only).
+`teleop.status_without_video` adds scripted runtime/renderer regression
+coverage on the target device. `teleop.status_live_host`, driven by
+`cicd/status_live_host.py`, observes the production Teleop scene receiving
+status from two real SDK hosts that record actual XR frame IDs/timestamps.
+With `--with-video`, the second host supplies real FFmpeg H.264 at port
+34815 and loopback pause/resume control at 34816. The device case
+`teleop.status_live_video` checks actual decoding, hide/minimize/reopen,
+a stalled source, video-socket reconnect and resumed frames while host
+recording continues. `teleop.manual_video_reconnect` uses the same real host
+with `--video-size 1280x720` and pins its endpoint through the production
+manual-video path. It checks every rendered frame across three TCP reconnects,
+including an active preview: panel visibility, the bound texture, decoder
+configuration and counters survive; fresh decoding resumes afterward.
+Automatic video-only retries preserve the last picture and decoder for both
+manual and descriptor feeds. Explicit source changes and terminal teardown
+still clear them. Retrying failures keep the preview open; its initial
+first-frame timeout remains in force. Frozen pictures retain unavailable video
+diagnostics until fresh frames arrive.
+Both live-video cases require launch extras `operator.teleop.host=127.0.0.1`,
+`operator.teleop.port=34811` and `operator.teleop.protocol=operator`; Android
+passes them as dashed key/value arguments. Forward TCP ports 34811, 34815
+and 34816 with `adb reverse` before running the device harness.
+On PICO, grant the test APK `com.picovr.permission.HAND_TRACKING` before
+launch and close system permission dialogs; these legitimately suspend the
+Blueprint picture. Complete Android exports before running device cases:
+Godot restarts the adb server during export, so re-establish the device
+connection and port reversals afterward.
+The Linux-only control pins the exact owned FFmpeg
+child with a pidfd; it never signals processes by name.
+The harness accepts repeatable `--intent-extra <key> <value>` arguments for
+explicit test-peer endpoints and rejects runtime GDScript errors even if
+the runner emitted a PASS marker. It explicitly separates supplied state/image
+tests from live-host/video/physical-input acceptance. Export checks must reject
+script parse errors; an APK alone does not establish runtime correctness.
+Record software checks and real-device screenshots/state transitions
+separately, with unperformed device or physical-input checks marked pending.
+
+Current verification (2026-10-14): the content-sized-card implementation
+passes both full Test APK exports and their script-error gates, generated-doc
+checks, 11 Python doc tests plus 111 subtests, Rust and C++ tests.
+XR feature/manifest and version checks pass (91 registered cases). The earlier
+PICO scripted regression passed on both `76864d8` and `e9ce953`; those
+supplied-state/image checks do not validate the new card sizing or substitute
+for live-host, video, wearer-layout or physical-input acceptance. A subsequent
+real SDK run recorded 392 valid-head XR records but did not complete the
+device case, so it is not a PASS. The earlier standalone compact candidate (versionCode 451) could not replace
+the installed PICO versionCode 454. The integration with current main preserves
+its projection-surface and pinned-video reconnect fixes; compact sizing is
+applied before resizing the projection viewport. The integrated candidate
+still requires device captures and wearer/input acceptance. Quest runtime
+acceptance remains pending; no Quest is connected.
+The separate software/device report is
+`claw/qa-artifacts/teleop-status-885a03/test-report.html` (ignored generated
+artifacts, overall PARTIAL). The requirement remains open until the full A–F
+device matrix is verified.
 
 ## Compatibility Layers
 
@@ -654,3 +992,15 @@ Static manifest validation is host-side only:
 python3 cicd/validate_xr_features.py
 python3 cicd/validate_xr_test_manifests.py
 ```
+
+### Runtime controller / optical-hand changes
+
+For a body/motion tracking session, XrStateSender observes physical-controller
+and optical-hand evidence even while disconnected. TrackingSessionService retains
+the established mode across transport reconnects. Unknown or briefly missing input
+is not a switch; a different positive mode must persist for 350 ms. Physical
+controllers take precedence when PICO also exposes optical hand joints.
+A switch invalidates the process-local full-body user confirmation, clears body
+data, and enters the existing tracking interlock before another XR frame is sent.
+The user must open full-body calibration, return, explicitly confirm with live
+tracking, and explicitly Connect. No automatic calibration-complete claim is made.

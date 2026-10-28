@@ -47,3 +47,5 @@ pub mod telemetry_server;
 pub mod video;
 pub mod watchdog;
 pub mod wire_runtime;
+
+mod socket_io;

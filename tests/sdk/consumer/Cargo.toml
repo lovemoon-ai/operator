@@ -1,0 +1,8 @@
+[package]
+name = "operator-xr-candidate-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+operator-xr = { path = "sdk/rust/crates/operator" }

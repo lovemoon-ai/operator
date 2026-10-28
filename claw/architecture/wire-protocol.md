@@ -677,6 +677,14 @@ payload        bytes
 
 XR reassembles fragments in `xr/scripts/network/udp_video_handler.gd`.
 
+A headset registers by sending a `Hello` datagram to the feed's UDP port and
+repeats it every 5 s as a keepalive. The relay primes a new client with the
+cached parameter sets and starts it at the next keyframe. It expires a client
+after 15 s without `Hello` and removes it on `Bye`. There is no retransmission:
+the receiver emits only complete access units and, after any loss (fragment
+timeout, missing NAL, or `frame_id` gap), holds inter frames until the next
+random-access unit. See `claw/architecture/video-transport.md`.
+
 ## Inside Robot remote retargeting
 
 Default development port: `8000`. This is a separate WebSocket protocol, owned
@@ -723,8 +731,12 @@ closes with a server error instead of leaving a wedged session alive.
 
 Device descriptors include video feed information. XR selects UDP only when a
 feed advertises a usable `udp_port` and `transport` is `udp` or `auto`.
-Otherwise it uses TCP. TCP remains the default because it works with USB
-`adb reverse` smoke tests.
+Otherwise it uses TCP. `udp` is strict. `auto` uses TCP for loopback hosts
+(`adb reverse` forwards TCP only) and falls back to TCP for the rest of the
+ctrl session if no UDP datagram arrives within 3 s. TCP remains the default
+because it works with USB `adb reverse` smoke tests, and because on a clean LAN
+it measured the same as UDP. `auto` is an opt-in for Wi-Fi; see
+`claw/architecture/video-transport.md` for the latency trade-off.
 
 Relevant paths:
 

@@ -156,15 +156,15 @@ func _test_system_scope(origin: XROrigin3D, camera: XRCamera3D, controllers: Arr
 	var connection_row: Dictionary = shell.runtime.menu_entries()[1]
 	t.eq(
 		str(connection_row["text"]),
-		str(TranslationServer.translate("UI_CONNECT_ROBOT")),
-		"disconnected, the connection row asks the operator to connect a robot"
+		str(TranslationServer.translate("UI_CONNECT")),
+		"disconnected, the connection row offers to reconnect"
 	)
 	t.is_true(
 		bool(connection_row["available"]),
 		"the row stays clickable so it can lead the operator to Settings"
 	)
 	shell.runtime.dispatch_menu(connection_row["token"], false)
-	t.eq(connections, [true], "connect is dispatched locally; the owner routes it to Settings")
+	t.eq(connections, [true], "connect is dispatched locally; the owner reconnects the saved endpoint")
 	t.eq(remote_events.size(), 0, "system actions are not sent to the robot")
 	shell.update_context(true, false, true)
 	shell.runtime.dispatch_menu(shell.runtime.menu_entries()[1]["token"], true)

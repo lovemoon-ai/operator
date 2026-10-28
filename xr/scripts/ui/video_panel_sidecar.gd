@@ -22,7 +22,7 @@ var _minimize_container: Control
 func _init() -> void:
 	interaction_priority = 60
 	var viewport := _setup_viewport_layer(
-		"VideoPanelSidecarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 16.0
+		"VideoPanelSidecarViewport", VIEWPORT_SIZE, PANEL_SIZE, 3, 16.0, true
 	)
 	_build_content(viewport)
 	# CompositionViewportUI creates the pointer before panel content. Keep it

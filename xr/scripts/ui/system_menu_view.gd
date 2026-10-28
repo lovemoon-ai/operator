@@ -23,8 +23,10 @@ var _ray_pressed_action := &""
 
 func _ready() -> void:
 	add_to_group(TARGET_GROUP)
-	sort_order = 1
-	interaction_priority = 40
+	# Always above video/status panels (see composition_layer_order.gd), and
+	# first in ray routing so the panel the user sees on top gets the hit.
+	sort_order = LayerOrder.SYSTEM_MENU
+	interaction_priority = LayerOrder.SYSTEM_MENU_INTERACTION_PRIORITY
 	_build_slots()
 	visibility_changed.connect(func() -> void:
 		if not is_visible_in_tree():

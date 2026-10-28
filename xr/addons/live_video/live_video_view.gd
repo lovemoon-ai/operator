@@ -10,10 +10,10 @@ extends Node3D
 signal minimize_requested
 
 const VideoLatencyTracker = preload("res://addons/live_video/live_video_latency.gd")
+const StaleFrameGate = preload("res://addons/live_video/stale_frame_gate.gd")
 const VideoPanelSidecarScript = preload("res://scripts/ui/video_panel_sidecar.gd")
 const VideoPerformancePanelScript = preload("res://scripts/ui/video_performance_panel.gd")
 const VideoPanelMoreButtonScript = preload("res://scripts/ui/video_panel_more_button.gd")
-const VideoStatusBarScript = preload("res://scripts/ui/video_status_bar.gd")
 const DEFAULT_VIDEO_DECODER_SINGLETON := "KotlinVideoDecoderPlugin"
 const TARGET_GROUP := "operator_interaction_target"
 const DEFAULT_PANEL_DISTANCE := 3.0
@@ -31,17 +31,14 @@ const YUV_COLOR_STANDARD_BT709 := "bt709"
 const YUV_COLOR_RANGE_LIMITED := "limited"
 const YUV_COLOR_RANGE_FULL := "full"
 const MAX_DRAW_INTERVAL_SAMPLES := 120
+const VIDEO_DIAGNOSTIC_FRESHNESS_NS: int = 2_000_000_000
 
 @onready var _display_mesh: MeshInstance3D = get_node_or_null("DisplayMesh") as MeshInstance3D
 var _panel_sidecar: Node3D
 var _performance_panel: Node3D
-var _system_performance_panel: Node3D
 var _more_button: Node3D
-var _status_bar: Node3D
 var _video_menu_open := false
 var _minimize_available := false
-var _status_state := ""
-var _status_message := ""
 
 # How often to refresh the performance sidecar. Once every 200 ms keeps the numbers
 # legible while still being fresh enough to react to network blips.
@@ -81,6 +78,16 @@ var _clock_samples: int = 0
 # this is available for both Operator timed frames and XRobotToolkit frames.
 const _LATENCY_EWMA_ALPHA: float = 0.2
 var _smoothed_local_latency_ms: float = -1.0
+# Drops access units older than a bound at receive time (TCP backlog after a
+# stall). Off until the owner enables it for a clock-synced source.
+var _stale_gate := StaleFrameGate.new()
+# Raw samples for the once-per-second `[LiveVideo] latency window` log line:
+# headset receive -> frame ready, and (once clock sync has samples) host send
+# stamp -> frame ready. The host stamps `send_ns` right before the socket
+# write, so the second figure includes transport queueing and retransmission.
+var _window_local_ms: Array[float] = []
+var _window_bridge_ms: Array[float] = []
+const MAX_LATENCY_WINDOW_SAMPLES := 512
 
 
 ## Called by main.gd whenever a new TCP/UDP video handler takes over.
@@ -142,7 +149,6 @@ var _submitted_video_packets: Array[Dictionary] = []
 ## to anything.
 @export var show_video_panel: bool = false
 @export var show_performance_info: bool = true
-@export var show_system_performance_info: bool = false
 @export var panel_distance_locked: bool = true
 
 var _xr_camera: XRCamera3D = null
@@ -211,16 +217,10 @@ func _ensure_panel_sidecar() -> void:
 	_performance_panel = VideoPerformancePanelScript.new()
 	_performance_panel.name = "VideoPerformancePanel"
 	add_child(_performance_panel)
-	_system_performance_panel = VideoPerformancePanelScript.new()
-	_system_performance_panel.name = "SystemPerformancePanel"
-	add_child(_system_performance_panel)
 	_more_button = VideoPanelMoreButtonScript.new()
 	_more_button.name = "VideoPanelMoreButton"
 	_more_button.connect("pressed", _toggle_video_menu)
 	add_child(_more_button)
-	_status_bar = VideoStatusBarScript.new()
-	_status_bar.name = "VideoStatusBar"
-	add_child(_status_bar)
 	_sync_sidecar_transform()
 
 
@@ -260,25 +260,6 @@ func set_show_video_panel(value: bool) -> void:
 
 func set_show_performance_info(value: bool) -> void:
 	show_performance_info = value
-	_update_panel_visibility()
-
-
-func set_show_system_performance_info(value: bool) -> void:
-	show_system_performance_info = value
-	_update_panel_visibility()
-
-
-func set_system_performance_text(text: String) -> void:
-	if _system_performance_panel != null \
-			and _system_performance_panel.has_method("set_performance_text"):
-		_system_performance_panel.call("set_performance_text", text)
-
-
-func set_status_text(state: String, message: String) -> void:
-	_status_state = state
-	_status_message = message
-	if _status_bar != null and _status_bar.has_method("set_status"):
-		_status_bar.call("set_status", state, message)
 	_update_panel_visibility()
 
 
@@ -322,16 +303,10 @@ func _update_panel_visibility() -> void:
 		_panel_sidecar.visible = want_visible and _video_menu_open
 	if _performance_panel != null:
 		_performance_panel.visible = want_visible and show_performance_info
-	if _system_performance_panel != null:
-		_system_performance_panel.visible = (
-			want_visible and show_system_performance_info
-		)
 	if _more_button != null:
 		_more_button.visible = want_visible
 		if _more_button.has_method("set_expanded"):
 			_more_button.call("set_expanded", _video_menu_open)
-	if _status_bar != null:
-		_status_bar.visible = want_visible and not _status_message.is_empty()
 	if became_visible and not follow_camera:
 		_place_panel_in_front_of_camera(follow_distance)
 
@@ -511,40 +486,17 @@ func _sync_sidecar_transform() -> void:
 	if _panel_sidecar == null or _display_mesh == null:
 		return
 	var video_size := _display_dimensions()
-	var status_size := _quad_size(_status_bar, Vector2(3.2, 0.23)) if _status_bar != null else Vector2.ZERO
+	# The session-owned status bar can occupy this slot below the video.
+	var status_size := Vector2(3.2, 0.23)
 	var menu_size := _quad_size(_panel_sidecar, Vector2(0.9, 0.39))
 	_panel_sidecar.global_transform = _display_mesh.global_transform * Transform3D(
 		Basis.IDENTITY, _video_menu_local_offset(video_size, menu_size, status_size)
 	)
-	if _status_bar != null:
-		_status_bar.global_transform = _display_mesh.global_transform * Transform3D(
-			Basis.IDENTITY, _video_status_local_offset(video_size, status_size)
-		)
 	if _performance_panel != null:
 		var performance_size := _quad_size(_performance_panel, Vector2(3.2, 0.45))
 		_performance_panel.global_transform = _display_mesh.global_transform * Transform3D(
 			Basis.IDENTITY,
 			_performance_panel_local_offset(video_size, performance_size),
-		)
-	if _system_performance_panel != null:
-		var system_performance_size := _quad_size(
-			_system_performance_panel, Vector2(3.2, 0.45)
-		)
-		var video_performance_height := (
-			_quad_size(_performance_panel, Vector2(3.2, 0.45)).y
-			if show_performance_info
-			else 0.0
-		)
-		_system_performance_panel.global_transform = (
-			_display_mesh.global_transform
-			* Transform3D(
-				Basis.IDENTITY,
-				_system_performance_panel_local_offset(
-					video_size,
-					system_performance_size,
-					video_performance_height,
-				),
-			)
 		)
 	if _more_button != null:
 		var button_size := _quad_size(_more_button, Vector2(0.16, 0.16))
@@ -618,6 +570,30 @@ static func _video_more_button_local_offset(
 	)
 
 
+## Read-only placement for the Teleop-owned status container. This method
+## never initializes a decoder or changes visibility/transport.
+func get_status_layout() -> Dictionary:
+	if _display_mesh == null:
+		return {}
+	var video_size := _display_dimensions()
+	var video_performance_height := (
+		_quad_size(_performance_panel, Vector2(3.2, 0.45)).y
+		if show_performance_info and _performance_panel != null
+		else 0.0
+	)
+	return {
+		"visible": is_visible_in_tree() and _initialized and show_video_panel and _receiving_video,
+		"status_transform": get_panel_anchor_transform(
+			_video_status_local_offset(video_size, Vector2(3.2, 0.23))
+		),
+		"performance_transform": get_panel_anchor_transform(
+			_system_performance_panel_local_offset(
+				video_size, Vector2(3.2, 0.45), video_performance_height
+			)
+		),
+	}
+
+
 func get_panel_anchor_transform(local_offset: Vector3) -> Transform3D:
 	if _display_mesh == null:
 		return global_transform
@@ -630,6 +606,12 @@ func _set_performance_text(text: String) -> void:
 
 
 func _set_performance_metrics() -> void:
+	# A transport retry may preserve the last picture. Do not present its old
+	# latency/interval samples as current video measurements while frames stop.
+	if not _receiving_video or _last_draw_timestamp_ns <= 0 \
+			or VideoLatencyTracker.now_ns() - _last_draw_timestamp_ns > VIDEO_DIAGNOSTIC_FRESHNESS_NS:
+		_set_performance_text(tr("UI_VIDEO_PERFORMANCE_NO_DATA"))
+		return
 	var interval_p50 := _frame_interval_percentile(_draw_intervals_ms, 0.50)
 	var interval_p95 := _frame_interval_percentile(_draw_intervals_ms, 0.95)
 	_set_performance_text(tr("UI_VIDEO_PERFORMANCE_FORMAT") % [
@@ -840,11 +822,21 @@ func _record_local_latency(packet: Dictionary, completed_ns: int) -> void:
 	_smoothed_local_latency_ms = sample_ms if _smoothed_local_latency_ms < 0.0 else _ewma(
 		_smoothed_local_latency_ms, sample_ms
 	)
+	if _window_local_ms.size() < MAX_LATENCY_WINDOW_SAMPLES:
+		_window_local_ms.append(sample_ms)
+	var send_ns := int(packet.get("send_ns", 0))
+	if _clock_samples > 0 and send_ns > 0 and _window_bridge_ms.size() < MAX_LATENCY_WINDOW_SAMPLES:
+		var bridge_ms := float(completed_ns - (send_ns - _clock_offset_ns)) / 1_000_000.0
+		if bridge_ms >= 0.0 and bridge_ms < 10_000.0:
+			_window_bridge_ms.append(bridge_ms)
 
 
 func _total_drop_count() -> int:
 	var decoder_drops := maxi(_decoder_busy_count, _decoder_dropped_access_unit_count)
-	var drops := _stale_dropped_count + decoder_drops + _display_skipped_frame_count
+	var drops := (
+		_stale_dropped_count + decoder_drops + _display_skipped_frame_count
+		+ _stale_gate.dropped_count
+	)
 	if (
 		bool(_last_video_packet.get("transport_loss_available", true))
 		and _packet_source != null
@@ -931,6 +923,38 @@ func _update_stage_rates(now_ns: int) -> void:
 		_fmt_compact_ms(interval_p95),
 		_fmt_compact_ms(_smoothed_local_latency_ms),
 	])
+	_log_latency_window()
+
+
+func _log_latency_window() -> void:
+	if _window_local_ms.is_empty():
+		return
+	var transport_drops := -1
+	if _packet_source != null and _packet_source.has_method("get_drop_count"):
+		transport_drops = int(_packet_source.call("get_drop_count"))
+	print("[LiveVideo] latency window: rx_to_frame %s bridge_to_frame %s transport_drops=%d stale_drops=%d" % [
+		_latency_window_stats(_window_local_ms),
+		_latency_window_stats(_window_bridge_ms),
+		transport_drops,
+		_stale_gate.dropped_count,
+	])
+	_window_local_ms.clear()
+	_window_bridge_ms.clear()
+
+
+static func _latency_window_stats(samples: Array[float]) -> String:
+	if samples.is_empty():
+		return "n=0"
+	var total := 0.0
+	for sample in samples:
+		total += sample
+	return "avg=%.1f p50=%.1f p95=%.1f max=%.1f n=%d" % [
+		total / float(samples.size()),
+		_frame_interval_percentile(samples, 0.50),
+		_frame_interval_percentile(samples, 0.95),
+		_frame_interval_percentile(samples, 1.0),
+		samples.size(),
+	]
 
 
 static func _ewma(prev: float, sample: float) -> float:
@@ -1655,6 +1679,16 @@ func report_video_packet(packet: Dictionary) -> void:
 	_pending_access_unit = PackedByteArray()
 	_received_access_unit_count += 1
 
+	if not _stale_gate.admit(
+		access_unit,
+		int(_last_video_packet.get("send_ns", 0)),
+		int(_last_video_packet.get("receive_ns", 0)),
+		_clock_offset_ns,
+		_clock_samples,
+		_configured_codec,
+	):
+		return
+
 	var decoder_running := _decoder_is_running()
 
 	if _submit_video_access_unit(access_unit, _last_video_packet):
@@ -1683,6 +1717,19 @@ func report_video_packet(packet: Dictionary) -> void:
 		))
 
 
+## Drop access units that are older than `max_age_ms` on arrival (host send
+## stamp, clock-sync corrected) and resume at the next keyframe. Enable it only
+## for a source whose clock the ctrl session synchronises.
+func set_stale_frame_drop(enabled: bool, max_age_ms: float = 150.0) -> void:
+	_stale_gate.enabled = enabled
+	_stale_gate.max_age_ns = int(max_age_ms * 1_000_000.0)
+	_stale_gate.reset()
+
+
+func get_stale_frame_drop_count() -> int:
+	return _stale_gate.dropped_count
+
+
 ## Backward-compatible alias used by older hooks.
 func report_video_frame(packet: Dictionary) -> void:
 	report_video_packet(packet)
@@ -1693,6 +1740,9 @@ func clear_video_stream() -> void:
 	_decoder_restart_pending = false
 	_reset_frame_pipeline_metrics()
 	_smoothed_local_latency_ms = -1.0
+	_stale_gate.reset()
+	_window_local_ms.clear()
+	_window_bridge_ms.clear()
 	_stale_dropped_count = 0
 	_decoder_busy_count = 0
 	_last_decoder_busy_log_ns = 0

@@ -7,8 +7,11 @@ const CONNECTED_COLOR := Color(0.08, 1.0, 0.28, 1.0)
 const CONTROL_ENABLED_COLOR := Color(1.0, 0.48, 0.06, 1.0)
 const LAMP_RADIUS := 0.012
 const MAX_TRACKED_POSITION_SQUARED := 1_000_000.0
+const CompositionLampLayerScript := preload("res://scripts/ui/composition_lamp_layer.gd")
 
 var _material: StandardMaterial3D
+var _lamp: MeshInstance3D
+var _layer: Node
 
 
 func _ready() -> void:
@@ -29,6 +32,7 @@ func _ready() -> void:
 	_material.emission_energy_multiplier = 1.4
 	lamp.material_override = _material
 	add_child(lamp)
+	_lamp = lamp
 	set_status(false, false)
 	visible = false
 
@@ -47,6 +51,18 @@ func update_state(
 	position = wrist_position as Vector3
 	set_status(connected, control_enabled)
 	visible = true
+	_ensure_layer()
+
+
+## The mesh would be covered by every composition-layer panel (video status
+## bar, menus); draw the lamp as a top-sorted composition layer instead.
+func _ensure_layer() -> void:
+	if is_instance_valid(_layer) or _lamp == null:
+		return
+	var origin := get_parent() as XROrigin3D
+	if origin == null or not origin.is_inside_tree():
+		return
+	_layer = CompositionLampLayerScript.attach(origin, self, _lamp, _material, LAMP_RADIUS)
 
 
 func set_status(connected: bool, control_enabled: bool) -> void:

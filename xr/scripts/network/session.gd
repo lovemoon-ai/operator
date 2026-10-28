@@ -51,6 +51,8 @@ static func hello_payload(extra: Array = []) -> Dictionary:
 		DEDICATED_TELEMETRY_CAPABILITY,
 		BlueprintPrimitiveSpec.CAPABILITY,
 		BlueprintPrimitiveSpec.SPEC_CAPABILITY,
+		"blueprint_pause_ghost_v1",
+		"blueprint_controller_haptic_v1",
 	] + LEGACY_BLUEPRINT_SPEC_CAPABILITIES + [
 		"hand_tracking",
 		"body_tracking",
@@ -120,7 +122,8 @@ func handle_command(command: String, data: PackedByteArray) -> bool:
 				var ignored: Array = blueprint_result.get("ignored", [])
 				if not ignored.is_empty():
 					push_warning("[Session] Blueprint entries unsupported by this headset, ignored: %s" % str(ignored))
-				parsed_blueprint = blueprint_result.get("blueprint", parsed_blueprint)
+				# Keep the original declaration for Runtime's parse so ignored-only
+				# state keys survive validation at both boundaries.
 				if blueprint_errors.is_empty():
 					print(
 						"[Session] Blueprint received id=%s revision=%d components=%d"
