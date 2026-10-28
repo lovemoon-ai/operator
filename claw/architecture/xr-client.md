@@ -129,7 +129,15 @@ to connect and never touches data.
 - `native/pico_openxr/` - PICO OpenXR bridge; camera RGB frames are pumped
   by a dedicated native worker: `XR_PICO_camera_image` raw RGBA pointer -> GLES
   eye textures -> GPU stereo composition -> NDK MediaCodec input Surface ->
-  native SpatialMP4 ABI. The hot path never creates a GDScript
+  every active output: the native SpatialMP4 ABI (local recording) and/or
+  `libpico_rgb_bridge` (picocapture AAR, JNI), which hands the packets to the
+  session's JVM `SpatialDataSink`s other than the muxer, i.e. live push for
+  Ego ingest and host capture. The worker starts with at least one output.
+  The camera runs at its negotiated rate; the worker delivers at most the
+  declared rate out of it (native `RgbRateGate` port) and changes the
+  delivered rate and bitrate in place (`set_native_recording_rate`, keyframe
+  request, `AMediaCodec_setParameters`), so a host `StreamsControl` rate
+  change never restarts camera or encoder. The hot path never creates a GDScript
   `PackedByteArray` or Java `ByteArray`; a reusable CPU staging buffer is used
   only for an incompatible runtime pixel/row layout. The shared
   `native/hand_capture` worker supplies the independent 60 Hz hand stream for

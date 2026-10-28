@@ -54,7 +54,12 @@ public:
 	bool start_native_recording_pipeline(String codec = "hevc", int bitrate = 8000000,
 			int64_t xr_time_to_godot_ns = 0, bool rgb_tracking_sample_metadata = true,
 			bool rgb_tracking_sample_head = true,
-			bool rgb_tracking_sample_hands = true, String tracking_coordinate_space = "openxr_play_space");
+			bool rgb_tracking_sample_hands = true, String tracking_coordinate_space = "openxr_play_space",
+			int max_fps = 0, int target_fps = 0, int target_bitrate = 0);
+	// Delivered RGB rate/bitrate of the running native pipeline, changed in
+	// place (no camera/encoder restart). False outside 1..max_fps.
+	bool set_native_recording_rate(int fps, int bitrate);
+	int get_native_recording_max_fps() const;
 	bool is_native_recording_pipeline_running() const;
 	String get_native_recording_pipeline_error() const;
 	Dictionary pop_native_recording_metrics();

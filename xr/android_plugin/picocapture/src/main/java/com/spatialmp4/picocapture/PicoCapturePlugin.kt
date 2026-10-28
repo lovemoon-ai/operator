@@ -69,6 +69,10 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
     private var finalMp4Path: File? = null
     private var partialMp4Path: File? = null
     private var hevcEncoder: StereoHevcEncoder? = null
+    // Camera2 path: delivered rate/bitrate requested while capturing at rgbFps
+    // (0 = the capture rate); applied when the encoder is created.
+    @Volatile private var liveRgbFps = 0
+    @Volatile private var liveRgbBitrate = 0
     private var gpuSurfaceEncoder: GpuSurfaceStereoEncoder? = null
     private var leftMetadata = "{}"
     private var rightMetadata = "{}"
@@ -119,13 +123,31 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun getCaptureProviderName(): String = "pico"
 
-    // The native PICO RGB pipeline configures its rate at start; a rate
-    // change restarts the capture (see QuestCapturePlugin.setRgbRate).
+    /**
+     * The delivered RGB rate and bitrate can change while capturing. The
+     * XR_PICO_camera_image path encodes in libpico_openxr, whose native
+     * pipeline gates frames and switches the bitrate in place
+     * (PicoOpenXRExtension.set_native_recording_rate, driven by CameraSource);
+     * the Camera2 path does the same in StereoHevcEncoder via [setRgbRate].
+     */
     @UsedByGodot
-    fun supportsLiveRgbRate(): Boolean = false
+    fun supportsLiveRgbRate(): Boolean = true
 
+    /**
+     * Camera2 path: delivers [fps] frames per second out of the configured
+     * capture rate at [bitrateBps] without restarting camera or encoder.
+     * Returns false when [fps] exceeds the capture rate.
+     */
     @UsedByGodot
-    fun setRgbRate(fps: Int, bitrateBps: Int): Boolean = false
+    fun setRgbRate(fps: Int, bitrateBps: Int): Boolean {
+        if (fps <= 0 || fps > rgbFps) {
+            return false
+        }
+        liveRgbFps = fps
+        liveRgbBitrate = bitrateBps
+        hevcEncoder?.setTargetRate(fps, bitrateBps)
+        return true
+    }
 
     @UsedByGodot
     fun getCaptureProviderDeviceScore(): Int {
@@ -311,6 +333,8 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
         this.stereoRgb = stereoRgb
         this.rgbBitrate = if (rgbBitrate > 0) rgbBitrate else DEFAULT_RGB_BITRATE
         this.rgbFps = if (rgbFps > 0) rgbFps else DEFAULT_RGB_FPS
+        liveRgbFps = 0
+        liveRgbBitrate = 0
         leftMetadata = "{}"
         rightMetadata = "{}"
         configureClockMonotonicNs = System.nanoTime()
@@ -927,6 +951,9 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
             // after this method returns, once the muxer handle is active.
             gpuSurfaceEncoder = null
             hevcEncoder = null
+            // Its packets reach the SpatialMP4 muxer natively; every other
+            // sink of this session (live push) is fed through the JVM bridge.
+            NativeRgbBridge.activate(NativeRgbBridge.jvmRgbSinks(sink), cameraIntrinsics)
         } else {
             val encoder = StereoHevcEncoder(
                 dataSink = sink,
@@ -945,6 +972,9 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
             if (!encoder.start()) {
                 sink.finishSession()
                 return false
+            }
+            if (liveRgbFps > 0) {
+                encoder.setTargetRate(liveRgbFps, liveRgbBitrate)
             }
             hevcEncoder = encoder
             gpuSurfaceEncoder = null
@@ -1216,6 +1246,7 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun closeCamerasAndEncoder() {
+        NativeRgbBridge.deactivate()
         sessions.values.forEach { it.close() }
         sessions.clear()
         openXrCameraConfigs.clear()

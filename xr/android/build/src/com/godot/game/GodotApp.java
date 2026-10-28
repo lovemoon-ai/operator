@@ -190,6 +190,9 @@ public class GodotApp extends GodotActivity {
 		// by APKs exported with operator_feature_test_harness=true.
 		appendIntentExtraArg(args, "operator_test_suite", "--operator-test-suite");
 		appendIntentExtraArg(args, "operator_test_case", "--operator-test-case");
+		// Device tests of host-declared capture answer the headset's permission
+		// prompt with this; also honored only by test-harness APKs.
+		appendIntentExtraArg(args, "operator_test_host_capture_decision", "--operator-test-host-capture-decision");
 		return args;
 	}
 

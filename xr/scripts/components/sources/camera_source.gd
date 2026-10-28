@@ -40,6 +40,10 @@ var _permission_wait_logged := false
 var _pico_camera_image_started := false
 var _pico_native_pipeline_started := false
 var _pico_native_metrics_accum: Dictionary = {}
+# Delivered RGB rate/bitrate requested through set_rgb_rate (0 = the capture
+# ceiling); handed to the native pipeline at start, cleared by stop().
+var _pico_live_rgb_fps := 0
+var _pico_live_rgb_bitrate := 0
 # Kotlin-direct RGB pump state: the pico_openxr bridge holds the capture
 # plugin and submits frames in C++ (see pump()).
 var _pico_camera_sink_bound := false
@@ -106,14 +110,30 @@ func supports_depth() -> bool:
 
 ## Whether the provider can change a running capture's delivered RGB rate and
 ## bitrate in place (set_rgb_rate) instead of restarting camera and encoder.
+## On PICO the native XR_PICO_camera_image pipeline does it.
 func supports_live_rgb_rate() -> bool:
-	return plugin != null and bool(plugin.call("supportsLiveRgbRate"))
+	if plugin == null or not bool(plugin.call("supportsLiveRgbRate")):
+		return false
+	if uses_pico_bridge():
+		return pico_bridge != null and pico_bridge.has_method("set_native_recording_rate")
+	return true
 
 
 ## Delivers `fps` frames per second (at most the capture rate) at `bitrate_bps`
-## without a restart. False when the provider cannot.
+## without a restart. False when the provider cannot. On PICO a request that
+## arrives before the native pipeline runs is applied when it starts.
 func set_rgb_rate(fps: int, bitrate_bps: int) -> bool:
-	return plugin != null and bool(plugin.call("setRgbRate", fps, bitrate_bps))
+	if plugin == null or fps <= 0:
+		return false
+	if not uses_pico_bridge():
+		return bool(plugin.call("setRgbRate", fps, bitrate_bps))
+	if pico_bridge == null or not pico_bridge.has_method("set_native_recording_rate"):
+		return false
+	_pico_live_rgb_fps = fps
+	_pico_live_rgb_bitrate = bitrate_bps
+	if not _pico_native_pipeline_started:
+		return true
+	return bool(pico_bridge.call("set_native_recording_rate", fps, bitrate_bps))
 
 
 func supports_motion_trackers() -> bool:
@@ -344,6 +364,8 @@ func stop() -> void:
 	_pico_camera_image_started = false
 	_pico_native_pipeline_started = false
 	_pico_camera_sink_bound = false
+	_pico_live_rgb_fps = 0
+	_pico_live_rgb_bitrate = 0
 
 
 ## "" while the provider pipeline is healthy; otherwise why it stopped.
@@ -612,7 +634,12 @@ func _start_pico_openxr_camera_image_capture(options: Dictionary) -> bool:
 		exact_head_samples or exact_hand_samples,
 		exact_head_samples,
 		exact_hand_samples,
-		tracking_coordinate_space
+		tracking_coordinate_space,
+		# The camera runs at its negotiated rate; deliver at most the
+		# requested (declared) rate, at the live rate if one was set.
+		fps,
+		_pico_live_rgb_fps,
+		_pico_live_rgb_bitrate
 	))
 	if not native_started:
 		var native_error := ""
