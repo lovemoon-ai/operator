@@ -66,3 +66,38 @@ def test_live_hello_gate_and_runnable_example_batches():
                                 "left.pulse":pulse,"right.pulse":pulse})
     assert ["do","re","mi","fa"] in [n for n,_,_ in example.batches()]
     assert example.generation(s) == (1,2)
+
+def test_client_validates_groups_before_native_and_preserves_merged_state():
+    # Host publisher boundary only, including the supported legacy native call.
+    from operator_xr.blueprint import BlueprintClient
+    from operator_xr._blueprint_spec import SPEC_SHA256
+    class Native:
+        def __init__(self):
+            self.states = []
+        def blueprint_spec_sha256(self):
+            return SPEC_SHA256
+        def set_blueprint_json(self, _payload):
+            pass
+        def publish_blueprint_state_json(self, payload):
+            self.states.append(payload)
+        def clear_blueprint(self):
+            pass
+    native = Native()
+    client = BlueprintClient(native, lambda: True)
+    definition = Blueprint("audio", (component(),))
+    client.set_blueprint(definition)
+    with pytest.raises(ValueError):
+        client.update({"p":0})
+    assert native.states == []
+    assert client.update({"p":0,"n":[]}) == 1
+    assert client.update({"p":1}) == 2  # A patch merges previous notes.
+    assert len(native.states) == 2
+    with pytest.raises(ValueError):
+        client.update({"p":2,"n":["invalid"]})
+    assert len(native.states) == 2
+    client.clear()
+    client.set_blueprint(definition)
+    client.update({"e":False})
+    with pytest.raises(ValueError):
+        client.update({"p":2})  # Resend cannot inherit old notes.
+    assert len(native.states) == 3

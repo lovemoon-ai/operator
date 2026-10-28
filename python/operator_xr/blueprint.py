@@ -1302,6 +1302,9 @@ class Blueprint:
             )
         for state_key, value in values.items():
             _validate_value(state_key, value, binding_specs[state_key])
+        self._validate_atomic_binding_groups(values)
+
+    def _validate_atomic_binding_groups(self, values: Mapping[str, Any]) -> None:
         for component in self.components:
             primitive = PRIMITIVES[component.type]
             if primitive.get("constraints", {}).get("atomic_binding_groups"):
@@ -1487,6 +1490,8 @@ class BlueprintClient:
                 if field_spec is None:
                     raise ValueError(f"Blueprint state key {key!r} is not bound")
                 _validate_value(key, value, field_spec)
+            if self._blueprint is not None:
+                self._blueprint._validate_atomic_binding_groups(next_values)
             serialized = json.dumps(values, separators=(",", ":"), allow_nan=False)
             update_native = getattr(self._native, "update_blueprint_values_json", None)
             if callable(update_native):
