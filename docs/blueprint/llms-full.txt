@@ -1,8 +1,10 @@
 # Operator Blueprint Components
 
-Blueprint spec version 1 (`blueprint_v1`), sha256 `0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb`.
+Blueprint spec version 1 (`blueprint_v1`), sha256 `a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5`.
 
 A host publishes a `Blueprint` (a list of components), latest-wins `BlueprintState` snapshots whose keys feed component bindings, and receives ordered `BlueprintEvent`s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders.
+
+Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.
 
 ## Quick start
 
@@ -32,7 +34,7 @@ with XrSession() as session:
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::{json, Value};
 
 /// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.
@@ -152,7 +154,7 @@ Every component has a `transform` relative to its anchor (metres, XR Y-up).
 
 # `ground_grid`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Transparent XZ floor grid; dimensions/spacing/line width are metres.
 
@@ -192,7 +194,7 @@ state = {}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -270,11 +272,11 @@ BlueprintComponent.ground_grid(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "ground_grid"
@@ -358,7 +360,7 @@ Required fields only; values are placeholders.
 
 # `model_lighting`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 One shadow-free key/fill rig per Blueprint, lighting robot_model only.
 
@@ -399,7 +401,7 @@ state = {"light.key": 2.0}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -425,9 +427,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "light.key": 2.0
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -492,11 +494,11 @@ BlueprintComponent.model_lighting(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "model_lighting"
@@ -576,9 +578,797 @@ Required fields only; values are placeholders.
 ```
 
 
+# `controller_haptic`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Trigger physical controller feedback from host state, without geometry.
+
+World Node3D, multiple instances; side is left/right. pulse is a required
+refresh_token binding: integral JSON number in [-9007199254740991,
+9007199254740991] (2**53-1, exactly representable through JSON/Godot).
+Booleans, fractions, nonfinite and out-of-range values are rejected.
+The first valid value only establishes a baseline. Each observed change
+emits once, including decreases; equal values and skipped numbers never
+replay. Send a baseline state before changing the token.
+
+amplitude defaults to .5 (0..1); duration_ms to 50 (10..1000); enabled
+to true. Optional bindings override these properties using the same
+accepted snapshot as pulse. Parameter-only changes never vibrate.
+Invalid snapshots are rejected atomically without changing the baseline.
+An omitted pulse does not reset it. Disabled, hidden, suspended,
+untracked, unbound or hand-tracking samples consume tokens silently;
+enabling/tracking recovery never replays them.
+
+Pulses call Haptics.pulse with milliseconds converted to seconds and
+delay zero. A new same-side pulse replaces the current OpenXR output;
+no timers, event queue or catch-up. Components run in Blueprint array
+order, so the last eligible changed instance on a side wins that state.
+Left and right are independent. Local UI haptics keep their behavior.
+
+Every accepted Blueprint, including an identical ID/revision resend,
+rebuilds instances and baselines: its first valid state is silent.
+Clear/removal/recreation/disconnect/host or connection generation change
+also rebuilds; no old tokens are replayed. No periodic effects survive.
+A currently submitted hardware pulse may finish within duration_ms.
+
+Gate on the real connected peer's blueprint_controller_haptic_v1 Hello
+capability (XrSession.stats().peer_capabilities), never retain_supported
+or spec hash. This bridge also strips haptics and their exclusive state
+keys per connection when that capability is absent, preserving shared
+keys and other components. Unknown components are ignored by consumers;
+keep other Blueprint components and legacy pause-ghost lines active.
+Robot matching, resume, deadman and safety remain host-owned.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | no |
+
+## Example
+
+![controller_haptic: Only a changed token pulses the tracked physical controller.](illustrations/controller_haptic.svg)
+
+*Only a changed token pulses the tracked physical controller.*
+
+### Python
+
+```python
+from operator_xr import BlueprintComponent
+
+# Include only when the current peer Hello advertises
+# blueprint_controller_haptic_v1; see python/examples/controller_haptic.py.
+component = BlueprintComponent.controller_haptic(
+    "align.left.haptic", side="left", pulse_binding="align.left.pulse",
+    amplitude_binding="align.amplitude", duration_ms_binding="align.duration_ms",
+    enabled_binding="align.enabled",
+)
+# Initial value is silent. Update parameters AND token together to vibrate once.
+state = {"align.left.pulse": 0, "align.amplitude": 0.6,
+         "align.duration_ms": 60, "align.enabled": True}
+```
+
+### Rust
+
+```rust
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "align.left.haptic",
+        "type": "controller_haptic",
+        "properties": {"side": "left"},
+        "bindings": {
+            "pulse": "align.left.pulse",
+            "amplitude": "align.amplitude",
+            "duration_ms": "align.duration_ms",
+            "enabled": "align.enabled"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "align.left.pulse": 0,
+        "align.amplitude": 0.6,
+        "align.duration_ms": 60,
+        "align.enabled": true
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "align.left.haptic",
+        "type": "controller_haptic",
+        "properties": {"side": "left"},
+        "bindings": {
+            "pulse": "align.left.pulse",
+            "amplitude": "align.amplitude",
+            "duration_ms": "align.duration_ms",
+            "enabled": "align.enabled"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "align.left.pulse": 0,
+      "align.amplitude": 0.6,
+      "align.duration_ms": 60,
+      "align.enabled": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
+
+```python
+BlueprintComponent.controller_haptic(
+    id,
+    *,
+    side,
+    pulse_binding,
+    amplitude=0.5,
+    duration_ms=50,
+    enabled=True,
+    amplitude_binding=None,
+    duration_ms_binding=None,
+    enabled_binding=None,
+)
+```
+
+### Rust
+
+```rust
+// operator_xr::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "controller_haptic"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default false
+}
+// controller_haptic properties: visible, settings_label, side, amplitude, duration_ms, enabled
+// controller_haptic bindings:   visible, pulse, amplitude, duration_ms, enabled
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "controller_haptic" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "controller_haptic",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,       // boolean
+    "settings_label": "",  // string
+    "side": "<string>",    // required string
+    "amplitude": 0.5,      // number
+    "duration_ms": 50,     // number
+    "enabled": true        // boolean
+  },
+  "bindings": {
+    "visible": "<state key>",      // optional, boolean
+    "pulse": "<state key>",        // required, integer
+    "amplitude": "<state key>",    // optional, number
+    "duration_ms": "<state key>",  // optional, number
+    "enabled": "<state key>"       // optional, boolean
+  },
+  "user_overridable": false
+}
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| side | string | required | one of left, right |
+| amplitude | number | default 0.5 | 0 … 1 |
+| duration_ms | number | default 50 | 10 … 1000 |
+| enabled | boolean | default true |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| pulse | integer | required | -9007199254740991 … 9007199254740991, semantics: refresh_token |
+| amplitude | number | optional | 0 … 1 |
+| duration_ms | number | optional | 10 … 1000 |
+| enabled | boolean | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "controller_haptic",
+  "type": "controller_haptic",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"side": "left"},
+  "bindings": {"pulse": "controller_haptic.pulse"},
+  "user_overridable": false
+}
+```
+
+
+# `controller_model`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Offline translucent controller ghost at a historical xr_state pose.
+
+World anchor only; same-side multiple instances are independent.
+side is left/right. model IDs: auto, pico_4, pico_4_ultra, quest_2,
+quest_3, quest_3s, quest_pro, generic. Explicit model wins; auto uses
+nonempty bound profile first, then that side's runtime profile, then
+generic. Bind the full OpenXR profile captured with the pause pose,
+never a WebXR asset ID. Shared profiles cannot identify every hardware
+generation; specify model when known. Explicit/runtime mismatches keep
+the requested mesh and report approximate registration.
+
+pose is exactly [x,y,z,qx,qy,qz,qw], metres and the same action/space
+as xr_state.controllers[side].pose, not the UI ray. The APK applies
+inverse(reported_runtime) * grip_runtime from valid same-tick poses.
+No host grip conversion/offset is needed. A captured relation is frozen
+per instance/profile/space/session. Without it the mesh is placed at
+the reported pose and marked approximate, never following live hands.
+
+Color defaults to white and multiplies texture RGB. Final alpha is
+texture alpha * material alpha * color alpha * opacity.
+opacity is 0..1 (default .4). No shadows, depth writes, collisions or
+input interception; actual visual occlusion/alignment needs device QA.
+smoothing_ms is 0..1000 (default 40): render-frame exponential position
+interpolation and shortest-arc slerp. Zero and the first sample snap.
+
+A valid static target persists without sample tokens or stale expiry,
+including tracking loss. Bad arrays/nonfinite/zero quaternions do not
+replace valid targets. Hiding/suspension preserves the instance target;
+replacement/clear/disconnect destroys it. Space changes invalidate
+targets until a new Blueprint revision/snapshot. Component transform
+left-multiplies the bound world pose; identity reproduces xr_state
+without applying XROrigin twice.
+
+New SDK support does not imply old APK support. Use the dedicated
+blueprint_pause_ghost_v1 capability or explicit lines/models mode
+with a verified installed APK. Retain legacy lines for old APKs.
+Render-only: matching, safety and resume remain host-owned.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Example
+
+![controller_model: Independent translucent controller snapshots.](illustrations/controller_model.svg)
+
+*Independent translucent controller snapshots.*
+
+### Python
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.controller_model(
+    "pause.left.controller", side="left", model="auto",
+    pose_binding="pause.left.pose", profile_binding="pause.left.profile",
+    color_binding="pause.color", visible_binding="pause.visible",
+)
+# Preserve these historical values while paused; no refresh token is needed.
+state = {
+    "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+    "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+    "pause.color": "#99ccff", "pause.visible": True,
+}
+```
+
+### Rust
+
+```rust
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "pause.left.controller",
+        "type": "controller_model",
+        "properties": {"side": "left", "model": "auto"},
+        "bindings": {
+            "pose": "pause.left.pose",
+            "profile": "pause.left.profile",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r##"{
+        "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+        "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+        "pause.color": "#99ccff",
+        "pause.visible": true
+    }"##, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.controller",
+        "type": "controller_model",
+        "properties": {"side": "left", "model": "auto"},
+        "bindings": {
+            "pose": "pause.left.pose",
+            "profile": "pause.left.profile",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+      "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
+
+```python
+BlueprintComponent.controller_model(
+    id,
+    *,
+    side,
+    pose_binding,
+    model='auto',
+    opacity=0.4,
+    smoothing_ms=40,
+    profile_binding=None,
+    color_binding=None,
+    visible_binding=None,
+    transform=None,
+    properties=None,
+    user_overridable=None,
+)
+```
+
+### Rust
+
+```rust
+// operator_xr::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "controller_model"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// controller_model properties: visible, settings_label, side, opacity, smoothing_ms, model
+// controller_model bindings:   visible, pose, color, profile
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "controller_model" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "controller_model",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,       // boolean
+    "settings_label": "",  // string
+    "side": "<string>",    // required string
+    "opacity": 0.4,        // number
+    "smoothing_ms": 40,    // number
+    "model": "auto"        // string
+  },
+  "bindings": {
+    "visible": "<state key>",  // optional, boolean
+    "pose": "<state key>",     // required, number_array
+    "color": "<state key>",    // optional, color
+    "profile": "<state key>"   // optional, string
+  },
+  "user_overridable": true
+}
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| side | string | required |  |
+| opacity | number | default 0.4 | 0 … 1 |
+| smoothing_ms | number | default 40 | 0 … 1000 |
+| model | string | default "auto" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| pose | number_array | required | length = 7 |
+| color | color | optional |  |
+| profile | string | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "controller_model",
+  "type": "controller_model",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"side": "example_side"},
+  "bindings": {"pose": "controller_model.pose"},
+  "user_overridable": true
+}
+```
+
+
+# `hand_model`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Offline skinned hand ghost driven only by this instance's history.
+
+World anchor only; left/right and same-side instances are independent.
+joints is exactly 182 numbers: 26 spatial poses [x,y,z,qx,qy,qz,qw],
+in xr_state.hands tracking space, metres. OpenXR order: palm=0,
+wrist=1; thumb metacarpal/proximal/distal/tip=2..5; index metacarpal/
+proximal/intermediate/distal/tip=6..10; middle=11..15; ring=16..20;
+little=21..25. These are spatial poses, never parent-local rotations.
+The APK converts to skeleton parent-local poses with imported inverse
+binds and handedness mapping. It never modifies the live tracker or
+uses a live XRHandModifier3D to drive historical instances.
+
+No validity mask: capture only all 26 valid positions AND orientations.
+Never zero-pad lost joints. Keep the historical snapshot through
+subsequent live tracking loss. Until a complete snapshot exists,
+publish visible=false and omit joints.
+
+Color defaults to white and multiplies texture RGB; final alpha is
+texture alpha * material alpha * color alpha * opacity.
+opacity is 0..1, default .4. No shadows, depth writes, collisions or
+input interception. smoothing_ms is 0..1000, default 40: render-frame
+exponential position interpolation/shortest-arc slerp; zero and the
+first sample snap. Static targets have no sample/stale expiry.
+Bad lengths/nonfinite/zero quaternions retain valid targets.
+
+Component transform left-multiplies each spatial joint pose; the APK
+maps tracking space to scene world once, with identity preserving the
+xr_state.hands space. Space/origin changes invalidate targets until a
+new Blueprint revision/snapshot. Hiding/suspension preserves targets;
+replacement/clear/disconnect destroys them.
+Use blueprint_pause_ghost_v1 or verified explicit models/lines mode,
+not local retain_supported, to select legacy lines on old APKs.
+Matching, safety and resume remain host-owned.
+
+| Attribute | Value |
+|---|---|
+| Host | node3d |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Example
+
+![hand_model: Skinned historical hands; each instance retains its own pose.](illustrations/hand_model.svg)
+
+*Skinned historical hands; each instance retains its own pose.*
+
+### Python
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.hand_model(
+    "pause.left.hand", side="left", joints_binding="pause.left.joints",
+    color_binding="pause.color", visible_binding="pause.visible",
+)
+# An illustrative spatial snapshot, NOT live tracker data or a device test.
+# Production: capture all 26 valid positions AND orientations in OpenXR order.
+positions = [(-0.25, 1.2, -0.4), (-0.25, 1.16, -0.4)]
+positions += [(-0.29, 1.19 + 0.015 * i, -0.4) for i in range(4)]
+for finger in range(4):
+    positions += [(-0.28 + 0.02 * finger, 1.2 + 0.02 * i, -0.4) for i in range(5)]
+state = {
+    "pause.left.joints": [value for p in positions for value in (*p, 0, 0, 0, 1)],
+    "pause.color": "#99ccff", "pause.visible": True,
+}
+```
+
+### Rust
+
+```rust
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "pause.left.hand",
+        "type": "hand_model",
+        "properties": {"side": "left"},
+        "bindings": {
+            "joints": "pause.left.joints",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r##"{
+        "pause.left.joints": [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+        "pause.color": "#99ccff",
+        "pause.visible": true
+    }"##, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.hand",
+        "type": "hand_model",
+        "properties": {"side": "left"},
+        "bindings": {
+            "joints": "pause.left.joints",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.joints": [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
+
+```python
+BlueprintComponent.hand_model(
+    id,
+    *,
+    side,
+    joints_binding,
+    opacity=0.4,
+    smoothing_ms=40,
+    color_binding=None,
+    visible_binding=None,
+    transform=None,
+    properties=None,
+    user_overridable=None,
+)
+```
+
+### Rust
+
+```rust
+// operator_xr::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "hand_model"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// hand_model properties: visible, settings_label, side, opacity, smoothing_ms
+// hand_model bindings:   visible, joints, color
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "hand_model" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "hand_model",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,       // boolean
+    "settings_label": "",  // string
+    "side": "<string>",    // required string
+    "opacity": 0.4,        // number
+    "smoothing_ms": 40     // number
+  },
+  "bindings": {
+    "visible": "<state key>",  // optional, boolean
+    "joints": "<state key>",   // required, number_array
+    "color": "<state key>"     // optional, color
+  },
+  "user_overridable": true
+}
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| side | string | required |  |
+| opacity | number | default 0.4 | 0 … 1 |
+| smoothing_ms | number | default 40 | 0 … 1000 |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| joints | number_array | required | length = 182 |
+| color | color | optional |  |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "hand_model",
+  "type": "hand_model",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"side": "example_side"},
+  "bindings": {"joints": "hand_model.joints"},
+  "user_overridable": true
+}
+```
+
+
 # `robot_model`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Display a robot-hosted GLB; angles are radians in `joint_names` order.
 
@@ -631,7 +1421,7 @@ state = {
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -661,11 +1451,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.q": [0.35, -0.7, 0.35],
         "robot.base": [0.0, 0.8, -2.0, 0.0, 0.0, 0.0, 1.0],
         "robot.sample": 1024
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -741,11 +1531,11 @@ BlueprintComponent.robot_model(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "robot_model"
@@ -833,7 +1623,7 @@ Required fields only; values are placeholders.
 
 # `label`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Billboard text attached to the world, head, a controller or a palm.
 
@@ -873,7 +1663,7 @@ state = {"robot.battery_text": "Battery 87%"}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -896,9 +1686,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.battery_text": "Battery 87%"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -961,11 +1751,11 @@ BlueprintComponent.label(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "label"
@@ -1051,7 +1841,7 @@ Required fields only; values are placeholders.
 
 # `status_lamp`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Coloured status dot with an optional caption, e.g. on a controller.
 
@@ -1097,7 +1887,7 @@ state = {"robot.status": "active", "robot.status_text": "Ready"}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1123,10 +1913,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.status": "active",
         "robot.status_text": "Ready"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -1194,11 +1984,11 @@ BlueprintComponent.status_lamp(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "status_lamp"
@@ -1286,7 +2076,7 @@ Required fields only; values are placeholders.
 
 # `path`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Polyline such as a planned route drawn on the ground.
 
@@ -1326,7 +2116,7 @@ state = {"nav.route": [0.0, 0.02, 0.0,  0.8, 0.02, -1.5,  2.4, 0.02, -2.6,  3.0,
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1347,9 +2137,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "nav.route": [0.0, 0.02, 0.0, 0.8, 0.02, -1.5, 2.4, 0.02, -2.6, 3.0, 0.02, -4.5]
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -1410,11 +2200,11 @@ BlueprintComponent.path(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "path"
@@ -1498,7 +2288,7 @@ Required fields only; values are placeholders.
 
 # `marker`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`.
 
@@ -1539,7 +2329,7 @@ state = {"nav.goal": [3.0, 0.0, -4.5]}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1565,9 +2355,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "nav.goal": [3.0, 0.0, -4.5]
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -1636,11 +2426,11 @@ BlueprintComponent.marker(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "marker"
@@ -1726,7 +2516,7 @@ Required fields only; values are placeholders.
 
 # `menu_item`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute one item to the system-owned hand/controller menu.
 
@@ -1769,7 +2559,7 @@ state = {"gripper.enabled": False, "gripper.ready": True}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1795,10 +2585,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "gripper.enabled": false,
         "gripper.ready": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -1869,11 +2659,11 @@ BlueprintComponent.menu_item(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "menu_item"
@@ -1967,7 +2757,7 @@ Required fields only; values are placeholders.
 
 # `text_input`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute a free-text prompt row to the system-owned menu.
 
@@ -2023,7 +2813,7 @@ state = {"prompt.ready": True, **on_event("prompt.submit", "  walk forward two s
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2049,10 +2839,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "prompt.ready": true,
         "prompt.text": "walk forward two steps"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -2123,11 +2913,11 @@ BlueprintComponent.text_input(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "text_input"
@@ -2219,9 +3009,279 @@ Required fields only; values are placeholders.
 ```
 
 
+# `menu_select`
+
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+
+Contribute a choose-one row to the system-owned hand/controller menu.
+
+The row shows `title` and the bound `value` (`empty_text` when it
+is `""`). Clicking it opens a dialog in front of the wearer listing
+the bound `options` (a string array), with the current value
+preselected, titled `dialog_title` (`title` when empty). Confirm
+emits `action` with the chosen option string, even when it equals
+the current value; Cancel, disconnect, a Blueprint replacement or
+`available` turning false closes the dialog without an event. The
+headset never changes `value` itself: publish the accepted choice.
+Empty strings in `options` are selectable and emit `""`. If a
+state update changes the options or selected choice during a pointer
+press, that press is cancelled; press again to confirm the new choice.
+
+| Attribute | Value |
+|---|---|
+| Host | system_menu |
+| Singleton | no |
+| Default anchor | world |
+| Allowed anchors | world |
+| Headset visibility override | yes |
+
+## Example
+
+![menu_select: Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.](illustrations/menu_select.svg)
+
+*Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.*
+
+### Python
+
+```python
+from operator_xr import BlueprintComponent
+
+component = BlueprintComponent.menu_select(
+    "task",
+    title="Task",
+    action="task.select",
+    options_binding="task.options",
+    value_binding="task.current",
+    available_binding="task.ready",
+    dialog_title="Choose a task",
+)
+
+state = {"task.options": ["Pick cup", "Open drawer", "Wipe table"],
+         "task.current": "", "task.ready": True}
+# Choosing "Open drawer" and pressing Confirm emits
+# BlueprintEvent(action="task.select", value="Open drawer").
+# Publish {"task.current": "Open drawer"} once the host accepts it.
+```
+
+### Rust
+
+```rust
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "task",
+        "type": "menu_select",
+        "properties": {
+            "title": "Task",
+            "action": "task.select",
+            "dialog_title": "Choose a task"
+        },
+        "bindings": {
+            "options": "task.options",
+            "value": "task.current",
+            "available": "task.ready"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "task.options": ["Pick cup", "Open drawer", "Wipe table"],
+        "task.current": "",
+        "task.ready": true
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+```
+
+### C++
+
+```cpp
+#include <chrono>
+#include <cstdint>
+
+#include <operator/operator.hpp>
+
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "task",
+        "type": "menu_select",
+        "properties": {
+            "title": "Task",
+            "action": "task.select",
+            "dialog_title": "Choose a task"
+        },
+        "bindings": {
+            "options": "task.options",
+            "value": "task.current",
+            "available": "task.ready"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "task.options": ["Pick cup", "Open drawer", "Wipe table"],
+      "task.current": "",
+      "task.ready": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+```
+
+## Interface
+
+### Python
+
+```python
+BlueprintComponent.menu_select(
+    id,
+    *,
+    title,
+    action,
+    options_binding,
+    value_binding,
+    available_binding=None,
+    visible_binding=None,
+    item_key='',
+    dialog_title='',
+    confirm_text='Confirm',
+    cancel_text='Cancel',
+    empty_text='Not set',
+    unavailable_text='Unavailable',
+    user_overridable=None,
+    properties=None,
+)
+```
+
+### Rust
+
+```rust
+// operator_xr::BlueprintPublisher
+pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
+pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
+
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
+pub struct BlueprintComponent {
+    pub id: String,
+    pub component_type: String,             // JSON "type": "menu_select"
+    pub anchor: String,                     // default "world": world
+    pub transform: BlueprintTransform,      // position [f64; 3], rotation [f64; 4], scale [f64; 3]
+    pub properties: HashMap<String, Value>, // see Properties
+    pub bindings: HashMap<String, String>,  // binding name -> state key
+    pub user_overridable: bool,             // default true
+}
+// menu_select properties: visible, settings_label, title, action, item_key, dialog_title, confirm_text, cancel_text, empty_text, unavailable_text
+// menu_select bindings:   visible, options, value, available
+```
+
+### C++
+
+```cpp
+// operator_sdk::BlueprintPublisher (include <operator/operator.hpp>)
+void set_blueprint_json(std::string_view blueprint_json);
+uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns);
+
+// One "components" entry of type "menu_select" (defaults shown):
+{
+  "id": "<unique id>",
+  "type": "menu_select",
+  "anchor": "world",  // world
+  "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+  "properties": {
+    "visible": true,                    // boolean
+    "settings_label": "",               // string
+    "title": "<string>",                // required string
+    "action": "<string>",               // required string
+    "item_key": "",                     // string
+    "dialog_title": "",                 // string
+    "confirm_text": "Confirm",          // string
+    "cancel_text": "Cancel",            // string
+    "empty_text": "Not set",            // string
+    "unavailable_text": "Unavailable"   // string
+  },
+  "bindings": {
+    "visible": "<state key>",    // optional, boolean
+    "options": "<state key>",    // required, string_array
+    "value": "<state key>",      // required, string
+    "available": "<state key>"   // optional, boolean
+  },
+  "user_overridable": true
+}
+```
+
+## Properties
+
+| Name | Type | Required / default | Constraints |
+|---|---|---|---|
+| visible | boolean | default true |  |
+| settings_label | string | default "" |  |
+| title | string | required |  |
+| action | string | required |  |
+| item_key | string | default "" |  |
+| dialog_title | string | default "" |  |
+| confirm_text | string | default "Confirm" |  |
+| cancel_text | string | default "Cancel" |  |
+| empty_text | string | default "Not set" |  |
+| unavailable_text | string | default "Unavailable" |  |
+
+## State bindings
+
+| Name | Type | Required | Constraints |
+|---|---|---|---|
+| visible | boolean | optional |  |
+| options | string_array | required |  |
+| value | string | required |  |
+| available | boolean | optional |  |
+
+## Events
+
+A `BlueprintEvent` carries the value of the named property as its action.
+
+| Event | Action property | Value type |
+|---|---|---|
+| action | action | string |
+
+## Minimal declaration
+
+Required fields only; values are placeholders.
+
+```json
+{
+  "id": "menu_select",
+  "type": "menu_select",
+  "anchor": "world",
+  "transform": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+  "properties": {"title": "example_title", "action": "example_action"},
+  "bindings": {"options": "menu_select.options", "value": "menu_select.value"},
+  "user_overridable": true
+}
+```
+
+
 # `controller_menu`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Compatibility declaration; contributes rows to the system menu.
 
@@ -2260,7 +3320,7 @@ state = {"arm.powered": True, "arm.detail": "Joint 3 warm (61 °C)"}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2286,10 +3346,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "arm.powered": true,
         "arm.detail": "Joint 3 warm (61 °C)"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -2363,11 +3423,11 @@ BlueprintComponent.controller_menu(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "controller_menu"
@@ -2472,7 +3532,7 @@ Required fields only; values are placeholders.
 
 # `input_binding`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Both physical triggers held continuously -> action with a request ID.
 
@@ -2518,7 +3578,7 @@ state = {"reset.available": True, "reset.required": False,
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2548,12 +3608,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "reset.available": true,
         "reset.required": false,
         "reset.ack": "req-7f3a",
         "reset.ok": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -2628,11 +3688,11 @@ BlueprintComponent.input_binding(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "input_binding"
@@ -2730,7 +3790,7 @@ Required fields only; values are placeholders.
 
 # `palm_menu`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Compatibility declaration; contributes one row to the system menu.
 
@@ -2771,7 +3831,7 @@ state = {"teleop.unlocked": False}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2793,9 +3853,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "teleop.unlocked": false
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -2861,11 +3921,11 @@ BlueprintComponent.palm_menu(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "palm_menu"
@@ -2959,9 +4019,16 @@ Required fields only; values are placeholders.
 
 # `fingertip_tactile`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Per-fingertip tactile feedback drawn on the operator's tracked hands.
+
+Rest is a nearly invisible point (0.5 mm radius). Contact or shear
+produces a solid-looking sphere (12–26 mm radius); proximity alone
+does not enlarge it. Sphere size and opacity use the same contact
+state, with separate normal and shear thresholds. A host may
+explicitly map motor current to a dimensionless load estimate;
+that is not measured contact force.
 
 Each hand's bindings map `normal`, `tangential`, `direction`,
 `proximity` (5 numbers) and `status` (5 integers) to state keys;
@@ -2978,9 +4045,9 @@ binding is a freshness token: tactile age refreshes only when it changes.
 
 ## Example
 
-![fingertip_tactile: Robot touch sensors light up on your own tracked fingertips.](illustrations/fingertip_tactile.svg)
+![fingertip_tactile: A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.](illustrations/fingertip_tactile.svg)
 
-*Robot touch sensors light up on your own tracked fingertips.*
+*A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.*
 
 ### Python
 
@@ -2995,11 +4062,11 @@ component = BlueprintComponent.fingertip_tactile(
 )
 
 state = {  # thumb, index, middle, ring, little
-    "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-    "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+    "tactile.left.normal": [65535, 4000, 100, 0, 0],
+    "tactile.left.tangential": [1200, 200, 0, 0, 0],
     "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
     "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-    "tactile.left.status": [1, 1, 1, 1, 1],
+    "tactile.left.status": [0, 0, 0, 0, 0],
     "tactile.seq": 5812,
 }
 ```
@@ -3007,7 +4074,7 @@ state = {  # thumb, index, middle, ring, little
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -3034,14 +4101,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
-        "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-        "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+    publisher.update_values_json(r#"{
+        "tactile.left.normal": [65535, 4000, 100, 0, 0],
+        "tactile.left.tangential": [1200, 200, 0, 0, 0],
         "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
         "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-        "tactile.left.status": [1, 1, 1, 1, 1],
+        "tactile.left.status": [0, 0, 0, 0, 0],
         "tactile.seq": 5812
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -3079,11 +4146,11 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-      "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+      "tactile.left.normal": [65535, 4000, 100, 0, 0],
+      "tactile.left.tangential": [1200, 200, 0, 0, 0],
       "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
       "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-      "tactile.left.status": [1, 1, 1, 1, 1],
+      "tactile.left.status": [0, 0, 0, 0, 0],
       "tactile.seq": 5812
   })", now_ns);
 
@@ -3112,11 +4179,11 @@ BlueprintComponent.fingertip_tactile(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "fingertip_tactile"
@@ -3212,13 +4279,32 @@ Required fields only; values are placeholders.
 
 # `video_panel`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned first-person video view (singleton).
 
-Blueprint controls visibility, `follow_camera` and `distance`
-(metres); video transport is unaffected. Optional status and
-performance bindings decorate the panel with host-supplied text.
+Blueprint controls the picture's visibility, `follow_camera` and
+`distance` (metres); video transport is unaffected. Optional status
+and system-performance bindings contain real host-supplied data.
+Teleop keeps one read-only status display beside visible video, or
+in content-sized compact cards below the main view when the picture is hidden,
+minimized, waiting for its first frame, or has no video stream.
+Compact cards keep the same text size, shrink unused width, and wrap
+long messages. Hiding video does not stop status updates or reset recording.
+
+System performance follows the headset's Show system performance
+setting independently of picture visibility. Video receive/decode/
+display FPS and latency remain separate diagnostics; they do not
+represent host control-loop FPS. When a video retry preserves an old
+picture but no new frames have been displayed for two seconds, video
+diagnostics show no recent frames instead of cached latency.
+Missing/empty host values show no
+empty panel. Clear, disconnect and host replacement invalidate old
+data; reconnect waits for current-session state. Without a host
+status source, Teleop does not invent recording or performance data.
+Status decorations and video controls render in the scene projection,
+without consuming additional OpenXR composition layers when the panel
+is restored.
 
 | Attribute | Value |
 |---|---|
@@ -3230,30 +4316,41 @@ performance bindings decorate the panel with host-supplied text.
 
 ## Example
 
-![video_panel: Shows the robot's camera feed on a panel that follows your gaze.](illustrations/video_panel.svg)
+![video_panel: Content-sized read-only host status cards move below the main view when video is hidden or absent.](illustrations/video_panel.svg)
 
-*Shows the robot's camera feed on a panel that follows your gaze.*
+*Content-sized read-only host status cards move below the main view when video is hidden or absent.*
 
 ### Python
 
 ```python
 from operator_xr import BlueprintComponent
 
+# Declare the status source even when the host sends no video.
+# Enable Show system performance on the headset for host control-loop data.
 component = BlueprintComponent.video_panel(
     follow_camera=True,
+    visible_binding="video.visible",
     status_state_binding="rec.state",
     status_text_binding="rec.text",
     system_performance_text_binding="perf.text",
     properties={"distance": 2.5},
 )
 
-state = {"rec.state": "error", "rec.text": "REC 00:42", "perf.text": "72 fps · 18 ms"}
+# Teleop displays these host values in compact read-only cards sized to their content.
+# Short values leave no full-video-width background; long messages wrap.
+# Changing video.visible only switches layout; it does not control recording.
+state = {
+    "video.visible": False,
+    "rec.state": "recording",
+    "rec.text": "REC 00:42",
+    "perf.text": "Control loop 72 Hz · 18 ms",
+}
 ```
 
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -3263,6 +4360,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -3278,11 +4376,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
-        "rec.state": "error",
+    publisher.update_values_json(r#"{
+        "video.visible": false,
+        "rec.state": "recording",
         "rec.text": "REC 00:42",
-        "perf.text": "72 fps · 18 ms"
-    }).to_string(), now_ns)?;
+        "perf.text": "Control loop 72 Hz · 18 ms"
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -3308,6 +4407,7 @@ int main() {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -3318,9 +4418,10 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "rec.state": "error",
+      "video.visible": false,
+      "rec.state": "recording",
       "rec.text": "REC 00:42",
-      "perf.text": "72 fps · 18 ms"
+      "perf.text": "Control loop 72 Hz · 18 ms"
   })", now_ns);
 
   // Forward publisher.definition_message_json() / state_message_json() to the bridge.
@@ -3350,11 +4451,11 @@ BlueprintComponent.video_panel(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "video_panel"
@@ -3436,7 +4537,7 @@ Required fields only; values are placeholders.
 
 # `controller_help`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned controller help panel (singleton).
 
@@ -3470,7 +4571,7 @@ state = {"ui.show_help": True}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -3491,9 +4592,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "ui.show_help": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -3550,11 +4651,11 @@ BlueprintComponent.controller_help(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "controller_help"
@@ -3624,7 +4725,7 @@ Required fields only; values are placeholders.
 
 # `control_frame`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned per-hand control-frame gizmos (singleton).
 
@@ -3657,7 +4758,7 @@ state = {}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -3723,11 +4824,11 @@ BlueprintComponent.control_frame(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "control_frame"
@@ -3797,7 +4898,7 @@ Required fields only; values are placeholders.
 
 # `operation_trajectory`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned end-effector trajectory trail (singleton).
 
@@ -3831,7 +4932,7 @@ state = {"ui.show_trail": True}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -3852,9 +4953,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "ui.show_trail": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -3911,11 +5012,11 @@ BlueprintComponent.operation_trajectory(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "operation_trajectory"
@@ -3985,7 +5086,7 @@ Required fields only; values are placeholders.
 
 # `dense_map`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Headset view of the host's dense map point cloud.
 
@@ -4026,7 +5127,7 @@ state = {"map.display": "minimap"}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4052,9 +5153,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "map.display": "minimap"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -4118,11 +5219,11 @@ BlueprintComponent.dense_map(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "dense_map"

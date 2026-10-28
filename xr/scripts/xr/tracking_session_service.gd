@@ -29,6 +29,12 @@ var _state_key := ""
 var _generation := 0
 var _lease_revision := 0
 var _notified_lease_revision := 0
+# Retained across transport reconnects; changing page/Connect cannot restore an
+# attestation made with a different physical input mode.
+var _input_mode := ""
+var _input_candidate := ""
+var _input_candidate_since := 0
+const INPUT_MODE_SETTLE_USEC := 350_000
 
 
 static func shared() -> TrackingSessionService:
@@ -128,6 +134,43 @@ func summary() -> Dictionary:
 			result["phase"] = "mode_conflict"
 			result["allowed"] = false
 	return result
+
+
+func input_mode_pending() -> bool:
+	return not _input_candidate.is_empty() and _input_candidate != _input_mode
+
+
+func observe_input_mode(mode: String, now_usec: int) -> bool:
+	if not _pico or _leases.is_empty():
+		return false
+	if mode not in ["controllers", "hands"]:
+		_input_candidate = ""
+		return false # Unknown is loss, never evidence of another input mode.
+	if _input_mode.is_empty():
+		_input_mode = mode
+		return false
+	if mode == _input_mode:
+		_input_candidate = ""
+		return false
+	if _input_candidate != mode:
+		_input_candidate = mode
+		_input_candidate_since = now_usec
+		return false
+	if now_usec - _input_candidate_since < INPUT_MODE_SETTLE_USEC:
+		return false
+	_input_mode = mode
+	_input_candidate = ""
+	_policy.invalidate()
+	_policy_report = _policy.observe(_continuity, _runtime)
+	_confirmation_ready = false
+	_body.clear()
+	_generation += 1
+	_dirty = true
+	# Consumers synchronously stop publication, then disconnect through their
+	# existing tracking interlock. No new frame may escape on the old confirmation.
+	changed.emit()
+	print("[TrackingSessions] input mode changed to %s; full-body calibration required" % mode)
+	return true
 
 
 func begin_calibration() -> bool:

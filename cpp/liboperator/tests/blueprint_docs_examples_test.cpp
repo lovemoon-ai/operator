@@ -95,6 +95,106 @@ int main() {
 }
 }  // namespace model_lighting
 
+namespace controller_haptic {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "align.left.haptic",
+        "type": "controller_haptic",
+        "properties": {"side": "left"},
+        "bindings": {
+            "pulse": "align.left.pulse",
+            "amplitude": "align.amplitude",
+            "duration_ms": "align.duration_ms",
+            "enabled": "align.enabled"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "align.left.pulse": 0,
+      "align.amplitude": 0.6,
+      "align.duration_ms": 60,
+      "align.enabled": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace controller_haptic
+
+namespace controller_model {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.controller",
+        "type": "controller_model",
+        "properties": {"side": "left", "model": "auto"},
+        "bindings": {
+            "pose": "pause.left.pose",
+            "profile": "pause.left.profile",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+      "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace controller_model
+
+namespace hand_model {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "pause.left.hand",
+        "type": "hand_model",
+        "properties": {"side": "left"},
+        "bindings": {
+            "joints": "pause.left.joints",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "pause.left.joints": [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+      "pause.color": "#99ccff",
+      "pause.visible": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace hand_model
+
 namespace robot_model {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -313,6 +413,42 @@ int main() {
 }
 }  // namespace text_input
 
+namespace menu_select {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "task",
+        "type": "menu_select",
+        "properties": {
+            "title": "Task",
+            "action": "task.select",
+            "dialog_title": "Choose a task"
+        },
+        "bindings": {
+            "options": "task.options",
+            "value": "task.current",
+            "available": "task.ready"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "task.options": ["Pick cup", "Open drawer", "Wipe table"],
+      "task.current": "",
+      "task.ready": true
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace menu_select
+
 namespace controller_menu {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -434,11 +570,11 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-      "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+      "tactile.left.normal": [65535, 4000, 100, 0, 0],
+      "tactile.left.tangential": [1200, 200, 0, 0, 0],
       "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
       "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-      "tactile.left.status": [1, 1, 1, 1, 1],
+      "tactile.left.status": [0, 0, 0, 0, 0],
       "tactile.seq": 5812
   })", now_ns);
 
@@ -459,6 +595,7 @@ int main() {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -469,9 +606,10 @@ int main() {
   const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
   publisher.update_values_json(R"({
-      "rec.state": "error",
+      "video.visible": false,
+      "rec.state": "recording",
       "rec.text": "REC 00:42",
-      "perf.text": "72 fps · 18 ms"
+      "perf.text": "Control loop 72 Hz · 18 ms"
   })", now_ns);
 
   // Forward publisher.definition_message_json() / state_message_json() to the bridge.
@@ -585,6 +723,9 @@ int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
   if (model_lighting::main() != 0) return 1;
+  if (controller_haptic::main() != 0) return 1;
+  if (controller_model::main() != 0) return 1;
+  if (hand_model::main() != 0) return 1;
   if (robot_model::main() != 0) return 1;
   if (label::main() != 0) return 1;
   if (status_lamp::main() != 0) return 1;
@@ -592,6 +733,7 @@ int main() {
   if (marker::main() != 0) return 1;
   if (menu_item::main() != 0) return 1;
   if (text_input::main() != 0) return 1;
+  if (menu_select::main() != 0) return 1;
   if (controller_menu::main() != 0) return 1;
   if (input_binding::main() != 0) return 1;
   if (palm_menu::main() != 0) return 1;

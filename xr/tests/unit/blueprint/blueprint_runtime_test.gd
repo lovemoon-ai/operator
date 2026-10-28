@@ -16,6 +16,7 @@ const SystemMenuBlueprintScript = preload("res://scripts/blueprint/system_menu_b
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
+	_check_haptics(t)
 	var rigid_view := RobotModelScript.new()
 	t.is_true(
 		rigid_view.configure(
@@ -419,6 +420,11 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 				"bindings": {"value": "prompt.text", "available": "hand.available"},
 			},
 			{
+				"id": "task", "type": "menu_select", "user_overridable": false,
+				"properties": {"title": "Task", "action": "task.select", "dialog_title": "Choose a task"},
+				"bindings": {"options": "task.options", "value": "task.current", "available": "task.ready"},
+			},
+			{
 				"id": "route", "type": "path", "properties": {"points": [0, 0, 0, 1, 0, 0], "width": 0.04},
 				"bindings": {"points": "nav.path", "color": "nav.path_color"},
 			},
@@ -426,6 +432,9 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 				"id": "goal", "type": "marker", "properties": {"shape": "ring", "text": "Goal"},
 				"bindings": {"position": "nav.goal", "text": "nav.goal_text"},
 			},
+			{"id": "feedback", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "feedback.pulse"}},
+			{"id": "controller_ghost", "type": "controller_model", "properties": {"side": "left"}, "bindings": {"pose": "ghost.pose"}},
+			{"id": "hand_ghost", "type": "hand_model", "properties": {"side": "right"}, "bindings": {"joints": "ghost.joints"}},
 			{
 				"id": "map", "type": "dense_map", "properties": {"display": "minimap"},
 				"bindings": {"display": "map.display"},
@@ -458,13 +467,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 18, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 22, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
 	t.eq(runtime.component_node("fpv"), null, "XR-owned views reuse existing scene nodes")
 	var visibility_options := runtime.user_visibility_options()
-	t.eq(visibility_options.size(), 16, "all overridable components reach user settings")
+	t.eq(visibility_options.size(), 18, "all overridable components reach user settings")
 	t.eq(visibility_options[0].get("id"), "message", "visibility options preserve blueprint order")
 	t.eq(visibility_options[1].get("id"), "hand_control", "non-overridable UI is omitted")
 	t.eq(visibility_options[2].get("id"), "touch", "tactile visibility is user-overridable")
@@ -709,6 +718,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_state(_state(blueprint_id, 2, 7, {"nav.path": long_path})),
 		"path points beyond the generated max_length are rejected",
 	)
+	_check_menu_select(t, runtime, events, blueprint_id)
 	_check_text_input(runtime, blueprint_id, events, menu_row["token"], t)
 
 	var duplicate_builtin := blueprint.duplicate(true)
@@ -727,7 +737,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 18, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 21, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -741,6 +751,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"the local system menu Blueprint (with Show video) stays valid",
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
+	_check_input_models(t)
 	origin.free()
 
 
@@ -802,19 +813,72 @@ func _check_text_input(
 	t.eq(event.get("action"), "prompt.submit", "text event uses the declared action")
 	t.eq(event.get("value"), "wave hi", "text event carries the submitted string")
 	t.is_true(
-		runtime.apply_state(_state(blueprint_id, 2, 8, {"prompt.text": "wave hi"})),
+		runtime.apply_state(_state(blueprint_id, 2, 11, {"prompt.text": "wave hi"})),
 		"the host echoes the accepted text",
 	)
 	for row: Dictionary in runtime.menu_entries():
 		if (row["token"] as Dictionary)["component_id"] == "prompt":
 			t.eq(row.get("text"), "wave hi", "the row shows the host-echoed text")
 	t.is_false(
-		runtime.apply_state(_state(blueprint_id, 2, 9, {"prompt.text": true})),
+		runtime.apply_state(_state(blueprint_id, 2, 12, {"prompt.text": true})),
 		"a text row value binding only accepts strings",
 	)
 	runtime.set_suspended(true)
 	t.is_false(runtime.submit_menu_text(token, "wave"), "suspension invalidates a pending text submission")
 	runtime.set_suspended(false)
+
+
+func _menu_row(runtime: Node, component_id: String) -> Dictionary:
+	for row_v: Variant in runtime.call("menu_entries") as Array:
+		var row := row_v as Dictionary
+		if str((row["token"] as Dictionary)["component_id"]) == component_id:
+			return row
+	return {}
+
+
+func _check_menu_select(t: OperatorTestAssertions, runtime: Node, events: Array, blueprint_id: String) -> void:
+	var row := _menu_row(runtime, "task")
+	t.is_true(bool(row.get("select", false)), "menu_select contributes a choose-one row")
+	t.eq(row.get("text"), "Not set", "an unset menu_select value shows empty_text")
+	t.eq((row.get("options", ["x"]) as Array).size(), 0, "options wait for BlueprintState")
+	t.eq(row.get("dialog_title"), "Choose a task", "the dialog title comes from dialog_title")
+	t.eq(row.get("confirm_text"), "Confirm", "confirm text defaults from the generated spec")
+	t.eq(row.get("cancel_text"), "Cancel", "cancel text defaults from the generated spec")
+	t.is_false(
+		runtime.apply_state(_state(blueprint_id, 2, 8, {"task.options": "Pick cup"})),
+		"menu_select options must be a string array",
+	)
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 9, {
+			"task.options": ["Pick cup", "Open drawer"], "task.current": "Pick cup", "task.ready": true,
+		})),
+		"menu_select accepts string options and a string value",
+	)
+	row = _menu_row(runtime, "task")
+	t.eq(row.get("text"), "Pick cup", "the row shows the bound value")
+	t.eq(str(row.get("options")), str(["Pick cup", "Open drawer"]), "the row carries the bound options in order")
+	var token: Dictionary = row["token"]
+	var before := events.size()
+	t.is_false(runtime.dispatch_menu(token, false), "a choose-one row never takes the toggle path")
+	t.is_false(runtime.dispatch_menu_select(token, "Wipe table"), "an option not offered is not sent")
+	t.is_true(runtime.dispatch_menu_select(token, "Open drawer"), "confirm dispatches the chosen option")
+	t.is_true(runtime.dispatch_menu_select(token, "Pick cup"), "confirming the current value is still sent")
+	t.eq(events.size(), before + 2, "each confirm emits exactly one event")
+	if events.size() == before + 2:
+		var event := events[before] as Dictionary
+		t.eq(event.get("component_id"), "task", "menu_select event identifies its component")
+		t.eq(event.get("action"), "task.select", "menu_select event uses the robot-authored action")
+		t.eq(event.get("value"), "Open drawer", "menu_select event value is the chosen string")
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 10, {
+			"task.options": ["Pick cup"], "task.current": "", "task.ready": false,
+		})),
+		"menu_select availability follows BlueprintState",
+	)
+	row = _menu_row(runtime, "task")
+	t.is_false(bool(row.get("available", true)), "available=false disables the row")
+	t.is_false(runtime.dispatch_menu_select(token, "Pick cup"), "an unavailable row cannot be confirmed")
+	t.eq(events.size(), before + 2, "a rejected confirm emits nothing")
 
 
 func _state(
@@ -837,3 +901,188 @@ func _sorted_strings(values: Array) -> Array:
 	var result := values.duplicate()
 	result.sort()
 	return result
+
+## Deterministic render-contract checks, run by the headset harness only.
+## These do NOT establish measured runtime aim/grip or worn visual registration.
+func _check_input_models(t: OperatorTestAssertions) -> void:
+	var context_script := preload("res://scripts/blueprint/input_model_context.gd")
+	var view_script := preload("res://scripts/blueprint/input_model_view.gd")
+	var context: RefCounted = context_script.new()
+	context.call("configure", null, null)
+	(context.get("profiles") as Dictionary)["left"] = "/interaction_profiles/bytedance/pico4s_controller"
+	var parent := Node3D.new()
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.root.add_child(parent)
+	for side in ["left", "right"]:
+		for model in ["pico_4", "pico_4_ultra", "quest_2", "quest_3", "quest_3s", "quest_pro", "generic"]:
+			var ghost: Node3D = view_script.new()
+			parent.add_child(ghost)
+			t.is_true(ghost.call("configure", "controller_model", {"side": side, "model": model}, context), "bundled model configured")
+			t.is_true(ghost.call("update_sample", [0.2, 1.0, -1.0, 0, 0, 0, 1]), "offline left/right model loads")
+			t.eq(ghost.get("selected_model"), model, "explicit model is never silently substituted")
+			t.is_true(bool(ghost.get("_asset_ready")), "offline GLB imported successfully")
+			ghost.free()
+	var first: Node3D = view_script.new()
+	var second: Node3D = view_script.new()
+	parent.add_child(first)
+	parent.add_child(second)
+	for ghost in [first, second]:
+		t.is_true(ghost.call("configure", "controller_model", {"side": "left"}, context), "same-side instance configured")
+	var profile := "/interaction_profiles/bytedance/pico4_controller"
+	t.is_true(first.call("update_sample", [0, 1, -1, 0, 0, 0, 1], profile), "bound profile captured")
+	t.eq(first.get("selected_model"), "pico_4", "bound profile overrides current Ultra runtime profile")
+	t.is_true(second.call("update_sample", [2, 1, -1, 0, 0, 0, 1], "/unknown"), "unknown profile accepted")
+	t.eq(second.get("selected_model"), "generic", "unknown profiles use an offline generic model")
+	var first_shown: Array = first.get("_shown")
+	t.is_true((first_shown[0] as Transform3D).origin.is_equal_approx(Vector3(0, 1, -1)), "first sample snaps without origin fly-in")
+	var second_target: Array = (second.get("_target") as Array).duplicate()
+	t.is_true(first.call("update_sample", [1, 1, -1, 0, 0, 0, -1], profile), "new pose and antipodal quaternion accepted")
+	first.call("tick", 0.016)
+	first_shown = first.get("_shown")
+	t.is_true((first_shown[0] as Transform3D).origin.x > 0 and (first_shown[0] as Transform3D).origin.x < 1, "render-frame interpolation advances partially")
+	t.eq(second.get("_target"), second_target, "same-side instances do not share targets")
+	t.is_false(first.call("update_sample", [9, 9, 9, 0, 0, 0, 0], profile), "zero quaternion is rejected")
+	first.call("tick", 60.0)
+	t.is_true(first.get_child(0).visible, "static ghost does not use robot_model expiry")
+	(context.get("profiles") as Dictionary)["left"] = "/interaction_profiles/oculus/touch_controller"
+	first.call("update_sample", [1, 1, -1, 0, 0, 0, -1], profile)
+	t.eq(first.get("selected_model"), "pico_4", "live profile change cannot swap a historical mesh")
+	first.visible = false
+	first.call("tick", 0.016)
+	t.is_false(first.visible, "interpolation cannot undo visible=false")
+	for side in ["left", "right"]:
+		var hand: Node3D = view_script.new()
+		parent.add_child(hand)
+		t.is_true(hand.call("configure", "hand_model", {"side": side, "smoothing_ms": 0}, context), "historical hand configured")
+		var joints: Array = []
+		for joint in range(26):
+			joints.append_array([0.01 * joint, 1, -1, 0, 0, 0, 1])
+		t.is_true(hand.call("update_sample", joints), "182 spatial values load a skinned hand")
+		var skeleton := hand.get("_skeleton") as Skeleton3D
+		if t.is_true(skeleton != null, "hand is a skin, not ball-and-stick geometry"):
+			t.eq((hand.get("_bone_joints") as Dictionary).size(), 25, "all 25 non-palm joints map to skin bones")
+			skeleton.force_update_all_bone_transforms()
+			var bone := skeleton.find_bone("wrist")
+			var world_pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+			var space: Transform3D = context.call("hand_space_to_world")
+			t.is_true(world_pose.origin.is_equal_approx((space * Vector3(0.01, 1, -1))), "spatial wrist position maps once to world")
+		var bad := joints.duplicate()
+		bad[6] = 0
+		t.is_false(hand.call("update_sample", bad), "an invalid palm cannot poison an existing hand")
+		t.eq(hand.get("_raw_target"), joints, "bad hand snapshot retains the valid historical target")
+		hand.call("invalidate_space")
+		t.is_false(hand.call("update_sample", joints), "invalidated coordinates require a new Blueprint generation")
+	parent.free()
+
+
+# Software reducer probes only. Physical tracking, OpenXR replacement and tactile
+# feedback still require the real headset + wearer; never infer those from this.
+class HapticProbe:
+	extends "res://scripts/blueprint/controller_haptic.gd"
+	var feedback_ready := true
+	var pulses: Array = []
+	func _controller_ready() -> bool:
+		return feedback_ready
+	func _play_pulse(amplitude: float, duration_seconds: float) -> void:
+		pulses.append([amplitude, duration_seconds])
+
+
+func _check_haptics(t: OperatorTestAssertions) -> void:
+	var left := HapticProbe.new()
+	var right := HapticProbe.new()
+	left.update_sample(0, 0.5, 50, true, true)
+	right.update_sample(0, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 0, "first haptic sample is silent")
+	left.update_sample(0, 0.8, 100, true, true)
+	t.eq(left.pulses.size(), 0, "parameters alone do not pulse")
+	left.update_sample(9, 0.6, 60, true, true)
+	t.eq(left.pulses, [[0.6, 0.06]], "jump emits once with latest parameters in seconds")
+	t.eq(right.pulses.size(), 0, "left does not affect right")
+	left.update_sample(-1, 0, 10, true, true)
+	t.eq(left.pulses.size(), 2, "decrease is a new token, zero amplitude is valid")
+	left.update_sample(5, 1, 1000, false, true)
+	left.update_sample(5, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 2, "disabled token is consumed without replay")
+	left.feedback_ready = false # no controller / untracked / gesture readiness gate
+	left.update_sample(6, 0.5, 50, true, true)
+	left.feedback_ready = true
+	left.update_sample(6, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "readiness recovery does not replay")
+	left.update_sample(7, 0.5, 50, true, false)
+	left.update_sample(7, 0.5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "suspension consumes without replay")
+	for invalid: Variant in [null, true, "8", 1.5, NAN, INF, -INF, 9007199254740992, -9007199254740992]:
+		left.update_sample(invalid, .5, 50, true, true)
+	for bad: Variant in [null, true, "0.5", NAN, INF, -.01, 1.01]:
+		left.update_sample(8, bad, 50, true, true)
+	for bad: Variant in [null, true, "50", NAN, INF, 9.99, 1000.01]:
+		left.update_sample(8, .5, bad, true, true)
+	left.update_sample(8, .5, 50, 1, true)
+	t.eq(left.get("_token"), 7, "invalid dynamic values do not advance baseline")
+	left.update_sample(null, .5, 50, true, true)
+	left.update_sample(7, .5, 50, true, true)
+	t.eq(left.pulses.size(), 2, "missing pulse preserves baseline")
+	for token in range(8, 23): # 15 updates, no deferred work is installed
+		left.update_sample(token, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 17, "each of 15 changes submits once without catch-up")
+	left.update_sample(9007199254740991, 1, 1000, true, true)
+	left.update_sample(-9007199254740991, 1, 1000, true, true)
+	t.eq(left.pulses.size(), 19, "safe integer endpoints accepted")
+	t.eq(left.get_child_count(), 0, "haptic has no geometry, collision or timers")
+	left.free()
+	right.free()
+	var fresh := HapticProbe.new()
+	fresh.update_sample(22, .5, 50, true, true)
+	t.eq(fresh.pulses.size(), 0, "recreated instance establishes a silent baseline")
+	fresh.free()
+	var runtime := RuntimeScript.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(runtime)
+	var blueprint := {"schema": "operator.blueprint.v1", "blueprint_id": "haptic", "revision": 1,
+		"components": [
+			{"id": "left", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "left.pulse"}},
+			{"id": "other.left", "type": "controller_haptic", "properties": {"side": "left"}, "bindings": {"pulse": "left.pulse"}},
+			{"id": "right", "type": "controller_haptic", "properties": {"side": "right"}, "bindings": {"pulse": "right.pulse"}},
+		]}
+	blueprint["components"][0]["properties"]["amplitude"] = .3
+	blueprint["components"][1]["properties"]["amplitude"] = .8
+	t.is_true(runtime.apply_blueprint(blueprint), "multiple haptic instances accepted")
+	var ordered_pulses: Array = []
+	var entries: Dictionary = runtime.get("_components")
+	for id: String in ["left", "other.left", "right"]:
+		var entry: Dictionary = entries[id]
+		(entry["node"] as Node).free()
+		var probe := HapticProbe.new()
+		probe.pulses = ordered_pulses
+		runtime.add_child(probe)
+		entry["node"] = probe
+	runtime.apply_state(_state("haptic", 1, 1, {"left.pulse": 0, "right.pulse": 0}))
+	runtime.apply_state(_state("haptic", 1, 2, {"left.pulse": 1, "right.pulse": 0}))
+	t.eq(ordered_pulses, [[.3, .05], [.8, .05]], "same-side changes submit in declaration order, last replaces first")
+	t.eq(runtime.component_node("left").get("_token"), 1, "left consumes changed token")
+	t.eq(runtime.component_node("other.left").get("_token"), 1, "same-side baselines are independent")
+	t.eq(runtime.component_node("right").get("_token"), 0, "right baseline independent")
+	runtime.apply_blueprint(blueprint) # same ID + revision resend deliberately rebuilds
+	t.is_false(runtime.component_node("left").get("_has_token"), "resend rebuilds baseline")
+	runtime.apply_state(_state("haptic", 1, 1, {"left.pulse": 1}))
+	t.eq(runtime.component_node("left").get("_token"), 1, "replayed snapshot only establishes baseline")
+	runtime.clear() # disconnect / host or connection generation switch clears ownership
+	t.eq(runtime.component_count(), 0, "disconnect clear removes haptic instances")
+	runtime.apply_blueprint(blueprint)
+	t.is_false(runtime.component_node("left").get("_has_token"), "reconnection starts without old tokens")
+	runtime.clear()
+	# Exercise the actual Session -> Runtime double-parse boundary for a future
+	# unknown component. Known components may share keys with ignored entries.
+	var session := SessionScript.new()
+	session.set("_blueprint_enabled", true)
+	session.blueprint_received.connect(func(source: Dictionary) -> void: runtime.apply_blueprint(source))
+	var future := {"schema": "operator.blueprint.v1", "blueprint_id": "future", "revision": 1,
+		"components": [
+			{"id": "label", "type": "label", "bindings": {"visible": "shared"}},
+			{"id": "future", "type": "future_haptic", "bindings": {"enabled": "shared", "pulse": "ignored.pulse"}},
+		]}
+	session.handle_command("Blueprint", JSON.stringify(future).to_utf8_buffer())
+	t.eq(runtime.component_count(), 1, "Session preserves known components alongside unknown type")
+	t.is_true(runtime.apply_state(_state("future", 1, 1, {"shared": true, "ignored.pulse": 10})), "ignored-only keys survive the Session Runtime boundary without rejecting shared state")
+	runtime.clear()
+	session.free()
+	runtime.free()

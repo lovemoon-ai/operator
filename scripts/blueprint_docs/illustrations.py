@@ -463,6 +463,26 @@ def draw_text_input():
     return svg(body, "text_input: free-text row in the system menu", floor=False), "Adds a prompt row; the headset opens a keyboard editor and Send delivers the typed string to the host."
 
 
+def draw_menu_select():
+    body = (
+        panel(16, 40, 190, 120, title="Menu")
+        + text(28, 92, "ROBOT", size=10, fill=MUTED, weight="700", anchor="start")
+        + menu_row(30, 104, 162, "Task", "Not set", highlight=True)
+        + arrow(212, 120, 246, 120, color=BLUE)
+        + panel(250, 24, 214, 236, title="Choose a task")
+        + button(264, 74, 186, "Pick cup", fill="#e2e8f0", fg=INK)
+        + button(264, 106, 186, "Open drawer", fill=BLUE)
+        + button(264, 138, 186, "Wipe table", fill="#e2e8f0", fg=INK)
+        + button(264, 222, 88, "Cancel", fill=WHITE, fg=INK)
+        + button(362, 222, 88, "Confirm", fill=GREEN)
+        + f'<path d="M420 292 L404 236" stroke="{CYAN}" stroke-width="4" stroke-linecap="round" opacity="0.85"/>'
+        + f'<circle cx="404" cy="236" r="5" fill="{CYAN}" stroke="{INK}" stroke-width="2"/>'
+        + tag(110, 214, "options ← task.options", point=(264, 118))
+        + tag(110, 252, "value=\"Open drawer\"", color=GREEN, point=(362, 234))
+    )
+    return svg(body, "menu_select: choose one option from a dialog", floor=False), "Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host."
+
+
 def draw_controller_menu():
     body = (
         panel(120, 38, 250, 170, title="Menu")
@@ -517,8 +537,8 @@ def draw_input_binding():
 
 
 def draw_fingertip_tactile():
-    heat = (RED, "#f97316", "#facc15", "#fde68a", None)
-    sizes = (10, 9, 7.5, 6, 0)
+    heat = (RED, "#f97316", "#facc15", CYAN, CYAN)
+    sizes = (14, 11, 8, 0.8, 0.8)
 
     def make_tip(color, size, shear=False, near=False):
         def tip(x, y):
@@ -541,7 +561,7 @@ def draw_fingertip_tactile():
     body = (
         hand(170, 206, 1.7, rotate=-6, tips=tips)
         + panel(310, 76, 150, 170)
-        + text(385, 104, "normal force", size=12, weight="700") + legend
+        + text(385, 104, "touch / load", size=12, weight="700") + legend
         + text(330, 148, "light", size=11, fill=MUTED, anchor="start") + text(434, 148, "strong", size=11, fill=MUTED, anchor="end")
         + arrow(330, 172, 360, 166, width=2.5, head=7) + text(370, 175, "shear", size=12, anchor="start")
         + f'<circle cx="344" cy="200" r="9" fill="none" stroke="{CYAN}" stroke-width="2" stroke-dasharray="3 3"/>'
@@ -549,28 +569,34 @@ def draw_fingertip_tactile():
         + text(385, 232, "per fingertip ×5", size=11, fill=MUTED)
         + tag(160, 30, "sample ← tactile.seq (freshness)", color=PURPLE)
     )
-    return svg(body, "fingertip_tactile: touch on your fingertips", floor=False), "Robot touch sensors light up on your own tracked fingertips."
+    return svg(body, "fingertip_tactile: touch on your fingertips", floor=False), "A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small."
 
 
 def draw_video_panel():
     body = (
-        panel(110, 26, 340, 196)
-        + f'<rect x="122" y="38" width="316" height="172" rx="8" fill="#dbeafe"/>'
-        + f'<path d="M122 150 L438 150 L438 210 L122 210 Z" fill="#c08457"/>'
-        + f'<path d="M122 150 L438 150" stroke="{INK}" stroke-width="2"/>'
-        + f'<rect x="300" y="122" width="34" height="34" rx="4" fill="{RED}" stroke="{INK}" stroke-width="2.2"/>'
-        + f'<path d="M230 38 L248 108 L236 124 M248 108 L262 124" stroke="{INK}" stroke-width="10" fill="none" stroke-linecap="round"/>'
-        + f'<path d="M230 38 L248 108 L236 124 M248 108 L262 124" stroke="#e2e8f0" stroke-width="6" fill="none" stroke-linecap="round"/>'
-        + f'<rect x="132" y="48" width="104" height="24" rx="12" fill="{INK}" opacity="0.85"/>'
-        + f'<circle cx="146" cy="60" r="5" fill="{RED}"/>' + text(193, 64.5, "REC 00:42", size=12, fill=WHITE, weight="700")
-        + f'<rect x="326" y="180" width="104" height="22" rx="11" fill="{INK}" opacity="0.8"/>'
-        + text(378, 195, "72 fps · 18 ms", size=11, fill=WHITE, mono=True)
-        + operator(80, 250, 0.9)
-        + f'<path d="M110 222 L130 196" stroke="{INK}" stroke-width="2" stroke-dasharray="4 3"/>'
-        + tag(290, 250, "follow_camera · distance 2.5 m", color=BLUE)
-        + tag(290, 280, "status ← rec.state / rec.text", color=RED)
+        text(130, 30, "Video visible", size=15, weight="700")
+        + text(380, 30, "Video hidden or absent", size=15, weight="700")
+        + panel(30, 50, 205, 115)
+        + '<rect x="40" y="60" width="185" height="95" rx="6" fill="#dbeafe"/>'
+        + '<path d="M40 120 L225 120 L225 155 L40 155 Z" fill="#c08457"/>'
+        + '<rect x="138" y="100" width="20" height="20" rx="4" fill="#ef4444"/>'
+        + panel(30, 177, 205, 34)
+        + text(132, 199, "RECORDING · REC 00:42", size=11, fill=RED, weight="700")
+        + panel(30, 221, 205, 34)
+        + text(132, 243, "Host control loop 72 Hz", size=11, fill=BLUE)
+        + operator(305, 128, 0.85)
+        + text(407, 128, "Clear operating view", size=12, fill=MUTED)
+        + panel(285, 183, 170, 28)
+        + text(370, 201, "RECORDING · REC 00:42", size=10, fill=RED, weight="700")
+        + panel(296, 219, 148, 28)
+        + text(370, 237, "Host control loop 72 Hz", size=10, fill=BLUE)
+        + text(256, 202, "⇄", size=21, fill=INK)
+        + tag(240, 283, "One live status display · no video required", color=RED)
     )
-    return svg(body, "video_panel: first-person video", floor=False), "Shows the robot's camera feed on a panel that follows your gaze."
+    return (
+        svg(body, "video_panel: status remains visible without video", floor=False),
+        "Content-sized read-only host status cards move below the main view when video is hidden or absent.",
+    )
 
 
 def draw_controller_help():
@@ -663,3 +689,26 @@ def draw_dense_map():
 def render_all() -> dict[str, tuple[str, str]]:
     return {name.removeprefix("draw_"): func() for name, func in globals().items()
             if name.startswith("draw_") and callable(func)}
+
+def draw_controller_model():
+    body = '<g opacity="0.4">' + controller(190, 130, 1.5) + controller(300, 130, 1.5) + '</g>'
+    body += tag(240, 55, "historical pose + profile", point=(240, 115))
+    body += text(240, 260, "Offline mesh · host decides resume")
+    return svg(body, "controller_model pause ghosts"), "Independent translucent controller snapshots."
+
+
+def draw_hand_model():
+    body = '<g opacity="0.4">' + hand(185, 160, 1.4) + hand(320, 160, 1.4) + '</g>'
+    body += tag(240, 52, "26 spatial joints × 7", point=(250, 120))
+    body += text(240, 260, "Historical skin · no live tracker override")
+    return svg(body, "hand_model pause ghosts"), "Skinned historical hands; each instance retains its own pose."
+
+
+def draw_controller_haptic():
+    body = controller(160, 135, 1.5) + controller(335, 135, 1.5)
+    body += tag(150, 55, "left pulse: 0 → 1", color=BLUE)
+    body += tag(340, 55, "right pulse: 0", color=MUTED)
+    body += '<path d="M100 115 Q75 140 100 165 M85 100 Q45 140 85 180" stroke="#3b82f6" stroke-width="4" fill="none"/>'
+    body += text(240, 245, "60 ms · 0.6 amplitude · no queue")
+    body += text(240, 275, "First token is silent; sides are independent", size=12)
+    return svg(body, "controller_haptic token feedback"), "Only a changed token pulses the tracked physical controller."

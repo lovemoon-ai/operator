@@ -89,11 +89,14 @@ def _mapping(value: Mapping[str, Any] | None) -> Mapping[str, Any]:
 
 
 def _is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-    )
+    try:
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+    except OverflowError:
+        return False
 
 
 def _is_color_string(value: Any) -> bool:
@@ -147,6 +150,8 @@ def _validate_value(name: str, value: Any, field_spec: Mapping[str, Any]) -> Non
     value_type = str(field_spec["type"])
     if not _matches_type(value, value_type):
         raise ValueError(f"Blueprint field {name!r} must be {value_type}")
+    if "enum" in field_spec and value not in field_spec["enum"]:
+        raise ValueError(f"Blueprint field {name!r} must be one of {field_spec['enum']}")
     if _is_number(value):
         minimum = field_spec.get("minimum")
         maximum = field_spec.get("maximum")
@@ -157,6 +162,12 @@ def _validate_value(name: str, value: Any, field_spec: Mapping[str, Any]) -> Non
     length = field_spec.get("length")
     if length is not None and len(value) != int(length):
         raise ValueError(f"Blueprint field {name!r} must contain {length} items")
+    if field_spec.get("pose_array"):
+        if any(abs(float(v)) > 100000 for v in value):
+            raise ValueError(f"Blueprint field {name!r} exceeds pose numeric bounds")
+        for offset in range(0, len(value), 7):
+            if sum(float(v) ** 2 for v in value[offset + 3:offset + 7]) < 1e-12:
+                raise ValueError(f"Blueprint field {name!r} has a zero quaternion")
     max_length = field_spec.get("max_length")
     if max_length is not None and len(value) > int(max_length):
         raise ValueError(f"Blueprint field {name!r} must contain at most {max_length} items")
@@ -182,31 +193,32 @@ def _menu_contracts(component):
         action = properties.get("secondary_action" if secondary else "action", "")
         if not action:
             continue
-        common = dict(
+        kind = _menu_kind(primitive, event)
+        contract = dict(
+            action=action, title=properties["title"], kind=kind,
+            off=properties["secondary_text"] if secondary else properties.get("locked_text"),
+            on=properties["secondary_text"] if secondary else properties.get("unlocked_text"),
+            unavailable=properties["secondary_text"] if secondary else properties.get("unavailable_text"),
             value_binding="" if secondary else bindings.get("value", ""),
             available_binding=bindings.get("secondary_available" if secondary else "available", ""),
             available_default=not secondary, visible_binding=bindings.get("visible", ""),
             visible_default=properties["visible"], detail_binding=bindings.get("detail", ""),
-            user_overridable=component.user_overridable,
+            options_binding=bindings.get("options", ""), empty=properties.get("empty_text"),
+            dialog_title=properties.get("dialog_title"), confirm=properties.get("confirm_text"),
+            cancel=properties.get("cancel_text"), user_overridable=component.user_overridable,
         )
-        key = properties.get("secondary_item_key" if secondary else "item_key", "")
-        if _event_value_type(primitive, event) == "string":
+        if kind == "text":
             # Free-text rows open an editor; they never merge with toggles.
-            yield key, dict(action=action, title=properties["title"], kind="text",
-                placeholder=properties["placeholder"], max_length=properties["max_length"],
-                submit_text=properties["submit_text"], **common)
-            continue
-        yield key, dict(
-            action=action, title=properties["title"], kind="toggle",
-            off=properties["secondary_text"] if secondary else properties["locked_text"],
-            on=properties["secondary_text"] if secondary else properties["unlocked_text"],
-            unavailable=properties["secondary_text"] if secondary else properties["unavailable_text"],
-            **common,
-        )
+            contract.update(placeholder=properties["placeholder"],
+                max_length=properties["max_length"], submit_text=properties["submit_text"])
+        yield properties.get("secondary_item_key" if secondary else "item_key", ""), contract
 
 
-def _event_value_type(primitive: Mapping[str, Any], event: str) -> str:
-    return str(primitive["events"][event]["value_type"])
+def _menu_kind(primitive: Mapping[str, Any], event: str) -> str:
+    """toggle (boolean event), select (bound options) or text (free string)."""
+    if "options" in primitive["bindings"]:
+        return "select"
+    return "text" if primitive["events"][event]["value_type"] == "string" else "toggle"
 
 
 def _required_wire_integer(name: str, value: Any, *, positive: bool) -> int:
@@ -426,6 +438,178 @@ class BlueprintComponent:
         )
 
     @classmethod
+    def controller_haptic(
+        cls, id: str, *, side: str, pulse_binding: str,
+        amplitude: float = 0.5, duration_ms: float = 50, enabled: bool = True,
+        amplitude_binding: str | None = None, duration_ms_binding: str | None = None,
+        enabled_binding: str | None = None,
+    ) -> "BlueprintComponent":
+        """Trigger physical controller feedback from host state, without geometry.
+
+        World Node3D, multiple instances; side is left/right. pulse is a required
+        refresh_token binding: integral JSON number in [-9007199254740991,
+        9007199254740991] (2**53-1, exactly representable through JSON/Godot).
+        Booleans, fractions, nonfinite and out-of-range values are rejected.
+        The first valid value only establishes a baseline. Each observed change
+        emits once, including decreases; equal values and skipped numbers never
+        replay. Send a baseline state before changing the token.
+
+        amplitude defaults to .5 (0..1); duration_ms to 50 (10..1000); enabled
+        to true. Optional bindings override these properties using the same
+        accepted snapshot as pulse. Parameter-only changes never vibrate.
+        Invalid snapshots are rejected atomically without changing the baseline.
+        An omitted pulse does not reset it. Disabled, hidden, suspended,
+        untracked, unbound or hand-tracking samples consume tokens silently;
+        enabling/tracking recovery never replays them.
+
+        Pulses call Haptics.pulse with milliseconds converted to seconds and
+        delay zero. A new same-side pulse replaces the current OpenXR output;
+        no timers, event queue or catch-up. Components run in Blueprint array
+        order, so the last eligible changed instance on a side wins that state.
+        Left and right are independent. Local UI haptics keep their behavior.
+
+        Every accepted Blueprint, including an identical ID/revision resend,
+        rebuilds instances and baselines: its first valid state is silent.
+        Clear/removal/recreation/disconnect/host or connection generation change
+        also rebuilds; no old tokens are replayed. No periodic effects survive.
+        A currently submitted hardware pulse may finish within duration_ms.
+
+        Gate on the real connected peer's blueprint_controller_haptic_v1 Hello
+        capability (XrSession.stats().peer_capabilities), never retain_supported
+        or spec hash. This bridge also strips haptics and their exclusive state
+        keys per connection when that capability is absent, preserving shared
+        keys and other components. Unknown components are ignored by consumers;
+        keep other Blueprint components and legacy pause-ghost lines active.
+        Robot matching, resume, deadman and safety remain host-owned.
+        """
+        bindings = {"pulse": pulse_binding}
+        bindings.update({key: value for key, value in dict(
+            amplitude=amplitude_binding, duration_ms=duration_ms_binding,
+            enabled=enabled_binding,
+        ).items() if value is not None})
+        return cls(id=id, type="controller_haptic", properties=dict(
+            side=side, amplitude=amplitude, duration_ms=duration_ms, enabled=enabled,
+        ), bindings=bindings)
+
+    @classmethod
+    def controller_model(
+        cls, id: str, *, side: str, pose_binding: str,
+        model: str = "auto", opacity: float = 0.4, smoothing_ms: float = 40,
+        profile_binding: str | None = None, color_binding: str | None = None,
+        visible_binding: str | None = None,
+        transform: BlueprintTransform | None = None,
+        properties: Mapping[str, Any] | None = None,
+        user_overridable: bool | None = None,
+    ) -> "BlueprintComponent":
+        """Offline translucent controller ghost at a historical xr_state pose.
+
+        World anchor only; same-side multiple instances are independent.
+        side is left/right. model IDs: auto, pico_4, pico_4_ultra, quest_2,
+        quest_3, quest_3s, quest_pro, generic. Explicit model wins; auto uses
+        nonempty bound profile first, then that side's runtime profile, then
+        generic. Bind the full OpenXR profile captured with the pause pose,
+        never a WebXR asset ID. Shared profiles cannot identify every hardware
+        generation; specify model when known. Explicit/runtime mismatches keep
+        the requested mesh and report approximate registration.
+
+        pose is exactly [x,y,z,qx,qy,qz,qw], metres and the same action/space
+        as xr_state.controllers[side].pose, not the UI ray. The APK applies
+        inverse(reported_runtime) * grip_runtime from valid same-tick poses.
+        No host grip conversion/offset is needed. A captured relation is frozen
+        per instance/profile/space/session. Without it the mesh is placed at
+        the reported pose and marked approximate, never following live hands.
+
+        Color defaults to white and multiplies texture RGB. Final alpha is
+        texture alpha * material alpha * color alpha * opacity.
+        opacity is 0..1 (default .4). No shadows, depth writes, collisions or
+        input interception; actual visual occlusion/alignment needs device QA.
+        smoothing_ms is 0..1000 (default 40): render-frame exponential position
+        interpolation and shortest-arc slerp. Zero and the first sample snap.
+
+        A valid static target persists without sample tokens or stale expiry,
+        including tracking loss. Bad arrays/nonfinite/zero quaternions do not
+        replace valid targets. Hiding/suspension preserves the instance target;
+        replacement/clear/disconnect destroys it. Space changes invalidate
+        targets until a new Blueprint revision/snapshot. Component transform
+        left-multiplies the bound world pose; identity reproduces xr_state
+        without applying XROrigin twice.
+
+        New SDK support does not imply old APK support. Use the dedicated
+        blueprint_pause_ghost_v1 capability or explicit lines/models mode
+        with a verified installed APK. Retain legacy lines for old APKs.
+        Render-only: matching, safety and resume remain host-owned.
+        """
+        if side not in ("left", "right"):
+            raise ValueError("side must be left or right")
+        if model not in ("auto", "pico_4", "pico_4_ultra", "quest_2",
+                          "quest_3", "quest_3s", "quest_pro", "generic"):
+            raise ValueError("unsupported controller model")
+        props = dict(properties or {})
+        props.update(side=side, model=model, opacity=opacity, smoothing_ms=smoothing_ms)
+        bindings = {"pose": pose_binding}
+        bindings.update({key: value for key, value in dict(
+            profile=profile_binding, color=color_binding, visible=visible_binding
+        ).items() if value})
+        return cls(id=id, type="controller_model",
+                   transform=transform or BlueprintTransform(), properties=props,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
+    def hand_model(
+        cls, id: str, *, side: str, joints_binding: str,
+        opacity: float = 0.4, smoothing_ms: float = 40,
+        color_binding: str | None = None, visible_binding: str | None = None,
+        transform: BlueprintTransform | None = None,
+        properties: Mapping[str, Any] | None = None,
+        user_overridable: bool | None = None,
+    ) -> "BlueprintComponent":
+        """Offline skinned hand ghost driven only by this instance's history.
+
+        World anchor only; left/right and same-side instances are independent.
+        joints is exactly 182 numbers: 26 spatial poses [x,y,z,qx,qy,qz,qw],
+        in xr_state.hands tracking space, metres. OpenXR order: palm=0,
+        wrist=1; thumb metacarpal/proximal/distal/tip=2..5; index metacarpal/
+        proximal/intermediate/distal/tip=6..10; middle=11..15; ring=16..20;
+        little=21..25. These are spatial poses, never parent-local rotations.
+        The APK converts to skeleton parent-local poses with imported inverse
+        binds and handedness mapping. It never modifies the live tracker or
+        uses a live XRHandModifier3D to drive historical instances.
+
+        No validity mask: capture only all 26 valid positions AND orientations.
+        Never zero-pad lost joints. Keep the historical snapshot through
+        subsequent live tracking loss. Until a complete snapshot exists,
+        publish visible=false and omit joints.
+
+        Color defaults to white and multiplies texture RGB; final alpha is
+        texture alpha * material alpha * color alpha * opacity.
+        opacity is 0..1, default .4. No shadows, depth writes, collisions or
+        input interception. smoothing_ms is 0..1000, default 40: render-frame
+        exponential position interpolation/shortest-arc slerp; zero and the
+        first sample snap. Static targets have no sample/stale expiry.
+        Bad lengths/nonfinite/zero quaternions retain valid targets.
+
+        Component transform left-multiplies each spatial joint pose; the APK
+        maps tracking space to scene world once, with identity preserving the
+        xr_state.hands space. Space/origin changes invalidate targets until a
+        new Blueprint revision/snapshot. Hiding/suspension preserves targets;
+        replacement/clear/disconnect destroys them.
+        Use blueprint_pause_ghost_v1 or verified explicit models/lines mode,
+        not local retain_supported, to select legacy lines on old APKs.
+        Matching, safety and resume remain host-owned.
+        """
+        if side not in ("left", "right"):
+            raise ValueError("side must be left or right")
+        props = dict(properties or {})
+        props.update(side=side, opacity=opacity, smoothing_ms=smoothing_ms)
+        bindings = {"joints": joints_binding}
+        bindings.update({key: value for key, value in dict(
+            color=color_binding, visible=visible_binding
+        ).items() if value})
+        return cls(id=id, type="hand_model",
+                   transform=transform or BlueprintTransform(), properties=props,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
     def label(
         cls,
         id: str,
@@ -617,6 +801,41 @@ class BlueprintComponent:
                    bindings=bindings, user_overridable=user_overridable)
 
     @classmethod
+    def menu_select(
+        cls, id: str, *, title: str, action: str, options_binding: str, value_binding: str,
+        available_binding: str | None = None, visible_binding: str | None = None,
+        item_key: str = "", dialog_title: str = "", confirm_text: str = "Confirm",
+        cancel_text: str = "Cancel", empty_text: str = "Not set",
+        unavailable_text: str = "Unavailable", user_overridable: bool | None = None,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Contribute a choose-one row to the system-owned hand/controller menu.
+
+        The row shows ``title`` and the bound ``value`` (``empty_text`` when it
+        is ``""``). Clicking it opens a dialog in front of the wearer listing
+        the bound ``options`` (a string array), with the current value
+        preselected, titled ``dialog_title`` (``title`` when empty). Confirm
+        emits ``action`` with the chosen option string, even when it equals
+        the current value; Cancel, disconnect, a Blueprint replacement or
+        ``available`` turning false closes the dialog without an event. The
+        headset never changes ``value`` itself: publish the accepted choice.
+        Empty strings in ``options`` are selectable and emit ``""``. If a
+        state update changes the options or selected choice during a pointer
+        press, that press is cancelled; press again to confirm the new choice.
+        """
+        bindings = {"options": options_binding, "value": value_binding}
+        if available_binding:
+            bindings["available"] = available_binding
+        if visible_binding:
+            bindings["visible"] = visible_binding
+        component_properties = dict(properties or {})
+        component_properties.update(title=title, action=action, item_key=item_key,
+            dialog_title=dialog_title, confirm_text=confirm_text, cancel_text=cancel_text,
+            empty_text=empty_text, unavailable_text=unavailable_text)
+        return cls(id=id, type="menu_select", properties=component_properties,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
     def palm_menu(
         cls,
         id: str,
@@ -730,6 +949,13 @@ class BlueprintComponent:
     ) -> "BlueprintComponent":
         """Per-fingertip tactile feedback drawn on the operator's tracked hands.
 
+        Rest is a nearly invisible point (0.5 mm radius). Contact or shear
+        produces a solid-looking sphere (12–26 mm radius); proximity alone
+        does not enlarge it. Sphere size and opacity use the same contact
+        state, with separate normal and shear thresholds. A host may
+        explicitly map motor current to a dimensionless load estimate;
+        that is not measured contact force.
+
         Each hand's bindings map ``normal``, ``tangential``, ``direction``,
         ``proximity`` (5 numbers) and ``status`` (5 integers) to state keys;
         at least one complete hand is required. The optional ``sample``
@@ -787,9 +1013,28 @@ class BlueprintComponent:
     ) -> "BlueprintComponent":
         """Show the mode-owned first-person video view (singleton).
 
-        Blueprint controls visibility, ``follow_camera`` and ``distance``
-        (metres); video transport is unaffected. Optional status and
-        performance bindings decorate the panel with host-supplied text.
+        Blueprint controls the picture's visibility, ``follow_camera`` and
+        ``distance`` (metres); video transport is unaffected. Optional status
+        and system-performance bindings contain real host-supplied data.
+        Teleop keeps one read-only status display beside visible video, or
+        in content-sized compact cards below the main view when the picture is hidden,
+        minimized, waiting for its first frame, or has no video stream.
+        Compact cards keep the same text size, shrink unused width, and wrap
+        long messages. Hiding video does not stop status updates or reset recording.
+
+        System performance follows the headset's Show system performance
+        setting independently of picture visibility. Video receive/decode/
+        display FPS and latency remain separate diagnostics; they do not
+        represent host control-loop FPS. When a video retry preserves an old
+        picture but no new frames have been displayed for two seconds, video
+        diagnostics show no recent frames instead of cached latency.
+        Missing/empty host values show no
+        empty panel. Clear, disconnect and host replacement invalidate old
+        data; reconnect waits for current-session state. Without a host
+        status source, Teleop does not invent recording or performance data.
+        Status decorations and video controls render in the scene projection,
+        without consuming additional OpenXR composition layers when the panel
+        is restored.
         """
         component_properties = dict(properties or {})
         component_properties.setdefault("follow_camera", follow_camera)
@@ -1189,6 +1434,14 @@ class BlueprintClient:
             return sequence
 
     def poll_event(self, timeout: float | None = None) -> BlueprintEvent | None:
+        """Consume one received event from the shared SDK queue (capacity 256).
+
+        Overflow drops oldest and increments stats.blueprint_events_dropped.
+        Non-increasing wire sequences are deduplicated per connection and
+        Blueprint revision. Replacement clears pending events; reconnect resets
+        deduplication and does not request replay. Network loss is not recovered.
+        Use XrSession.poll_blueprint_event_envelope for receive-generation metadata.
+        """
         payload = self._native.poll_blueprint_event_json(timeout)
         if payload is None:
             return None

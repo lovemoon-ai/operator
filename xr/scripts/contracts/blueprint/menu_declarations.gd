@@ -16,27 +16,34 @@ static func entries(spec: Dictionary, primitive: Dictionary) -> Array[Dictionary
 		var action := str(properties.get("secondary_action" if secondary else "action", ""))
 		if action.is_empty():
 			continue
+		var event_spec: Dictionary = primitive["events"][event]
+		# toggle (boolean event), select (bound options) or text (free string).
+		var kind := "toggle"
+		if (primitive.get("bindings", {}) as Dictionary).has("options"):
+			kind = "select"
+		elif str(event_spec.get("value_type", "")) == "string":
+			kind = "text"
 		var contract := {
-			"action": action, "title": properties.get("title", ""),
+			"action": action, "title": properties.get("title", ""), "kind": kind,
+			"off": properties.get("secondary_text", "") if secondary else properties.get("locked_text", ""),
+			"on": properties.get("secondary_text", "") if secondary else properties.get("unlocked_text", ""),
+			"unavailable": properties.get("secondary_text", "") if secondary else properties.get("unavailable_text", ""),
 			"value_binding": "" if secondary else bindings.get("value", ""),
 			"available_binding": bindings.get("secondary_available" if secondary else "available", ""),
 			"available_default": not secondary,
 			"visible_binding": bindings.get("visible", ""), "visible_default": properties.get("visible", true),
 			"detail_binding": bindings.get("detail", ""),
+			# menu_select only: the row opens a choose-one dialog.
+			"options_binding": bindings.get("options", ""), "empty": properties.get("empty_text", ""),
+			"dialog_title": properties.get("dialog_title", ""), "confirm": properties.get("confirm_text", ""),
+			"cancel": properties.get("cancel_text", ""),
 			"user_overridable": spec.get("user_overridable", primitive.get("user_visibility_override", true)),
 		}
-		var event_spec: Dictionary = primitive["events"][event]
-		if str(event_spec.get("value_type", "")) == "string":
+		if kind == "text":
 			# Free-text rows open an editor; they never merge with toggles.
-			contract["kind"] = "text"
 			contract["placeholder"] = properties.get("placeholder", "")
 			contract["max_length"] = int(properties.get("max_length", 0))
 			contract["submit_text"] = properties.get("submit_text", "")
-		else:
-			contract["kind"] = "toggle"
-			contract["off"] = properties.get("secondary_text", "") if secondary else properties.get("locked_text", "")
-			contract["on"] = properties.get("secondary_text", "") if secondary else properties.get("unlocked_text", "")
-			contract["unavailable"] = properties.get("secondary_text", "") if secondary else properties.get("unavailable_text", "")
 		result.append({
 			"event": event, "item_key": str(properties.get("secondary_item_key" if secondary else "item_key", "")),
 			"contract": contract,

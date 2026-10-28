@@ -225,6 +225,8 @@ def collect(spec: dict | None = None) -> dict:
 
 def _placeholder(field_name: str, field_spec: dict) -> object:
     value_type = field_spec["type"]
+    if "enum" in field_spec:
+        return field_spec["enum"][0]
     if value_type == "boolean":
         return True
     if value_type == "string":
@@ -287,6 +289,8 @@ def field_constraints(field_spec: dict) -> str:
         parts.append(f"≥ {field_spec['minimum']}")
     elif "maximum" in field_spec:
         parts.append(f"≤ {field_spec['maximum']}")
+    if "enum" in field_spec:
+        parts.append("one of " + ", ".join(field_spec["enum"]))
     if "length" in field_spec:
         parts.append(f"length = {field_spec['length']}")
     if "max_length" in field_spec:
@@ -437,6 +441,8 @@ def overview_markdown(data: dict) -> str:
         "receives ordered `BlueprintEvent`s. The headset owns rendering and "
         "interaction; hosts never send code, scenes, or shaders.",
         "",
+        'Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.',
+        "",
         "## Quick start",
         "",
         *_md_code_tabs(data["quickstart"]),
@@ -545,32 +551,6 @@ def _html_table(headers: tuple[str, ...], rows: list[tuple[str, ...]], code_cols
     return f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
-# Python 3.12+ tokenizes f-strings (and 3.14 t-strings) into START/MIDDLE/END
-# pieces; older versions emit one STRING. Fold them back so the generated
-# site does not depend on the interpreter that runs the generator.
-_STRING_PIECES = tuple(
-    (getattr(tokenize, f"{kind}_START"), getattr(tokenize, f"{kind}_END"))
-    for kind in ("FSTRING", "TSTRING") if hasattr(tokenize, f"{kind}_START")
-)
-
-
-def _python_tokens(source: str):
-    depth, start = 0, None
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if depth == 0:
-            pair = next((p for p in _STRING_PIECES if token.type == p[0]), None)
-            if pair is None:
-                yield token
-                continue
-            start = token.start
-        if token.type in (p[0] for p in _STRING_PIECES):
-            depth += 1
-        elif token.type in (p[1] for p in _STRING_PIECES):
-            depth -= 1
-            if depth == 0:
-                yield tokenize.TokenInfo(tokenize.STRING, "", start, token.end, token.line)
-
-
 def highlight_python(source: str) -> str:
     """Static syntax highlighting (no JavaScript) using the stdlib tokenizer."""
     lines = source.splitlines(keepends=True)
@@ -580,7 +560,20 @@ def highlight_python(source: str) -> str:
     out: list[str] = []
     position = 0
     previous_name = ""
-    for token in _python_tokens(source):
+    tokens = iter(tokenize.generate_tokens(io.StringIO(source).readline))
+    for token in tokens:
+        # Python 3.12 splits f-strings into START/MIDDLE/END tokens. Collapse
+        # the complete (possibly nested) string to the pre-3.12 STRING span so
+        # generated references are byte-identical across supported hosts.
+        if token.type == getattr(tokenize, "FSTRING_START", -1):
+            depth = 1
+            while depth:
+                end_token = next(tokens)
+                if end_token.type == tokenize.FSTRING_START:
+                    depth += 1
+                elif end_token.type == tokenize.FSTRING_END:
+                    depth -= 1
+            token = token._replace(type=tokenize.STRING, end=end_token.end)
         if token.type in (tokenize.ENDMARKER, tokenize.DEDENT, tokenize.INDENT):
             continue
         start = offsets[token.start[0] - 1] + token.start[1]
@@ -789,6 +782,7 @@ def index_html(data: dict) -> str:
         "ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts "
         "never send code, scenes, or shaders. Every component accepts the <code>visible</code> and "
         "<code>settings_label</code> properties and a <code>visible</code> binding.</p>",
+        '<p>Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.</p>',
         '<h3 id="quickstart">Quick start</h3>',
         code_tabs_html(data["quickstart"], "quickstart"),
         "</section>",

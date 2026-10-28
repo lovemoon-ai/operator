@@ -51,7 +51,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <!-- Generated from specs/blueprint/v1.json and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 <nav>
 <h1>Blueprint</h1>
-<div class="ver">spec v1 · 18 components</div>
+<div class="ver">spec v1 · 22 components</div>
 <input id="q" type="search" placeholder="Filter components…" aria-label="Filter components">
 <h4>Overview</h4>
 <a href="#overview">introduction</a>
@@ -62,6 +62,9 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h4>Scene components</h4>
 <a href="#ground_grid">ground_grid</a>
 <a href="#model_lighting">model_lighting</a>
+<a href="#controller_haptic">controller_haptic</a>
+<a href="#controller_model">controller_model</a>
+<a href="#hand_model">hand_model</a>
 <a href="#robot_model">robot_model</a>
 <a href="#label">label</a>
 <a href="#status_lamp">status_lamp</a>
@@ -72,6 +75,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 <h4>System menu contributions</h4>
 <a href="#menu_item">menu_item</a>
 <a href="#text_input">text_input</a>
+<a href="#menu_select">menu_select</a>
 <a href="#controller_menu">controller_menu</a>
 <a href="#palm_menu">palm_menu</a>
 <h4>Mode-owned views</h4>
@@ -83,8 +87,9 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}.hidden{displa
 </nav>
 <main>
 <section id="overview"><h1>Operator Blueprint Components</h1>
-<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb</code> · 18 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
+<p class="lead">Blueprint spec v1 (<code>blueprint_v1</code>) · sha256 <code>a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5</code> · 22 components · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="spec.json">spec.json</a></p>
 <p>A host publishes a <code>Blueprint</code> (a list of components), latest-wins <code>BlueprintState</code> snapshots whose keys feed component bindings, and receives ordered <code>BlueprintEvent</code>s. The headset owns rendering and interaction; hosts never send code, scenes, or shaders. Every component accepts the <code>visible</code> and <code>settings_label</code> properties and a <code>visible</code> binding.</p>
+<p>Session events use a 256-entry FIFO: overflow drops oldest and is reported in stats. Non-increasing sequences are deduplicated per connection and Blueprint revision. Replacing the Blueprint clears pending events; reconnect resets deduplication without requesting replay. This does not guarantee exactly-once delivery across network loss.</p>
 <h3 id="quickstart">Quick start</h3>
 <div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">quickstart.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">Blueprint</span>, <span class="t">BlueprintComponent</span>, <span class="t">XrSession</span>
 
@@ -104,7 +109,7 @@ blueprint = <span class="t">Blueprint</span>(
     <span class="k">for</span> event <span class="k">in</span> session.<span class="f">blueprint</span>.<span class="f">events</span>(timeout=<span class="n">0.25</span>):     <span class="c"># interactions</span>
         <span class="k">if</span> event.<span class="f">action</span> == <span class="s">&quot;gripper.toggle&quot;</span>:
             session.<span class="f">blueprint</span>.<span class="f">update</span>({<span class="s">&quot;gripper.enabled&quot;</span>: bool(event.<span class="f">value</span>)})
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">quickstart.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">quickstart.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::{json, <span class="t">Value</span>};
 
 <span class="c">/// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.</span>
@@ -170,7 +175,7 @@ blueprint = <span class="t">Blueprint</span>(
 }
 </code></pre></div></div>
 </section>
-<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#text_input" data-search="text_input contribute a free-text prompt row to the system-owned menu." id="card-text_input"><img src="illustrations/text_input.svg" alt="" loading="lazy"><span class="card-name">text_input</span><span class="card-sum">Adds a prompt row; the headset opens a keyboard editor and Send delivers the typed string to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">Robot touch sensors light up on your own tracked fingertips.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Shows the robot&#x27;s camera feed on a panel that follows your gaze.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
+<section id="gallery"><h2>Component gallery</h2><div class="gallery"><a class="card" href="#ground_grid" data-search="ground_grid transparent xz floor grid; dimensions/spacing/line width are metres." id="card-ground_grid"><img src="illustrations/ground_grid.svg" alt="" loading="lazy"><span class="card-name">ground_grid</span><span class="card-sum">A metre-scaled floor grid that stays put while the robot walks.</span></a><a class="card" href="#model_lighting" data-search="model_lighting one shadow-free key/fill rig per blueprint, lighting robot_model only." id="card-model_lighting"><img src="illustrations/model_lighting.svg" alt="" loading="lazy"><span class="card-name">model_lighting</span><span class="card-sum">A warm key light and a cool fill light, used only for robot models.</span></a><a class="card" href="#controller_haptic" data-search="controller_haptic trigger physical controller feedback from host state, without geometry." id="card-controller_haptic"><img src="illustrations/controller_haptic.svg" alt="" loading="lazy"><span class="card-name">controller_haptic</span><span class="card-sum">Only a changed token pulses the tracked physical controller.</span></a><a class="card" href="#controller_model" data-search="controller_model offline translucent controller ghost at a historical xr_state pose." id="card-controller_model"><img src="illustrations/controller_model.svg" alt="" loading="lazy"><span class="card-name">controller_model</span><span class="card-sum">Independent translucent controller snapshots.</span></a><a class="card" href="#hand_model" data-search="hand_model offline skinned hand ghost driven only by this instance&#x27;s history." id="card-hand_model"><img src="illustrations/hand_model.svg" alt="" loading="lazy"><span class="card-name">hand_model</span><span class="card-sum">Skinned historical hands; each instance retains its own pose.</span></a><a class="card" href="#robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order." id="card-robot_model"><img src="illustrations/robot_model.svg" alt="" loading="lazy"><span class="card-name">robot_model</span><span class="card-sum">The headset downloads the robot mesh once, then animates it from joint state.</span></a><a class="card" href="#label" data-search="label billboard text attached to the world, head, a controller or a palm." id="card-label"><img src="illustrations/label.svg" alt="" loading="lazy"><span class="card-name">label</span><span class="card-sum">Outlined text that can float in the world or follow your head, a controller or a palm.</span></a><a class="card" href="#status_lamp" data-search="status_lamp coloured status dot with an optional caption, e.g. on a controller." id="card-status_lamp"><img src="illustrations/status_lamp.svg" alt="" loading="lazy"><span class="card-name">status_lamp</span><span class="card-sum">A coloured dot on the controller shows the robot&#x27;s state; some states pulse.</span></a><a class="card" href="#path" data-search="path polyline such as a planned route drawn on the ground." id="card-path"><img src="illustrations/path.svg" alt="" loading="lazy"><span class="card-name">path</span><span class="card-sum">A route drawn as a tube on the floor, updated from a list of points.</span></a><a class="card" href="#marker" data-search="marker goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`." id="card-marker"><img src="illustrations/marker.svg" alt="" loading="lazy"><span class="card-name">marker</span><span class="card-sum">A pin, sphere, ring or arrow marks a goal; its position can move with state.</span></a><a class="card" href="#menu_item" data-search="menu_item contribute one item to the system-owned hand/controller menu." id="card-menu_item"><img src="illustrations/menu_item.svg" alt="" loading="lazy"><span class="card-name">menu_item</span><span class="card-sum">Adds a toggle row to the headset&#x27;s own menu; clicking it sends an event to the host.</span></a><a class="card" href="#text_input" data-search="text_input contribute a free-text prompt row to the system-owned menu." id="card-text_input"><img src="illustrations/text_input.svg" alt="" loading="lazy"><span class="card-name">text_input</span><span class="card-sum">Adds a prompt row; the headset opens a keyboard editor and Send delivers the typed string to the host.</span></a><a class="card" href="#menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu." id="card-menu_select"><img src="illustrations/menu_select.svg" alt="" loading="lazy"><span class="card-name">menu_select</span><span class="card-sum">Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</span></a><a class="card" href="#controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu." id="card-controller_menu"><img src="illustrations/controller_menu.svg" alt="" loading="lazy"><span class="card-name">controller_menu</span><span class="card-sum">Legacy form: adds a main row and an optional secondary row to the system menu.</span></a><a class="card" href="#input_binding" data-search="input_binding both physical triggers held continuously -&gt; action with a request id." id="card-input_binding"><img src="illustrations/input_binding.svg" alt="" loading="lazy"><span class="card-name">input_binding</span><span class="card-sum">Hold both triggers for a confirmed action; the controllers buzz when the host acknowledges it.</span></a><a class="card" href="#palm_menu" data-search="palm_menu compatibility declaration; contributes one row to the system menu." id="card-palm_menu"><img src="illustrations/palm_menu.svg" alt="" loading="lazy"><span class="card-name">palm_menu</span><span class="card-sum">Legacy form: open your palm and tap the row with the other hand&#x27;s index finger.</span></a><a class="card" href="#fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands." id="card-fingertip_tactile"><img src="illustrations/fingertip_tactile.svg" alt="" loading="lazy"><span class="card-name">fingertip_tactile</span><span class="card-sum">A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.</span></a><a class="card" href="#video_panel" data-search="video_panel show the mode-owned first-person video view (singleton)." id="card-video_panel"><img src="illustrations/video_panel.svg" alt="" loading="lazy"><span class="card-name">video_panel</span><span class="card-sum">Content-sized read-only host status cards move below the main view when video is hidden or absent.</span></a><a class="card" href="#controller_help" data-search="controller_help show the mode-owned controller help panel (singleton)." id="card-controller_help"><img src="illustrations/controller_help.svg" alt="" loading="lazy"><span class="card-name">controller_help</span><span class="card-sum">Shows or hides the XR mode&#x27;s built-in controller help panel.</span></a><a class="card" href="#control_frame" data-search="control_frame show the mode-owned per-hand control-frame gizmos (singleton)." id="card-control_frame"><img src="illustrations/control_frame.svg" alt="" loading="lazy"><span class="card-name">control_frame</span><span class="card-sum">Draws the control axes on each hand so you can see how your motion is mapped.</span></a><a class="card" href="#operation_trajectory" data-search="operation_trajectory show the mode-owned end-effector trajectory trail (singleton)." id="card-operation_trajectory"><img src="illustrations/operation_trajectory.svg" alt="" loading="lazy"><span class="card-name">operation_trajectory</span><span class="card-sum">Leaves a fading trail behind the tracked end-effector.</span></a><a class="card" href="#dense_map" data-search="dense_map headset view of the host&#x27;s dense map point cloud." id="card-dense_map"><img src="illustrations/dense_map.svg" alt="" loading="lazy"><span class="card-name">dense_map</span><span class="card-sum">The host&#x27;s point-cloud map, either life-size around you or as a tabletop minimap.</span></a></div></section>
 <section id="basics"><h2>Basics</h2>
 <h3>Wire</h3>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Blueprint schema</td><td>operator.blueprint.v1</td></tr><tr><td>State schema</td><td>operator.blueprint_state.v1</td></tr><tr><td>Event schema</td><td>operator.blueprint_event.v1</td></tr><tr><td>Commands</td><td>Blueprint, BlueprintState, BlueprintEvent</td></tr><tr><td>Max components</td><td>256</td></tr><tr><td>Max state values</td><td>1024</td></tr></tbody></table>
@@ -196,7 +201,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">ground_gri
 )
 
 state = {}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">ground_grid.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">ground_grid.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 
 <span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
@@ -259,11 +264,11 @@ state = {}
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;ground_grid&quot;</span>
@@ -334,7 +339,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">model_ligh
 )
 
 state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">model_lighting.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">model_lighting.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -360,9 +365,9 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -412,11 +417,11 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;model_lighting&quot;</span>
@@ -470,6 +475,493 @@ state = {<span class="s">&quot;light.key&quot;</span>: <span class="n">2.0</span
 }</code></pre>
 </details>
 </section>
+<section class="component" id="controller_haptic" data-name="controller_haptic" data-search="controller_haptic trigger physical controller feedback from host state, without geometry.">
+<h2><a href="#controller_haptic">controller_haptic</a> <a class="md" href="components/controller_haptic.md">.md</a></h2>
+<p>Trigger physical controller feedback from host state, without geometry.</p><p>World Node3D, multiple instances; side is left/right. pulse is a required refresh_token binding: integral JSON number in [-9007199254740991, 9007199254740991] (2**53-1, exactly representable through JSON/Godot). Booleans, fractions, nonfinite and out-of-range values are rejected. The first valid value only establishes a baseline. Each observed change emits once, including decreases; equal values and skipped numbers never replay. Send a baseline state before changing the token.</p><p>amplitude defaults to .5 (0..1); duration_ms to 50 (10..1000); enabled to true. Optional bindings override these properties using the same accepted snapshot as pulse. Parameter-only changes never vibrate. Invalid snapshots are rejected atomically without changing the baseline. An omitted pulse does not reset it. Disabled, hidden, suspended, untracked, unbound or hand-tracking samples consume tokens silently; enabling/tracking recovery never replays them.</p><p>Pulses call Haptics.pulse with milliseconds converted to seconds and delay zero. A new same-side pulse replaces the current OpenXR output; no timers, event queue or catch-up. Components run in Blueprint array order, so the last eligible changed instance on a side wins that state. Left and right are independent. Local UI haptics keep their behavior.</p><p>Every accepted Blueprint, including an identical ID/revision resend, rebuilds instances and baselines: its first valid state is silent. Clear/removal/recreation/disconnect/host or connection generation change also rebuilds; no old tokens are replayed. No periodic effects survive. A currently submitted hardware pulse may finish within duration_ms.</p><p>Gate on the real connected peer&#x27;s blueprint_controller_haptic_v1 Hello capability (XrSession.stats().peer_capabilities), never retain_supported or spec hash. This bridge also strips haptics and their exclusive state keys per connection when that capability is absent, preserving shared keys and other components. Unknown components are ignored by consumers; keep other Blueprint components and legacy pause-ghost lines active. Robot matching, resume, deadman and safety remain host-owned.</p>
+<div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> no</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">controller_haptic.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+<span class="c"># Include only when the current peer Hello advertises</span>
+<span class="c"># blueprint_controller_haptic_v1; see python/examples/controller_haptic.py.</span>
+component = <span class="t">BlueprintComponent</span>.<span class="f">controller_haptic</span>(
+    <span class="s">&quot;align.left.haptic&quot;</span>, side=<span class="s">&quot;left&quot;</span>, pulse_binding=<span class="s">&quot;align.left.pulse&quot;</span>,
+    amplitude_binding=<span class="s">&quot;align.amplitude&quot;</span>, duration_ms_binding=<span class="s">&quot;align.duration_ms&quot;</span>,
+    enabled_binding=<span class="s">&quot;align.enabled&quot;</span>,
+)
+<span class="c"># Initial value is silent. Update parameters AND token together to vibrate once.</span>
+state = {<span class="s">&quot;align.left.pulse&quot;</span>: <span class="n">0</span>, <span class="s">&quot;align.amplitude&quot;</span>: <span class="n">0.6</span>,
+         <span class="s">&quot;align.duration_ms&quot;</span>: <span class="n">60</span>, <span class="s">&quot;align.enabled&quot;</span>: <span class="k">True</span>}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_haptic.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;align.left.haptic&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_haptic&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;side&quot;</span>: <span class="s">&quot;left&quot;</span>},
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;pulse&quot;</span>: <span class="s">&quot;align.left.pulse&quot;</span>,
+            <span class="s">&quot;amplitude&quot;</span>: <span class="s">&quot;align.amplitude&quot;</span>,
+            <span class="s">&quot;duration_ms&quot;</span>: <span class="s">&quot;align.duration_ms&quot;</span>,
+            <span class="s">&quot;enabled&quot;</span>: <span class="s">&quot;align.enabled&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
+        <span class="s">&quot;align.left.pulse&quot;</span>: <span class="n">0</span>,
+        <span class="s">&quot;align.amplitude&quot;</span>: <span class="n">0.6</span>,
+        <span class="s">&quot;align.duration_ms&quot;</span>: <span class="n">60</span>,
+        <span class="s">&quot;align.enabled&quot;</span>: <span class="k">true</span>
+    }&quot;#, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">controller_haptic.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;align.left.haptic&quot;,
+        &quot;type&quot;: &quot;controller_haptic&quot;,
+        &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;},
+        &quot;bindings&quot;: {
+            &quot;pulse&quot;: &quot;align.left.pulse&quot;,
+            &quot;amplitude&quot;: &quot;align.amplitude&quot;,
+            &quot;duration_ms&quot;: &quot;align.duration_ms&quot;,
+            &quot;enabled&quot;: &quot;align.enabled&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;align.left.pulse&quot;: 0,
+      &quot;align.amplitude&quot;: 0.6,
+      &quot;align.duration_ms&quot;: 60,
+      &quot;align.enabled&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/controller_haptic.svg" alt="controller_haptic: Only a changed token pulses the tracked physical controller." width="480" height="300" loading="lazy"><figcaption>Only a changed token pulses the tracked physical controller.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">controller_haptic</span>(
+    id,
+    *,
+    side,
+    pulse_binding,
+    amplitude=<span class="n">0.5</span>,
+    duration_ms=<span class="n">50</span>,
+    enabled=<span class="k">True</span>,
+    amplitude_binding=<span class="k">None</span>,
+    duration_ms_binding=<span class="k">None</span>,
+    enabled_binding=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_haptic&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default false</span>
+}
+<span class="c">// controller_haptic properties: visible, settings_label, side, amplitude, duration_ms, enabled</span>
+<span class="c">// controller_haptic bindings:   visible, pulse, amplitude, duration_ms, enabled</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;controller_haptic&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_haptic&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,       <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,  <span class="c">// string</span>
+    <span class="s">&quot;side&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,    <span class="c">// required string</span>
+    <span class="s">&quot;amplitude&quot;</span>: <span class="n">0.5</span>,      <span class="c">// number</span>
+    <span class="s">&quot;duration_ms&quot;</span>: <span class="n">50</span>,     <span class="c">// number</span>
+    <span class="s">&quot;enabled&quot;</span>: <span class="k">true</span>        <span class="c">// boolean</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,      <span class="c">// optional, boolean</span>
+    <span class="s">&quot;pulse&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,        <span class="c">// required, integer</span>
+    <span class="s">&quot;amplitude&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// optional, number</span>
+    <span class="s">&quot;duration_ms&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,  <span class="c">// optional, number</span>
+    <span class="s">&quot;enabled&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>       <span class="c">// optional, boolean</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">false</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>side</code></td><td><code>string</code></td><td>required</td><td>one of left, right</td></tr><tr><td><code>amplitude</code></td><td><code>number</code></td><td>default 0.5</td><td>0 … 1</td></tr><tr><td><code>duration_ms</code></td><td><code>number</code></td><td>default 50</td><td>10 … 1000</td></tr><tr><td><code>enabled</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>pulse</code></td><td><code>integer</code></td><td>required</td><td>-9007199254740991 … 9007199254740991, semantics: refresh_token</td></tr><tr><td><code>amplitude</code></td><td><code>number</code></td><td>optional</td><td>0 … 1</td></tr><tr><td><code>duration_ms</code></td><td><code>number</code></td><td>optional</td><td>10 … 1000</td></tr><tr><td><code>enabled</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;controller_haptic&quot;,
+  &quot;type&quot;: &quot;controller_haptic&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;},
+  &quot;bindings&quot;: {&quot;pulse&quot;: &quot;controller_haptic.pulse&quot;},
+  &quot;user_overridable&quot;: false
+}</code></pre>
+</details>
+</section>
+<section class="component" id="controller_model" data-name="controller_model" data-search="controller_model offline translucent controller ghost at a historical xr_state pose.">
+<h2><a href="#controller_model">controller_model</a> <a class="md" href="components/controller_model.md">.md</a></h2>
+<p>Offline translucent controller ghost at a historical xr_state pose.</p><p>World anchor only; same-side multiple instances are independent. side is left/right. model IDs: auto, pico_4, pico_4_ultra, quest_2, quest_3, quest_3s, quest_pro, generic. Explicit model wins; auto uses nonempty bound profile first, then that side&#x27;s runtime profile, then generic. Bind the full OpenXR profile captured with the pause pose, never a WebXR asset ID. Shared profiles cannot identify every hardware generation; specify model when known. Explicit/runtime mismatches keep the requested mesh and report approximate registration.</p><p>pose is exactly [x,y,z,qx,qy,qz,qw], metres and the same action/space as xr_state.controllers[side].pose, not the UI ray. The APK applies inverse(reported_runtime) * grip_runtime from valid same-tick poses. No host grip conversion/offset is needed. A captured relation is frozen per instance/profile/space/session. Without it the mesh is placed at the reported pose and marked approximate, never following live hands.</p><p>Color defaults to white and multiplies texture RGB. Final alpha is texture alpha * material alpha * color alpha * opacity. opacity is 0..1 (default .4). No shadows, depth writes, collisions or input interception; actual visual occlusion/alignment needs device QA. smoothing_ms is 0..1000 (default 40): render-frame exponential position interpolation and shortest-arc slerp. Zero and the first sample snap.</p><p>A valid static target persists without sample tokens or stale expiry, including tracking loss. Bad arrays/nonfinite/zero quaternions do not replace valid targets. Hiding/suspension preserves the instance target; replacement/clear/disconnect destroys it. Space changes invalidate targets until a new Blueprint revision/snapshot. Component transform left-multiplies the bound world pose; identity reproduces xr_state without applying XROrigin twice.</p><p>New SDK support does not imply old APK support. Use the dedicated blueprint_pause_ghost_v1 capability or explicit lines/models mode with a verified installed APK. Retain legacy lines for old APKs. Render-only: matching, safety and resume remain host-owned.</p>
+<div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">controller_model.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">controller_model</span>(
+    <span class="s">&quot;pause.left.controller&quot;</span>, side=<span class="s">&quot;left&quot;</span>, model=<span class="s">&quot;auto&quot;</span>,
+    pose_binding=<span class="s">&quot;pause.left.pose&quot;</span>, profile_binding=<span class="s">&quot;pause.left.profile&quot;</span>,
+    color_binding=<span class="s">&quot;pause.color&quot;</span>, visible_binding=<span class="s">&quot;pause.visible&quot;</span>,
+)
+<span class="c"># Preserve these historical values while paused; no refresh token is needed.</span>
+state = {
+    <span class="s">&quot;pause.left.pose&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+    <span class="s">&quot;pause.left.profile&quot;</span>: <span class="s">&quot;/interaction_profiles/bytedance/pico4_controller&quot;</span>,
+    <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>, <span class="s">&quot;pause.visible&quot;</span>: <span class="k">True</span>,
+}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;pause.left.controller&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_model&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;side&quot;</span>: <span class="s">&quot;left&quot;</span>, <span class="s">&quot;model&quot;</span>: <span class="s">&quot;auto&quot;</span>},
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;pose&quot;</span>: <span class="s">&quot;pause.left.pose&quot;</span>,
+            <span class="s">&quot;profile&quot;</span>: <span class="s">&quot;pause.left.profile&quot;</span>,
+            <span class="s">&quot;color&quot;</span>: <span class="s">&quot;pause.color&quot;</span>,
+            <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;pause.visible&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r##&quot;{
+        <span class="s">&quot;pause.left.pose&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+        <span class="s">&quot;pause.left.profile&quot;</span>: <span class="s">&quot;/interaction_profiles/bytedance/pico4_controller&quot;</span>,
+        <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>,
+        <span class="s">&quot;pause.visible&quot;</span>: <span class="k">true</span>
+    }&quot;##, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">controller_model.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;pause.left.controller&quot;,
+        &quot;type&quot;: &quot;controller_model&quot;,
+        &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;, &quot;model&quot;: &quot;auto&quot;},
+        &quot;bindings&quot;: {
+            &quot;pose&quot;: &quot;pause.left.pose&quot;,
+            &quot;profile&quot;: &quot;pause.left.profile&quot;,
+            &quot;color&quot;: &quot;pause.color&quot;,
+            &quot;visible&quot;: &quot;pause.visible&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;pause.left.pose&quot;: [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+      &quot;pause.left.profile&quot;: &quot;/interaction_profiles/bytedance/pico4_controller&quot;,
+      &quot;pause.color&quot;: &quot;#99ccff&quot;,
+      &quot;pause.visible&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/controller_model.svg" alt="controller_model: Independent translucent controller snapshots." width="480" height="300" loading="lazy"><figcaption>Independent translucent controller snapshots.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">controller_model</span>(
+    id,
+    *,
+    side,
+    pose_binding,
+    model=<span class="s">&#x27;auto&#x27;</span>,
+    opacity=<span class="n">0.4</span>,
+    smoothing_ms=<span class="n">40</span>,
+    profile_binding=<span class="k">None</span>,
+    color_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    transform=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+    user_overridable=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_model&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// controller_model properties: visible, settings_label, side, opacity, smoothing_ms, model</span>
+<span class="c">// controller_model bindings:   visible, pose, color, profile</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;controller_model&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;controller_model&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,       <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,  <span class="c">// string</span>
+    <span class="s">&quot;side&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,    <span class="c">// required string</span>
+    <span class="s">&quot;opacity&quot;</span>: <span class="n">0.4</span>,        <span class="c">// number</span>
+    <span class="s">&quot;smoothing_ms&quot;</span>: <span class="n">40</span>,    <span class="c">// number</span>
+    <span class="s">&quot;model&quot;</span>: <span class="s">&quot;auto&quot;</span>        <span class="c">// string</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,  <span class="c">// optional, boolean</span>
+    <span class="s">&quot;pose&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,     <span class="c">// required, number_array</span>
+    <span class="s">&quot;color&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// optional, color</span>
+    <span class="s">&quot;profile&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>   <span class="c">// optional, string</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>side</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>opacity</code></td><td><code>number</code></td><td>default 0.4</td><td>0 … 1</td></tr><tr><td><code>smoothing_ms</code></td><td><code>number</code></td><td>default 40</td><td>0 … 1000</td></tr><tr><td><code>model</code></td><td><code>string</code></td><td>default &quot;auto&quot;</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>pose</code></td><td><code>number_array</code></td><td>required</td><td>length = 7</td></tr><tr><td><code>color</code></td><td><code>color</code></td><td>optional</td><td></td></tr><tr><td><code>profile</code></td><td><code>string</code></td><td>optional</td><td></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;controller_model&quot;,
+  &quot;type&quot;: &quot;controller_model&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;side&quot;: &quot;example_side&quot;},
+  &quot;bindings&quot;: {&quot;pose&quot;: &quot;controller_model.pose&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
+<section class="component" id="hand_model" data-name="hand_model" data-search="hand_model offline skinned hand ghost driven only by this instance&#x27;s history.">
+<h2><a href="#hand_model">hand_model</a> <a class="md" href="components/hand_model.md">.md</a></h2>
+<p>Offline skinned hand ghost driven only by this instance&#x27;s history.</p><p>World anchor only; left/right and same-side instances are independent. joints is exactly 182 numbers: 26 spatial poses [x,y,z,qx,qy,qz,qw], in xr_state.hands tracking space, metres. OpenXR order: palm=0, wrist=1; thumb metacarpal/proximal/distal/tip=2..5; index metacarpal/ proximal/intermediate/distal/tip=6..10; middle=11..15; ring=16..20; little=21..25. These are spatial poses, never parent-local rotations. The APK converts to skeleton parent-local poses with imported inverse binds and handedness mapping. It never modifies the live tracker or uses a live XRHandModifier3D to drive historical instances.</p><p>No validity mask: capture only all 26 valid positions AND orientations. Never zero-pad lost joints. Keep the historical snapshot through subsequent live tracking loss. Until a complete snapshot exists, publish visible=false and omit joints.</p><p>Color defaults to white and multiplies texture RGB; final alpha is texture alpha * material alpha * color alpha * opacity. opacity is 0..1, default .4. No shadows, depth writes, collisions or input interception. smoothing_ms is 0..1000, default 40: render-frame exponential position interpolation/shortest-arc slerp; zero and the first sample snap. Static targets have no sample/stale expiry. Bad lengths/nonfinite/zero quaternions retain valid targets.</p><p>Component transform left-multiplies each spatial joint pose; the APK maps tracking space to scene world once, with identity preserving the xr_state.hands space. Space/origin changes invalidate targets until a new Blueprint revision/snapshot. Hiding/suspension preserves targets; replacement/clear/disconnect destroys them. Use blueprint_pause_ghost_v1 or verified explicit models/lines mode, not local retain_supported, to select legacy lines on old APKs. Matching, safety and resume remain host-owned.</p>
+<div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">hand_model.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">hand_model</span>(
+    <span class="s">&quot;pause.left.hand&quot;</span>, side=<span class="s">&quot;left&quot;</span>, joints_binding=<span class="s">&quot;pause.left.joints&quot;</span>,
+    color_binding=<span class="s">&quot;pause.color&quot;</span>, visible_binding=<span class="s">&quot;pause.visible&quot;</span>,
+)
+<span class="c"># An illustrative spatial snapshot, NOT live tracker data or a device test.</span>
+<span class="c"># Production: capture all 26 valid positions AND orientations in OpenXR order.</span>
+positions = [(-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>), (-<span class="n">0.25</span>, <span class="n">1.16</span>, -<span class="n">0.4</span>)]
+positions += [(-<span class="n">0.29</span>, <span class="n">1.19</span> + <span class="n">0.015</span> * i, -<span class="n">0.4</span>) <span class="k">for</span> i <span class="k">in</span> range(<span class="n">4</span>)]
+<span class="k">for</span> finger <span class="k">in</span> range(<span class="n">4</span>):
+    positions += [(-<span class="n">0.28</span> + <span class="n">0.02</span> * finger, <span class="n">1.2</span> + <span class="n">0.02</span> * i, -<span class="n">0.4</span>) <span class="k">for</span> i <span class="k">in</span> range(<span class="n">5</span>)]
+state = {
+    <span class="s">&quot;pause.left.joints&quot;</span>: [value <span class="k">for</span> p <span class="k">in</span> positions <span class="k">for</span> value <span class="k">in</span> (*p, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>)],
+    <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>, <span class="s">&quot;pause.visible&quot;</span>: <span class="k">True</span>,
+}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">hand_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;pause.left.hand&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;hand_model&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;side&quot;</span>: <span class="s">&quot;left&quot;</span>},
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;joints&quot;</span>: <span class="s">&quot;pause.left.joints&quot;</span>,
+            <span class="s">&quot;color&quot;</span>: <span class="s">&quot;pause.color&quot;</span>,
+            <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;pause.visible&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r##&quot;{
+        <span class="s">&quot;pause.left.joints&quot;</span>: [-<span class="n">0.25</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.25</span>, <span class="n">1.16</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.19</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.2049999999999998</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.29</span>, <span class="n">1.2349999999999999</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.28</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.26</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.24000000000000002</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.2</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.22</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.24</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.26</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>, -<span class="n">0.22000000000000003</span>, <span class="n">1.28</span>, -<span class="n">0.4</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>],
+        <span class="s">&quot;pause.color&quot;</span>: <span class="s">&quot;#99ccff&quot;</span>,
+        <span class="s">&quot;pause.visible&quot;</span>: <span class="k">true</span>
+    }&quot;##, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">hand_model.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;pause.left.hand&quot;,
+        &quot;type&quot;: &quot;hand_model&quot;,
+        &quot;properties&quot;: {&quot;side&quot;: &quot;left&quot;},
+        &quot;bindings&quot;: {
+            &quot;joints&quot;: &quot;pause.left.joints&quot;,
+            &quot;color&quot;: &quot;pause.color&quot;,
+            &quot;visible&quot;: &quot;pause.visible&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;pause.left.joints&quot;: [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+      &quot;pause.color&quot;: &quot;#99ccff&quot;,
+      &quot;pause.visible&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/hand_model.svg" alt="hand_model: Skinned historical hands; each instance retains its own pose." width="480" height="300" loading="lazy"><figcaption>Skinned historical hands; each instance retains its own pose.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">hand_model</span>(
+    id,
+    *,
+    side,
+    joints_binding,
+    opacity=<span class="n">0.4</span>,
+    smoothing_ms=<span class="n">40</span>,
+    color_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    transform=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+    user_overridable=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;hand_model&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// hand_model properties: visible, settings_label, side, opacity, smoothing_ms</span>
+<span class="c">// hand_model bindings:   visible, joints, color</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;hand_model&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;hand_model&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,       <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,  <span class="c">// string</span>
+    <span class="s">&quot;side&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,    <span class="c">// required string</span>
+    <span class="s">&quot;opacity&quot;</span>: <span class="n">0.4</span>,        <span class="c">// number</span>
+    <span class="s">&quot;smoothing_ms&quot;</span>: <span class="n">40</span>     <span class="c">// number</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,  <span class="c">// optional, boolean</span>
+    <span class="s">&quot;joints&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,   <span class="c">// required, number_array</span>
+    <span class="s">&quot;color&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>     <span class="c">// optional, color</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>side</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>opacity</code></td><td><code>number</code></td><td>default 0.4</td><td>0 … 1</td></tr><tr><td><code>smoothing_ms</code></td><td><code>number</code></td><td>default 40</td><td>0 … 1000</td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>joints</code></td><td><code>number_array</code></td><td>required</td><td>length = 182</td></tr><tr><td><code>color</code></td><td><code>color</code></td><td>optional</td><td></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;hand_model&quot;,
+  &quot;type&quot;: &quot;hand_model&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;side&quot;: &quot;example_side&quot;},
+  &quot;bindings&quot;: {&quot;joints&quot;: &quot;hand_model.joints&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
 <section class="component" id="robot_model" data-name="robot_model" data-search="robot_model display a robot-hosted glb; angles are radians in `joint_names` order.">
 <h2><a href="#robot_model">robot_model</a> <a class="md" href="components/robot_model.md">.md</a></h2>
 <p>Display a robot-hosted GLB; angles are radians in <code>joint_names</code> order.</p><p>Assets are fetched from the connected robot at <code>asset_port</code> using <code>/blueprint-assets/&lt;asset_sha256&gt;.glb</code>. No APK robot bundle is used.</p><p><code>base_pose</code> is [x, y, z, qx, qy, qz, qw] in the component&#x27;s local XR frame (metres, Y up). Publish all three bindings together; change <code>sample</code> only for a new robot sample, not for unrelated UI updates.</p>
@@ -494,7 +986,7 @@ state = {
     <span class="s">&quot;robot.base&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.8</span>, -<span class="n">2.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">1.0</span>],  <span class="c"># x y z qx qy qz qw</span>
     <span class="s">&quot;robot.sample&quot;</span>: <span class="n">1024</span>,  <span class="c"># bump once per new robot sample</span>
 }
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">robot_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">robot_model.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -524,11 +1016,11 @@ state = {
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.q&quot;</span>: [<span class="n">0.35</span>, -<span class="n">0.7</span>, <span class="n">0.35</span>],
         <span class="s">&quot;robot.base&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.8</span>, -<span class="n">2.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">1.0</span>],
         <span class="s">&quot;robot.sample&quot;</span>: <span class="n">1024</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -589,11 +1081,11 @@ state = {
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;robot_model&quot;</span>
@@ -665,7 +1157,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">label</spa
 )
 
 state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">&quot;Battery 87%&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">label.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">label.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -688,9 +1180,9 @@ state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">&quot;Battery 87%&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -738,11 +1230,11 @@ state = {<span class="s">&quot;robot.battery_text&quot;</span>: <span class="s">
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;label&quot;</span>
@@ -817,7 +1309,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">status_lam
 )
 
 state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>, <span class="s">&quot;robot.status_text&quot;</span>: <span class="s">&quot;Ready&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">status_lamp.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">status_lamp.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -843,10 +1335,10 @@ state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;active&quot;</span>,
         <span class="s">&quot;robot.status_text&quot;</span>: <span class="s">&quot;Ready&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -899,11 +1391,11 @@ state = {<span class="s">&quot;robot.status&quot;</span>: <span class="s">&quot;
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;status_lamp&quot;</span>
@@ -974,7 +1466,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">path</span
 
 <span class="c"># Flat [x0, y0, z0, x1, y1, z1, ...] in metres, Y up.</span>
 state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.02</span>, <span class="n">0.0</span>,  <span class="n">0.8</span>, <span class="n">0.02</span>, -<span class="n">1.5</span>,  <span class="n">2.4</span>, <span class="n">0.02</span>, -<span class="n">2.6</span>,  <span class="n">3.0</span>, <span class="n">0.02</span>, -<span class="n">4.5</span>]}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">path.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">path.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -995,9 +1487,9 @@ state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</spa
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.02</span>, <span class="n">0.0</span>, <span class="n">0.8</span>, <span class="n">0.02</span>, -<span class="n">1.5</span>, <span class="n">2.4</span>, <span class="n">0.02</span>, -<span class="n">2.6</span>, <span class="n">3.0</span>, <span class="n">0.02</span>, -<span class="n">4.5</span>]
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1043,11 +1535,11 @@ state = {<span class="s">&quot;nav.route&quot;</span>: [<span class="n">0.0</spa
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;path&quot;</span>
@@ -1117,7 +1609,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">marker</sp
 )
 
 state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span>, <span class="n">0.0</span>, -<span class="n">4.5</span>]}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">marker.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">marker.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1143,9 +1635,9 @@ state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span>, <span class="n">0.0</span>, -<span class="n">4.5</span>]
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1199,11 +1691,11 @@ state = {<span class="s">&quot;nav.goal&quot;</span>: [<span class="n">3.0</span
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;marker&quot;</span>
@@ -1279,7 +1771,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">input_bind
 <span class="c"># After handling the event, echo its request ID with the result:</span>
 state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">True</span>, <span class="s">&quot;reset.required&quot;</span>: <span class="k">False</span>,
          <span class="s">&quot;reset.ack&quot;</span>: <span class="s">&quot;req-7f3a&quot;</span>, <span class="s">&quot;reset.ok&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">input_binding.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">input_binding.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1309,12 +1801,12 @@ state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">Tru
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;reset.available&quot;</span>: <span class="k">true</span>,
         <span class="s">&quot;reset.required&quot;</span>: <span class="k">false</span>,
         <span class="s">&quot;reset.ack&quot;</span>: <span class="s">&quot;req-7f3a&quot;</span>,
         <span class="s">&quot;reset.ok&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1374,11 +1866,11 @@ state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">Tru
     hold_seconds=<span class="n">1.0</span>,
     ack_timeout_seconds=<span class="n">3.0</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;input_binding&quot;</span>
@@ -1440,7 +1932,7 @@ state = {<span class="s">&quot;reset.available&quot;</span>: <span class="k">Tru
 </section>
 <section class="component" id="fingertip_tactile" data-name="fingertip_tactile" data-search="fingertip_tactile per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands.">
 <h2><a href="#fingertip_tactile">fingertip_tactile</a> <a class="md" href="components/fingertip_tactile.md">.md</a></h2>
-<p>Per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands.</p><p>Each hand&#x27;s bindings map <code>normal</code>, <code>tangential</code>, <code>direction</code>, <code>proximity</code> (5 numbers) and <code>status</code> (5 integers) to state keys; at least one complete hand is required. The optional <code>sample</code> binding is a freshness token: tactile age refreshes only when it changes.</p>
+<p>Per-fingertip tactile feedback drawn on the operator&#x27;s tracked hands.</p><p>Rest is a nearly invisible point (0.5 mm radius). Contact or shear produces a solid-looking sphere (12–26 mm radius); proximity alone does not enlarge it. Sphere size and opacity use the same contact state, with separate normal and shear thresholds. A host may explicitly map motor current to a dimensionless load estimate; that is not measured contact force.</p><p>Each hand&#x27;s bindings map <code>normal</code>, <code>tangential</code>, <code>direction</code>, <code>proximity</code> (5 numbers) and <code>status</code> (5 integers) to state keys; at least one complete hand is required. The optional <code>sample</code> binding is a freshness token: tactile age refreshes only when it changes.</p>
 <div class="chips"><span class="chip"><b>Host</b> node3d</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
 <div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">fingertip_tactile.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
 
@@ -1452,14 +1944,14 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">fingertip_
 )
 
 state = {  <span class="c"># thumb, index, middle, ring, little</span>
-    <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">0.9</span>, <span class="n">0.6</span>, <span class="n">0.3</span>, <span class="n">0.1</span>, <span class="n">0.0</span>],
-    <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">0.4</span>, <span class="n">0.2</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
+    <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">65535</span>, <span class="n">4000</span>, <span class="n">100</span>, <span class="n">0</span>, <span class="n">0</span>],
+    <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">1200</span>, <span class="n">200</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>],
     <span class="s">&quot;tactile.left.direction&quot;</span>: [<span class="n">0.0</span>, <span class="n">90.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
     <span class="s">&quot;tactile.left.proximity&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.2</span>, <span class="n">0.5</span>, <span class="n">0.8</span>],
-    <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>],
+    <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>],
     <span class="s">&quot;tactile.seq&quot;</span>: <span class="n">5812</span>,
 }
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">fingertip_tactile.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">fingertip_tactile.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1486,14 +1978,14 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
-        <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">0.9</span>, <span class="n">0.6</span>, <span class="n">0.3</span>, <span class="n">0.1</span>, <span class="n">0.0</span>],
-        <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">0.4</span>, <span class="n">0.2</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
+        <span class="s">&quot;tactile.left.normal&quot;</span>: [<span class="n">65535</span>, <span class="n">4000</span>, <span class="n">100</span>, <span class="n">0</span>, <span class="n">0</span>],
+        <span class="s">&quot;tactile.left.tangential&quot;</span>: [<span class="n">1200</span>, <span class="n">200</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>],
         <span class="s">&quot;tactile.left.direction&quot;</span>: [<span class="n">0.0</span>, <span class="n">90.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.0</span>],
         <span class="s">&quot;tactile.left.proximity&quot;</span>: [<span class="n">0.0</span>, <span class="n">0.0</span>, <span class="n">0.2</span>, <span class="n">0.5</span>, <span class="n">0.8</span>],
-        <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>],
+        <span class="s">&quot;tactile.left.status&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>],
         <span class="s">&quot;tactile.seq&quot;</span>: <span class="n">5812</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1526,18 +2018,18 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
   <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
       std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
   publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
-      &quot;tactile.left.normal&quot;: [0.9, 0.6, 0.3, 0.1, 0.0],
-      &quot;tactile.left.tangential&quot;: [0.4, 0.2, 0.0, 0.0, 0.0],
+      &quot;tactile.left.normal&quot;: [65535, 4000, 100, 0, 0],
+      &quot;tactile.left.tangential&quot;: [1200, 200, 0, 0, 0],
       &quot;tactile.left.direction&quot;: [0.0, 90.0, 0.0, 0.0, 0.0],
       &quot;tactile.left.proximity&quot;: [0.0, 0.0, 0.2, 0.5, 0.8],
-      &quot;tactile.left.status&quot;: [1, 1, 1, 1, 1],
+      &quot;tactile.left.status&quot;: [0, 0, 0, 0, 0],
       &quot;tactile.seq&quot;: 5812
   })&quot;</span>, now_ns);
 
   <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
   <span class="k">return</span> <span class="n">0</span>;
 }
-</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/fingertip_tactile.svg" alt="fingertip_tactile: Robot touch sensors light up on your own tracked fingertips." width="480" height="300" loading="lazy"><figcaption>Robot touch sensors light up on your own tracked fingertips.</figcaption></figure></div>
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/fingertip_tactile.svg" alt="fingertip_tactile: A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small." width="480" height="300" loading="lazy"><figcaption>A tiny point at rest grows into a clearly visible sphere with touch or host-mapped motor load; proximity alone stays small.</figcaption></figure></div>
 <h3>Interface</h3>
 <div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">fingertip_tactile</span>(
     id,
@@ -1549,11 +2041,11 @@ state = {  <span class="c"># thumb, index, middle, ring, little</span>
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;fingertip_tactile&quot;</span>
@@ -1632,7 +2124,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">menu_item<
 
 state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">False</span>, <span class="s">&quot;gripper.ready&quot;</span>: <span class="k">True</span>}
 <span class="c"># Clicking emits BlueprintEvent(action=&quot;gripper.toggle&quot;, value=True).</span>
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_item.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_item.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1658,10 +2150,10 @@ state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">Fal
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">false</span>,
         <span class="s">&quot;gripper.ready&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1717,11 +2209,11 @@ state = {<span class="s">&quot;gripper.enabled&quot;</span>: <span class="k">Fal
     user_overridable=<span class="k">None</span>,
     properties=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;menu_item&quot;</span>
@@ -1806,7 +2298,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">text_input
 
 <span class="c"># Echo the accepted text back so the menu row shows it.</span>
 state = {<span class="s">&quot;prompt.ready&quot;</span>: <span class="k">True</span>, **on_event(<span class="s">&quot;prompt.submit&quot;</span>, <span class="s">&quot;  walk forward two steps &quot;</span>)}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">text_input.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">text_input.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1832,10 +2324,10 @@ state = {<span class="s">&quot;prompt.ready&quot;</span>: <span class="k">True</
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;prompt.ready&quot;</span>: <span class="k">true</span>,
         <span class="s">&quot;prompt.text&quot;</span>: <span class="s">&quot;walk forward two steps&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -1891,11 +2383,11 @@ state = {<span class="s">&quot;prompt.ready&quot;</span>: <span class="k">True</
     user_overridable=<span class="k">None</span>,
     properties=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;text_input&quot;</span>
@@ -1953,6 +2445,188 @@ state = {<span class="s">&quot;prompt.ready&quot;</span>: <span class="k">True</
 }</code></pre>
 </details>
 </section>
+<section class="component" id="menu_select" data-name="menu_select" data-search="menu_select contribute a choose-one row to the system-owned hand/controller menu.">
+<h2><a href="#menu_select">menu_select</a> <a class="md" href="components/menu_select.md">.md</a></h2>
+<p>Contribute a choose-one row to the system-owned hand/controller menu.</p><p>The row shows <code>title</code> and the bound <code>value</code> (<code>empty_text</code> when it is <code>&quot;&quot;</code>). Clicking it opens a dialog in front of the wearer listing the bound <code>options</code> (a string array), with the current value preselected, titled <code>dialog_title</code> (<code>title</code> when empty). Confirm emits <code>action</code> with the chosen option string, even when it equals the current value; Cancel, disconnect, a Blueprint replacement or <code>available</code> turning false closes the dialog without an event. The headset never changes <code>value</code> itself: publish the accepted choice. Empty strings in <code>options</code> are selectable and emit <code>&quot;&quot;</code>. If a state update changes the options or selected choice during a pointer press, that press is cancelled; press again to confirm the new choice.</p>
+<div class="chips"><span class="chip"><b>Host</b> system_menu</span><span class="chip"><b>Singleton</b> no</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
+<div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">menu_select.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
+
+component = <span class="t">BlueprintComponent</span>.<span class="f">menu_select</span>(
+    <span class="s">&quot;task&quot;</span>,
+    title=<span class="s">&quot;Task&quot;</span>,
+    action=<span class="s">&quot;task.select&quot;</span>,
+    options_binding=<span class="s">&quot;task.options&quot;</span>,
+    value_binding=<span class="s">&quot;task.current&quot;</span>,
+    available_binding=<span class="s">&quot;task.ready&quot;</span>,
+    dialog_title=<span class="s">&quot;Choose a task&quot;</span>,
+)
+
+state = {<span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot;Pick cup&quot;</span>, <span class="s">&quot;Open drawer&quot;</span>, <span class="s">&quot;Wipe table&quot;</span>],
+         <span class="s">&quot;task.current&quot;</span>: <span class="s">&quot;&quot;</span>, <span class="s">&quot;task.ready&quot;</span>: <span class="k">True</span>}
+<span class="c"># Choosing &quot;Open drawer&quot; and pressing Confirm emits</span>
+<span class="c"># BlueprintEvent(action=&quot;task.select&quot;, value=&quot;Open drawer&quot;).</span>
+<span class="c"># Publish {&quot;task.current&quot;: &quot;Open drawer&quot;} once the host accepts it.</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">menu_select.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
+<span class="k">use</span> serde_json::json;
+<span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
+
+<span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
+    <span class="k">let</span> component = <span class="f">json!</span>({
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;task&quot;</span>,
+        <span class="s">&quot;type&quot;</span>: <span class="s">&quot;menu_select&quot;</span>,
+        <span class="s">&quot;properties&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Task&quot;</span>,
+            <span class="s">&quot;action&quot;</span>: <span class="s">&quot;task.select&quot;</span>,
+            <span class="s">&quot;dialog_title&quot;</span>: <span class="s">&quot;Choose a task&quot;</span>
+        },
+        <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;options&quot;</span>: <span class="s">&quot;task.options&quot;</span>,
+            <span class="s">&quot;value&quot;</span>: <span class="s">&quot;task.current&quot;</span>,
+            <span class="s">&quot;available&quot;</span>: <span class="s">&quot;task.ready&quot;</span>
+        }
+    });
+
+    <span class="k">let</span> publisher = <span class="t">BlueprintPublisher</span>::<span class="f">new</span>();
+    publisher.<span class="f">set_blueprint_json</span>(&amp;<span class="f">json!</span>({
+        <span class="s">&quot;schema&quot;</span>: <span class="s">&quot;operator.blueprint.v1&quot;</span>,
+        <span class="s">&quot;blueprint_id&quot;</span>: <span class="s">&quot;demo&quot;</span>,
+        <span class="s">&quot;revision&quot;</span>: <span class="n">1</span>,
+        <span class="s">&quot;components&quot;</span>: [component]
+    }).<span class="f">to_string</span>())?;
+
+    <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
+        <span class="s">&quot;task.options&quot;</span>: [<span class="s">&quot;Pick cup&quot;</span>, <span class="s">&quot;Open drawer&quot;</span>, <span class="s">&quot;Wipe table&quot;</span>],
+        <span class="s">&quot;task.current&quot;</span>: <span class="s">&quot;&quot;</span>,
+        <span class="s">&quot;task.ready&quot;</span>: <span class="k">true</span>
+    }&quot;#, now_ns)?;
+
+    <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
+    <span class="t">Ok</span>(())
+}
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><div class="fname">menu_select.cpp</div><pre><code class="lang-cpp"><span class="k">#include &lt;chrono&gt;</span>
+<span class="k">#include &lt;cstdint&gt;</span>
+
+<span class="k">#include &lt;operator/operator.hpp&gt;</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+  operator_sdk::<span class="t">BlueprintPublisher</span> publisher;
+  publisher.<span class="f">set_blueprint_json</span>(<span class="s">R&quot;({
+    &quot;schema&quot;: &quot;operator.blueprint.v1&quot;,
+    &quot;blueprint_id&quot;: &quot;demo&quot;,
+    &quot;revision&quot;: 1,
+    &quot;components&quot;: [{
+        &quot;id&quot;: &quot;task&quot;,
+        &quot;type&quot;: &quot;menu_select&quot;,
+        &quot;properties&quot;: {
+            &quot;title&quot;: &quot;Task&quot;,
+            &quot;action&quot;: &quot;task.select&quot;,
+            &quot;dialog_title&quot;: &quot;Choose a task&quot;
+        },
+        &quot;bindings&quot;: {
+            &quot;options&quot;: &quot;task.options&quot;,
+            &quot;value&quot;: &quot;task.current&quot;,
+            &quot;available&quot;: &quot;task.ready&quot;
+        }
+    }]
+  })&quot;</span>);
+
+  <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
+      std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
+  publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
+      &quot;task.options&quot;: [&quot;Pick cup&quot;, &quot;Open drawer&quot;, &quot;Wipe table&quot;],
+      &quot;task.current&quot;: &quot;&quot;,
+      &quot;task.ready&quot;: true
+  })&quot;</span>, now_ns);
+
+  <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
+  <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/menu_select.svg" alt="menu_select: Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host." width="480" height="300" loading="lazy"><figcaption>Adds a row that opens a choose-one dialog; Confirm sends the chosen option to the host.</figcaption></figure></div>
+<h3>Interface</h3>
+<div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">menu_select</span>(
+    id,
+    *,
+    title,
+    action,
+    options_binding,
+    value_binding,
+    available_binding=<span class="k">None</span>,
+    visible_binding=<span class="k">None</span>,
+    item_key=<span class="s">&#x27;&#x27;</span>,
+    dialog_title=<span class="s">&#x27;&#x27;</span>,
+    confirm_text=<span class="s">&#x27;Confirm&#x27;</span>,
+    cancel_text=<span class="s">&#x27;Cancel&#x27;</span>,
+    empty_text=<span class="s">&#x27;Not set&#x27;</span>,
+    unavailable_text=<span class="s">&#x27;Unavailable&#x27;</span>,
+    user_overridable=<span class="k">None</span>,
+    properties=<span class="k">None</span>,
+)
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
+
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
+<span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
+    <span class="k">pub</span> id: <span class="t">String</span>,
+    <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;menu_select&quot;</span>
+    <span class="k">pub</span> anchor: <span class="t">String</span>,                     <span class="c">// default &quot;world&quot;: world</span>
+    <span class="k">pub</span> transform: <span class="t">BlueprintTransform</span>,      <span class="c">// position [f64; 3], rotation [f64; 4], scale [f64; 3]</span>
+    <span class="k">pub</span> properties: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">Value</span>&gt;, <span class="c">// see Properties</span>
+    <span class="k">pub</span> bindings: <span class="t">HashMap</span>&lt;<span class="t">String</span>, <span class="t">String</span>&gt;,  <span class="c">// binding name -&gt; state key</span>
+    <span class="k">pub</span> user_overridable: bool,             <span class="c">// default true</span>
+}
+<span class="c">// menu_select properties: visible, settings_label, title, action, item_key, dialog_title, confirm_text, cancel_text, empty_text, unavailable_text</span>
+<span class="c">// menu_select bindings:   visible, options, value, available</span>
+</code></pre></div><div class="tab-panel" data-lang="cpp" role="tabpanel"><pre><code class="lang-cpp"><span class="c">// operator_sdk::BlueprintPublisher (include &lt;operator/operator.hpp&gt;)</span>
+<span class="k">void</span> <span class="f">set_blueprint_json</span>(std::string_view blueprint_json);
+<span class="k">uint64_t</span> <span class="f">update_values_json</span>(std::string_view values_json, <span class="k">uint64_t</span> timestamp_ns);
+
+<span class="c">// One &quot;components&quot; entry of type &quot;menu_select&quot; (defaults shown):</span>
+{
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;&lt;unique id&gt;&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;menu_select&quot;</span>,
+  <span class="s">&quot;anchor&quot;</span>: <span class="s">&quot;world&quot;</span>,  <span class="c">// world</span>
+  <span class="s">&quot;transform&quot;</span>: {<span class="s">&quot;position&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], <span class="s">&quot;rotation&quot;</span>: [<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>], <span class="s">&quot;scale&quot;</span>: [<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>]},
+  <span class="s">&quot;properties&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="k">true</span>,                    <span class="c">// boolean</span>
+    <span class="s">&quot;settings_label&quot;</span>: <span class="s">&quot;&quot;</span>,               <span class="c">// string</span>
+    <span class="s">&quot;title&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,                <span class="c">// required string</span>
+    <span class="s">&quot;action&quot;</span>: <span class="s">&quot;&lt;string&gt;&quot;</span>,               <span class="c">// required string</span>
+    <span class="s">&quot;item_key&quot;</span>: <span class="s">&quot;&quot;</span>,                     <span class="c">// string</span>
+    <span class="s">&quot;dialog_title&quot;</span>: <span class="s">&quot;&quot;</span>,                 <span class="c">// string</span>
+    <span class="s">&quot;confirm_text&quot;</span>: <span class="s">&quot;Confirm&quot;</span>,          <span class="c">// string</span>
+    <span class="s">&quot;cancel_text&quot;</span>: <span class="s">&quot;Cancel&quot;</span>,            <span class="c">// string</span>
+    <span class="s">&quot;empty_text&quot;</span>: <span class="s">&quot;Not set&quot;</span>,            <span class="c">// string</span>
+    <span class="s">&quot;unavailable_text&quot;</span>: <span class="s">&quot;Unavailable&quot;</span>   <span class="c">// string</span>
+  },
+  <span class="s">&quot;bindings&quot;</span>: {
+    <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// optional, boolean</span>
+    <span class="s">&quot;options&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,    <span class="c">// required, string_array</span>
+    <span class="s">&quot;value&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>,      <span class="c">// required, string</span>
+    <span class="s">&quot;available&quot;</span>: <span class="s">&quot;&lt;state key&gt;&quot;</span>   <span class="c">// optional, boolean</span>
+  },
+  <span class="s">&quot;user_overridable&quot;</span>: <span class="k">true</span>
+}
+</code></pre></div></div>
+<h3>Properties</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required / default</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>default true</td><td></td></tr><tr><td><code>settings_label</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>action</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>item_key</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>dialog_title</code></td><td><code>string</code></td><td>default &quot;&quot;</td><td></td></tr><tr><td><code>confirm_text</code></td><td><code>string</code></td><td>default &quot;Confirm&quot;</td><td></td></tr><tr><td><code>cancel_text</code></td><td><code>string</code></td><td>default &quot;Cancel&quot;</td><td></td></tr><tr><td><code>empty_text</code></td><td><code>string</code></td><td>default &quot;Not set&quot;</td><td></td></tr><tr><td><code>unavailable_text</code></td><td><code>string</code></td><td>default &quot;Unavailable&quot;</td><td></td></tr></tbody></table>
+<h3>State bindings</h3>
+<table><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Constraints</th></tr></thead><tbody><tr><td><code>visible</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr><tr><td><code>options</code></td><td><code>string_array</code></td><td>required</td><td></td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>required</td><td></td></tr><tr><td><code>available</code></td><td><code>boolean</code></td><td>optional</td><td></td></tr></tbody></table>
+<h3>Events</h3>
+<table><thead><tr><th>Event</th><th>Action property</th><th>Value type</th></tr></thead><tbody><tr><td><code>action</code></td><td><code>action</code></td><td><code>string</code></td></tr></tbody></table>
+<details><summary>Minimal declaration (required fields, placeholder values)</summary>
+<pre><code>{
+  &quot;id&quot;: &quot;menu_select&quot;,
+  &quot;type&quot;: &quot;menu_select&quot;,
+  &quot;anchor&quot;: &quot;world&quot;,
+  &quot;transform&quot;: {&quot;position&quot;: [0.0, 0.0, 0.0], &quot;rotation&quot;: [0.0, 0.0, 0.0, 1.0], &quot;scale&quot;: [1.0, 1.0, 1.0]},
+  &quot;properties&quot;: {&quot;title&quot;: &quot;example_title&quot;, &quot;action&quot;: &quot;example_action&quot;},
+  &quot;bindings&quot;: {&quot;options&quot;: &quot;menu_select.options&quot;, &quot;value&quot;: &quot;menu_select.value&quot;},
+  &quot;user_overridable&quot;: true
+}</code></pre>
+</details>
+</section>
 <section class="component" id="controller_menu" data-name="controller_menu" data-search="controller_menu compatibility declaration; contributes rows to the system menu.">
 <h2><a href="#controller_menu">controller_menu</a> <a class="md" href="components/controller_menu.md">.md</a></h2>
 <p>Compatibility declaration; contributes rows to the system menu.</p>
@@ -1970,7 +2644,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">controller
 )
 
 state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</span>, <span class="s">&quot;arm.detail&quot;</span>: <span class="s">&quot;Joint 3 warm (61 °C)&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -1996,10 +2670,10 @@ state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</s
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;arm.powered&quot;</span>: <span class="k">true</span>,
         <span class="s">&quot;arm.detail&quot;</span>: <span class="s">&quot;Joint 3 warm (61 °C)&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2058,11 +2732,11 @@ state = {<span class="s">&quot;arm.powered&quot;</span>: <span class="k">True</s
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_menu&quot;</span>
@@ -2141,7 +2815,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">palm_menu<
 
 state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">False</span>}
 <span class="c"># Touching &quot;Unlock&quot; emits BlueprintEvent(action=&quot;teleop.lock&quot;, value=True).</span>
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">palm_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">palm_menu.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2163,9 +2837,9 @@ state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">Fal
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">false</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2216,11 +2890,11 @@ state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">Fal
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;palm_menu&quot;</span>
@@ -2281,20 +2955,31 @@ state = {<span class="s">&quot;teleop.unlocked&quot;</span>: <span class="k">Fal
 <h1 class="group" id="host-external_view">Mode-owned views</h1><p class="lead">Toggle and configure views the active XR mode already owns (for example the video panel).</p>
 <section class="component" id="video_panel" data-name="video_panel" data-search="video_panel show the mode-owned first-person video view (singleton).">
 <h2><a href="#video_panel">video_panel</a> <a class="md" href="components/video_panel.md">.md</a></h2>
-<p>Show the mode-owned first-person video view (singleton).</p><p>Blueprint controls visibility, <code>follow_camera</code> and <code>distance</code> (metres); video transport is unaffected. Optional status and performance bindings decorate the panel with host-supplied text.</p>
+<p>Show the mode-owned first-person video view (singleton).</p><p>Blueprint controls the picture&#x27;s visibility, <code>follow_camera</code> and <code>distance</code> (metres); video transport is unaffected. Optional status and system-performance bindings contain real host-supplied data. Teleop keeps one read-only status display beside visible video, or in content-sized compact cards below the main view when the picture is hidden, minimized, waiting for its first frame, or has no video stream. Compact cards keep the same text size, shrink unused width, and wrap long messages. Hiding video does not stop status updates or reset recording.</p><p>System performance follows the headset&#x27;s Show system performance setting independently of picture visibility. Video receive/decode/ display FPS and latency remain separate diagnostics; they do not represent host control-loop FPS. When a video retry preserves an old picture but no new frames have been displayed for two seconds, video diagnostics show no recent frames instead of cached latency. Missing/empty host values show no empty panel. Clear, disconnect and host replacement invalidate old data; reconnect waits for current-session state. Without a host status source, Teleop does not invent recording or performance data. Status decorations and video controls render in the scene projection, without consuming additional OpenXR composition layers when the panel is restored.</p>
 <div class="chips"><span class="chip"><b>Host</b> external_view</span><span class="chip"><b>Singleton</b> yes</span><span class="chip"><b>Default anchor</b> world</span><span class="chip"><b>Allowed anchors</b> world</span><span class="chip"><b>Headset visibility override</b> yes</span></div>
 <div class="example"><div class="example-code"><div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><div class="fname">video_panel.py</div><pre><code class="lang-python"><span class="k">from</span> operator_xr <span class="k">import</span> <span class="t">BlueprintComponent</span>
 
+<span class="c"># Declare the status source even when the host sends no video.</span>
+<span class="c"># Enable Show system performance on the headset for host control-loop data.</span>
 component = <span class="t">BlueprintComponent</span>.<span class="f">video_panel</span>(
     follow_camera=<span class="k">True</span>,
+    visible_binding=<span class="s">&quot;video.visible&quot;</span>,
     status_state_binding=<span class="s">&quot;rec.state&quot;</span>,
     status_text_binding=<span class="s">&quot;rec.text&quot;</span>,
     system_performance_text_binding=<span class="s">&quot;perf.text&quot;</span>,
     properties={<span class="s">&quot;distance&quot;</span>: <span class="n">2.5</span>},
 )
 
-state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;error&quot;</span>, <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>, <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;72 fps · 18 ms&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">video_panel.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+<span class="c"># Teleop displays these host values in compact read-only cards sized to their content.</span>
+<span class="c"># Short values leave no full-video-width background; long messages wrap.</span>
+<span class="c"># Changing video.visible only switches layout; it does not control recording.</span>
+state = {
+    <span class="s">&quot;video.visible&quot;</span>: <span class="k">False</span>,
+    <span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;recording&quot;</span>,
+    <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>,
+    <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;Control loop 72 Hz · 18 ms&quot;</span>,
+}
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">video_panel.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2304,6 +2989,7 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
         <span class="s">&quot;type&quot;</span>: <span class="s">&quot;video_panel&quot;</span>,
         <span class="s">&quot;properties&quot;</span>: {<span class="s">&quot;distance&quot;</span>: <span class="n">2.5</span>, <span class="s">&quot;follow_camera&quot;</span>: <span class="k">true</span>},
         <span class="s">&quot;bindings&quot;</span>: {
+            <span class="s">&quot;visible&quot;</span>: <span class="s">&quot;video.visible&quot;</span>,
             <span class="s">&quot;system_performance_text&quot;</span>: <span class="s">&quot;perf.text&quot;</span>,
             <span class="s">&quot;status_state&quot;</span>: <span class="s">&quot;rec.state&quot;</span>,
             <span class="s">&quot;status_text&quot;</span>: <span class="s">&quot;rec.text&quot;</span>
@@ -2319,11 +3005,12 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
-        <span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;error&quot;</span>,
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
+        <span class="s">&quot;video.visible&quot;</span>: <span class="k">false</span>,
+        <span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;recording&quot;</span>,
         <span class="s">&quot;rec.text&quot;</span>: <span class="s">&quot;REC 00:42&quot;</span>,
-        <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;72 fps · 18 ms&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+        <span class="s">&quot;perf.text&quot;</span>: <span class="s">&quot;Control loop 72 Hz · 18 ms&quot;</span>
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2344,6 +3031,7 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
         &quot;type&quot;: &quot;video_panel&quot;,
         &quot;properties&quot;: {&quot;distance&quot;: 2.5, &quot;follow_camera&quot;: true},
         &quot;bindings&quot;: {
+            &quot;visible&quot;: &quot;video.visible&quot;,
             &quot;system_performance_text&quot;: &quot;perf.text&quot;,
             &quot;status_state&quot;: &quot;rec.state&quot;,
             &quot;status_text&quot;: &quot;rec.text&quot;
@@ -2354,15 +3042,16 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
   <span class="k">const</span> <span class="k">uint64_t</span> now_ns = std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(
       std::chrono::system_clock::<span class="f">now</span>().<span class="f">time_since_epoch</span>()).<span class="f">count</span>();
   publisher.<span class="f">update_values_json</span>(<span class="s">R&quot;({
-      &quot;rec.state&quot;: &quot;error&quot;,
+      &quot;video.visible&quot;: false,
+      &quot;rec.state&quot;: &quot;recording&quot;,
       &quot;rec.text&quot;: &quot;REC 00:42&quot;,
-      &quot;perf.text&quot;: &quot;72 fps · 18 ms&quot;
+      &quot;perf.text&quot;: &quot;Control loop 72 Hz · 18 ms&quot;
   })&quot;</span>, now_ns);
 
   <span class="c">// Forward publisher.definition_message_json() / state_message_json() to the bridge.</span>
   <span class="k">return</span> <span class="n">0</span>;
 }
-</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/video_panel.svg" alt="video_panel: Shows the robot&#x27;s camera feed on a panel that follows your gaze." width="480" height="300" loading="lazy"><figcaption>Shows the robot&#x27;s camera feed on a panel that follows your gaze.</figcaption></figure></div>
+</code></pre></div></div></div><figure class="example-figure"><img src="illustrations/video_panel.svg" alt="video_panel: Content-sized read-only host status cards move below the main view when video is hidden or absent." width="480" height="300" loading="lazy"><figcaption>Content-sized read-only host status cards move below the main view when video is hidden or absent.</figcaption></figure></div>
 <h3>Interface</h3>
 <div class="code-tabs"><div class="bar"><div class="tabs" role="tablist"><button type="button" role="tab" class="tab active" data-lang="python" aria-selected="true">Python</button><button type="button" role="tab" class="tab" data-lang="rust" aria-selected="false">Rust</button><button type="button" role="tab" class="tab" data-lang="cpp" aria-selected="false">C++</button></div><button type="button" class="copy" aria-label="Copy code">Copy</button></div><div class="tab-panel active" data-lang="python" role="tabpanel"><pre><code class="lang-python"><span class="t">BlueprintComponent</span>.<span class="f">video_panel</span>(
     id=<span class="s">&#x27;video_panel&#x27;</span>,
@@ -2376,11 +3065,11 @@ state = {<span class="s">&quot;rec.state&quot;</span>: <span class="s">&quot;err
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;video_panel&quot;</span>
@@ -2446,7 +3135,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">controller
 )
 
 state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_help.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">controller_help.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2467,9 +3156,9 @@ state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;ui.show_help&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2511,11 +3200,11 @@ state = {<span class="s">&quot;ui.show_help&quot;</span>: <span class="k">True</
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;controller_help&quot;</span>
@@ -2574,7 +3263,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">control_fr
 )
 
 state = {}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">control_frame.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">control_frame.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 
 <span class="k">fn</span> <span class="f">main</span>() -&gt; <span class="t">Result</span>&lt;(), <span class="t">Box</span>&lt;<span class="k">dyn</span> std::error::<span class="t">Error</span>&gt;&gt; {
@@ -2625,11 +3314,11 @@ state = {}
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;control_frame&quot;</span>
@@ -2689,7 +3378,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">operation_
 )
 
 state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">operation_trajectory.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">operation_trajectory.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2710,9 +3399,9 @@ state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True<
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">true</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2754,11 +3443,11 @@ state = {<span class="s">&quot;ui.show_trail&quot;</span>: <span class="k">True<
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;operation_trajectory&quot;</span>
@@ -2820,7 +3509,7 @@ component = <span class="t">BlueprintComponent</span>.<span class="f">dense_map<
 )
 
 state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;minimap&quot;</span>}
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">dense_map.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator::<span class="t">BlueprintPublisher</span>;
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><div class="fname">dense_map.rs</div><pre><code class="lang-rust"><span class="k">use</span> operator_xr::<span class="t">BlueprintPublisher</span>;
 <span class="k">use</span> serde_json::json;
 <span class="k">use</span> std::time::{<span class="t">SystemTime</span>, <span class="t">UNIX_EPOCH</span>};
 
@@ -2846,9 +3535,9 @@ state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;m
     }).<span class="f">to_string</span>())?;
 
     <span class="k">let</span> now_ns = <span class="t">SystemTime</span>::<span class="f">now</span>().<span class="f">duration_since</span>(<span class="t">UNIX_EPOCH</span>)?.<span class="f">as_nanos</span>() <span class="k">as</span> u64;
-    publisher.<span class="f">update_values_json</span>(&amp;<span class="f">json!</span>({
+    publisher.<span class="f">update_values_json</span>(r#&quot;{
         <span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;minimap&quot;</span>
-    }).<span class="f">to_string</span>(), now_ns)?;
+    }&quot;#, now_ns)?;
 
     <span class="c">// Forward publisher.definition_message_json()? / state_message_json()? to the bridge.</span>
     <span class="t">Ok</span>(())
@@ -2897,11 +3586,11 @@ state = {<span class="s">&quot;map.display&quot;</span>: <span class="s">&quot;m
     properties=<span class="k">None</span>,
     user_overridable=<span class="k">None</span>,
 )
-</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator::BlueprintPublisher</span>
+</code></pre></div><div class="tab-panel" data-lang="rust" role="tabpanel"><pre><code class="lang-rust"><span class="c">// operator_xr::BlueprintPublisher</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">set_blueprint_json</span>(&amp;<span class="k">self</span>, blueprint: &amp;str) -&gt; <span class="t">Result</span>&lt;(), <span class="t">OperatorError</span>&gt;;
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update_values_json</span>(&amp;<span class="k">self</span>, values: &amp;str, timestamp_ns: u64) -&gt; <span class="t">Result</span>&lt;u64, <span class="t">OperatorError</span>&gt;;
 
-<span class="c">// Each &quot;components&quot; entry deserializes into operator::BlueprintComponent:</span>
+<span class="c">// Each &quot;components&quot; entry deserializes into operator_xr::BlueprintComponent:</span>
 <span class="k">pub</span> <span class="k">struct</span> <span class="t">BlueprintComponent</span> {
     <span class="k">pub</span> id: <span class="t">String</span>,
     <span class="k">pub</span> component_type: <span class="t">String</span>,             <span class="c">// JSON &quot;type&quot;: &quot;dense_map&quot;</span>

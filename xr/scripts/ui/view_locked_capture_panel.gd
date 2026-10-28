@@ -25,6 +25,7 @@ const DEFAULT_LIVE_SERVER_PORT := 63910
 const DEFAULT_LIVE_RESULT_PORT := 63912
 const STORAGE_REFRESH_SECONDS := 3.0
 const SETTINGS_PATH := "user://capture_settings.cfg"
+const StartupPreferences := preload("res://scripts/app/launcher/startup_preferences.gd")
 const SECTION := "capture"
 # Hand-joint capture (record_hand_data) and controller-pose capture
 # (record_controller_pose) describe two physically incompatible input
@@ -76,6 +77,9 @@ const OUTPUT_LOCAL := "local"
 const OUTPUT_INGEST := "ingest"
 const OUTPUT_BOTH := "both"
 const OUTPUT_VALUES := [OUTPUT_LOCAL, OUTPUT_INGEST, OUTPUT_BOTH]
+
+## Startup switch: open Ego capture directly instead of the launcher.
+var _direct_entry_toggle: CheckButton
 
 # Auto-detected input source ("hands" or "controllers") used for the title-bar
 # indicator + record-stream defaults. The current pointer mode is still owned
@@ -184,6 +188,13 @@ func _init() -> void:
 
 func _settings_path() -> String:
 	return SETTINGS_PATH
+
+
+## Startup switch: open Ego capture directly instead of the launcher; Back
+## then quits the app.
+func _on_direct_entry_toggled(pressed: bool) -> void:
+	set_exit_quits_app(pressed)
+	StartupPreferences.set_direct(StartupPreferences.MODE_EGO_CAPTURE, pressed)
 
 
 func _settings_section() -> String:
@@ -519,6 +530,16 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	add_interactive(_upload_main_view, _manual_upload_button)
 	_sync_manual_upload_button_state()
 	_build_local_upload_menu(parent)
+	# --- Startup -------------------------------------------------------------
+	# App-level (StartupPreferences), not a capture_settings.cfg key: the
+	# launcher reads it before any mode is loaded.
+	var startup := register_group("startup", "UI_GROUP_STARTUP", "power")
+	_direct_entry_toggle = add_toggle(
+		startup, tr("UI_DIRECT_ENTRY_EGO"),
+		StartupPreferences.is_direct(StartupPreferences.MODE_EGO_CAPTURE), 22
+	)
+	_direct_entry_toggle.toggled.connect(_on_direct_entry_toggled)
+	call_deferred("set_exit_quits_app", _direct_entry_toggle.button_pressed)
 	register_build_info_group()
 
 

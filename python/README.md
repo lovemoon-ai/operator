@@ -174,8 +174,8 @@ session.blueprint.clear()
 xr_bridge.stop()
 ```
 
-Available components include `robot_model`, `ground_grid`, `model_lighting`,
-`input_binding`, `menu_item`, `text_input`, `label`, `status_lamp`, legacy `palm_menu` and
+Available components include `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`,
+`input_binding`, `menu_item`, `menu_select`, `text_input`, `label`, `status_lamp`, legacy `palm_menu` and
 `controller_menu`, `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`, and
 `operation_trajectory`; anchors are world, head, either controller, or either palm.
 `fingertip_tactile` binds five-element normal, tangential, direction, proximity,
@@ -202,6 +202,8 @@ declaring Blueprint/component identity and return only to the robot. Legacy
 panels. Optional `item_key` merges identical declarations within one Blueprint;
 conflicting shared keys are rejected. Disconnect removes the robot's items but
 does not remove the system menu. Menu placement is controlled by the headset.
+`menu_select` adds a row that opens a choose-one dialog over a bound
+`options` string array; Confirm emits the chosen string as the event value.
 
 `text_input` adds a free-text row to the same menu. Selecting it opens an
 in-headset editor with a virtual keyboard; Submit emits the row's `action`
@@ -226,6 +228,35 @@ python python/examples/blueprint.py
 # Complete custom-robot shape: shared session, control loop, UI state and events.
 python python/examples/custom_robot.py
 ```
+
+`controller_haptic` is a world Node3D without geometry. Use one instance per
+side and bind `pulse` to an integer in `[-(2**53-1), 2**53-1]`. The first token
+is silent; each observed change submits one pulse with the same snapshot's
+amplitude (default .5, 0..1), duration_ms (50, 10..1000) and enabled (true).
+Parameter changes alone never vibrate. Disabled, untracked, unbound and gesture
+samples consume the token without replay. Same-side pulses replace current
+output in Blueprint declaration order (last eligible change wins); no queues or
+timers. Every accepted Blueprint resend/replacement and disconnect rebuilds the
+baseline, including the same ID/revision. New instances start silent.
+
+Check the **actual current peer** before including feedback:
+
+```python
+stats = session.stats()
+if (stats.connected and stats.blueprint_supported
+        and "blueprint_controller_haptic_v1" in stats.peer_capabilities):
+    haptic = BlueprintComponent.controller_haptic(
+        "align.left", side="left", pulse_binding="align.left.pulse")
+```
+
+`peer_capabilities` comes from that connection's real Hello and is empty offline.
+The bridge additionally strips haptics and their exclusively bound state keys
+for peers without this capability; shared keys and other components remain.
+Local `retain_supported` and the spec SHA cannot detect peer support. Hash
+mismatches never disable `blueprint_v1`. Keep `blueprint_pause_ghost_v1` and the
+existing line fallback independently. See `examples/controller_haptic.py` for
+left/right/both feedback with connection-generation guards; run only with an
+idle real headset and a wearer, who must confirm the tactile result.
 
 `custom_robot.py` starts with robot control locked. Open the left-palm menu and
 touch it with the other hand to unlock, then hold the right controller grip to

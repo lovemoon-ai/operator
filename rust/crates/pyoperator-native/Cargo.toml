@@ -9,9 +9,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-operator = { path = "../operator" }
-xr-bridge = { path = "../xr-bridge" }
+operator-xr = { path = "../operator" }
 teleop-protocol = { path = "../teleop-protocol" }
 pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 serde_json = "1"

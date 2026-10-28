@@ -2,7 +2,7 @@
 //! Every Rust snippet on the Blueprint docs site, compiled and run.
 
 mod quickstart {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::{json, Value};
 
 /// `send` writes one adapter message to the xr-bridge link; `incoming` is one line it received.
@@ -41,7 +41,7 @@ pub fn run(send: impl Fn(String), incoming: &str) -> Result<(), Box<dyn std::err
 }
 
 mod ground_grid {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod model_lighting {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -101,9 +101,139 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "light.key": 2.0
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod controller_haptic {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "align.left.haptic",
+        "type": "controller_haptic",
+        "properties": {"side": "left"},
+        "bindings": {
+            "pulse": "align.left.pulse",
+            "amplitude": "align.amplitude",
+            "duration_ms": "align.duration_ms",
+            "enabled": "align.enabled"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "align.left.pulse": 0,
+        "align.amplitude": 0.6,
+        "align.duration_ms": 60,
+        "align.enabled": true
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod controller_model {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "pause.left.controller",
+        "type": "controller_model",
+        "properties": {"side": "left", "model": "auto"},
+        "bindings": {
+            "pose": "pause.left.pose",
+            "profile": "pause.left.profile",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r##"{
+        "pause.left.pose": [-0.25, 1.2, -0.4, 0, 0, 0, 1],
+        "pause.left.profile": "/interaction_profiles/bytedance/pico4_controller",
+        "pause.color": "#99ccff",
+        "pause.visible": true
+    }"##, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod hand_model {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "pause.left.hand",
+        "type": "hand_model",
+        "properties": {"side": "left"},
+        "bindings": {
+            "joints": "pause.left.joints",
+            "color": "pause.color",
+            "visible": "pause.visible"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r##"{
+        "pause.left.joints": [-0.25, 1.2, -0.4, 0, 0, 0, 1, -0.25, 1.16, -0.4, 0, 0, 0, 1, -0.29, 1.19, -0.4, 0, 0, 0, 1, -0.29, 1.2049999999999998, -0.4, 0, 0, 0, 1, -0.29, 1.22, -0.4, 0, 0, 0, 1, -0.29, 1.2349999999999999, -0.4, 0, 0, 0, 1, -0.28, 1.2, -0.4, 0, 0, 0, 1, -0.28, 1.22, -0.4, 0, 0, 0, 1, -0.28, 1.24, -0.4, 0, 0, 0, 1, -0.28, 1.26, -0.4, 0, 0, 0, 1, -0.28, 1.28, -0.4, 0, 0, 0, 1, -0.26, 1.2, -0.4, 0, 0, 0, 1, -0.26, 1.22, -0.4, 0, 0, 0, 1, -0.26, 1.24, -0.4, 0, 0, 0, 1, -0.26, 1.26, -0.4, 0, 0, 0, 1, -0.26, 1.28, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.2, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.22, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.24, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.26, -0.4, 0, 0, 0, 1, -0.24000000000000002, 1.28, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.2, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.22, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.24, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.26, -0.4, 0, 0, 0, 1, -0.22000000000000003, 1.28, -0.4, 0, 0, 0, 1],
+        "pause.color": "#99ccff",
+        "pause.visible": true
+    }"##, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -116,7 +246,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod robot_model {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -146,11 +276,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.q": [0.35, -0.7, 0.35],
         "robot.base": [0.0, 0.8, -2.0, 0.0, 0.0, 0.0, 1.0],
         "robot.sample": 1024
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -163,7 +293,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod label {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -186,9 +316,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.battery_text": "Battery 87%"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -201,7 +331,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod status_lamp {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -227,10 +357,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "robot.status": "active",
         "robot.status_text": "Ready"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -243,7 +373,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod path {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -264,9 +394,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "nav.route": [0.0, 0.02, 0.0, 0.8, 0.02, -1.5, 2.4, 0.02, -2.6, 3.0, 0.02, -4.5]
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -279,7 +409,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod marker {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -305,9 +435,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "nav.goal": [3.0, 0.0, -4.5]
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -320,7 +450,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod menu_item {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -346,10 +476,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "gripper.enabled": false,
         "gripper.ready": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -362,7 +492,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod text_input {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -388,10 +518,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "prompt.ready": true,
         "prompt.text": "walk forward two steps"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
+mod menu_select {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "task",
+        "type": "menu_select",
+        "properties": {
+            "title": "Task",
+            "action": "task.select",
+            "dialog_title": "Choose a task"
+        },
+        "bindings": {
+            "options": "task.options",
+            "value": "task.current",
+            "available": "task.ready"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "task.options": ["Pick cup", "Open drawer", "Wipe table"],
+        "task.current": "",
+        "task.ready": true
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -404,7 +580,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod controller_menu {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -430,10 +606,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "arm.powered": true,
         "arm.detail": "Joint 3 warm (61 °C)"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -446,7 +622,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod input_binding {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -476,12 +652,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "reset.available": true,
         "reset.required": false,
         "reset.ack": "req-7f3a",
         "reset.ok": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -494,7 +670,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod palm_menu {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -516,9 +692,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "teleop.unlocked": false
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -531,7 +707,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod fingertip_tactile {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -558,14 +734,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
-        "tactile.left.normal": [0.9, 0.6, 0.3, 0.1, 0.0],
-        "tactile.left.tangential": [0.4, 0.2, 0.0, 0.0, 0.0],
+    publisher.update_values_json(r#"{
+        "tactile.left.normal": [65535, 4000, 100, 0, 0],
+        "tactile.left.tangential": [1200, 200, 0, 0, 0],
         "tactile.left.direction": [0.0, 90.0, 0.0, 0.0, 0.0],
         "tactile.left.proximity": [0.0, 0.0, 0.2, 0.5, 0.8],
-        "tactile.left.status": [1, 1, 1, 1, 1],
+        "tactile.left.status": [0, 0, 0, 0, 0],
         "tactile.seq": 5812
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -578,7 +754,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod video_panel {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -588,6 +764,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "type": "video_panel",
         "properties": {"distance": 2.5, "follow_camera": true},
         "bindings": {
+            "visible": "video.visible",
             "system_performance_text": "perf.text",
             "status_state": "rec.state",
             "status_text": "rec.text"
@@ -603,11 +780,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
-        "rec.state": "error",
+    publisher.update_values_json(r#"{
+        "video.visible": false,
+        "rec.state": "recording",
         "rec.text": "REC 00:42",
-        "perf.text": "72 fps · 18 ms"
-    }).to_string(), now_ns)?;
+        "perf.text": "Control loop 72 Hz · 18 ms"
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -620,7 +798,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod controller_help {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -641,9 +819,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "ui.show_help": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -656,7 +834,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod control_frame {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -685,7 +863,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod operation_trajectory {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -706,9 +884,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "ui.show_trail": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -721,7 +899,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod dense_map {
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -747,9 +925,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "map.display": "minimap"
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())

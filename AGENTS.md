@@ -117,7 +117,7 @@ changing a `BlueprintComponent` builder or its docstring in
   `cpp/liboperator/tests/blueprint_docs_examples_test.cpp`.
 - Verify with `python3 scripts/generate_blueprint_docs.py --check` (also run
   by `cicd/validate_xr_features.py`), `python/tests/test_blueprint_docs.py`,
-  `cargo test -p operator`, and the liboperator CMake tests.
+  `cargo test -p operator-xr`, and the liboperator CMake tests.
 
 See `claw/architecture/overview.md`. Historical RFC, issue, lesson, and v2
 planning documents have been removed from the repo; keep architecture docs

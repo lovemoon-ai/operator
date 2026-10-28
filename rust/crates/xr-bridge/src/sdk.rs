@@ -80,10 +80,28 @@ impl XrStateStats {
     }
 }
 
+/// Internal synchronous ingress hook. Implementations must not block on consumers
+/// or reenter the bridge. Called before latest-wins frame publication.
+pub trait XrStateObserver: Send + Sync {
+    fn connection(&self, connected: bool);
+    fn blueprint_support(&self, supported: bool);
+    /// Actual connected headset Hello, never local SDK schema support.
+    fn peer_capabilities(&self, _capabilities: Vec<String>) {}
+    fn frame(&self, frame: Arc<XrStateFrame>);
+    /// SDK-only ingress metadata; no receiver fields are added to wire models.
+    /// Existing observers may ignore it. Programmatic frame() treats each
+    /// supplied controller's input as present, since no raw omission is available.
+    fn frame_with_input_presence(&self, frame: Arc<XrStateFrame>, _input_present: [bool; 2]) {
+        self.frame(frame);
+    }
+    fn blueprint_event(&self, event: BlueprintEvent);
+}
+
 #[derive(Clone)]
 pub struct XrStateSink {
     pub(crate) frame_tx: watch::Sender<Option<Arc<XrStateFrame>>>,
     pub stats: Arc<XrStateStats>,
+    pub observer: Option<Arc<dyn XrStateObserver>>,
 }
 
 #[derive(Clone)]
@@ -317,6 +335,7 @@ pub fn state_channel() -> (XrStateSink, watch::Receiver<Option<Arc<XrStateFrame>
     (
         XrStateSink {
             frame_tx,
+            observer: None,
             stats: Arc::new(XrStateStats::default()),
         },
         frame_rx,
@@ -759,4 +778,41 @@ mod tests {
             .to_string()
             .contains(&expected));
     }
+}
+
+/// Decode a wire frame and retain input-object membership separately from the
+/// wire structs. The small second pass skips every value and does not clone maps.
+/// Input null remains rejected by the typed wire decoder.
+pub fn decode_xr_state_receipt(
+    data: &[u8],
+) -> Result<(XrStateFrame, [bool; 2]), serde_json::Error> {
+    #[derive(serde::Deserialize, Default)]
+    struct InputObject {
+        #[serde(default)]
+        input: Option<serde::de::IgnoredAny>,
+    }
+    #[derive(serde::Deserialize, Default)]
+    struct Controllers {
+        #[serde(default)]
+        left: Option<InputObject>,
+        #[serde(default)]
+        right: Option<InputObject>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Presence {
+        #[serde(default)]
+        controllers: Controllers,
+    }
+    let frame = serde_json::from_slice::<XrStateFrame>(data)?;
+    let presence: Presence = serde_json::from_slice(data)?;
+    Ok((
+        frame,
+        [
+            presence.controllers.left.is_some_and(|c| c.input.is_some()),
+            presence
+                .controllers
+                .right
+                .is_some_and(|c| c.input.is_some()),
+        ],
+    ))
 }

@@ -7,7 +7,8 @@ extends Node
 ## delivery on the ctrl connection.
 
 const SCHEMA_VERSION := 1
-const DEFAULT_RATE_HZ := 72
+const DEFAULT_RATE_HZ := 72 # Legacy SDK hint; never controls cadence.
+const FrameRatePolicy := preload("res://scripts/xr/xr_frame_rate_policy.gd")
 
 signal frame_sent(frame_id: int, timestamp_ns: int)
 signal tracking_blocked(report: Dictionary)
@@ -15,18 +16,18 @@ signal tracking_blocked(report: Dictionary)
 var tracking_provider: TrackingProvider
 var tcp_handler: TcpHandler
 var _sending := false
-var _min_send_interval := 1.0 / float(DEFAULT_RATE_HZ)
-var _time_since_last_send := 0.0
+var _last_process_frame := -1
 var _tracking_sampler: XrTrackingSource
 var _tracking_interlocked := false
 var _has_published_tracking := false
 
 
 func configure(stream_config: Dictionary) -> void:
-	var rate_hz := clampi(int(stream_config.get("rate_hz", DEFAULT_RATE_HZ)), 1, 144)
-	_min_send_interval = 1.0 / float(rate_hz)
+	var rate_hz: int = int(stream_config.get("rate_hz", DEFAULT_RATE_HZ))
 	var sampler := _ensure_sampler()
-	sampler.configure(stream_config)
+	var sample_config := stream_config.duplicate()
+	sample_config["tracking_every_frame"] = true
+	sampler.configure(sample_config)
 	if not sampler.has_tracker_demand():
 		# A new head/controller/hand-only request is not governed by an old
 		# body-session latch. Changing to another body request does NOT re-arm.
@@ -34,7 +35,7 @@ func configure(stream_config: Dictionary) -> void:
 	var requested_streams: Dictionary = {}
 	for stream in stream_config.get("streams", []):
 		requested_streams[str(stream)] = true
-	print("[XrStateSender] configured schema=%d rate=%d streams=%s" % [
+	print("[XrStateSender] configured schema=%d sdk_rate_hint=%d (ignored; UI display rate, per render frame) streams=%s" % [
 		int(stream_config.get("schema_version", SCHEMA_VERSION)),
 		rate_hz,
 		str(requested_streams.keys()),
@@ -45,7 +46,7 @@ func set_sending(enabled: bool) -> void:
 	if _sending == enabled:
 		return
 	_sending = enabled
-	_time_since_last_send = 0.0
+	_last_process_frame = -1
 	if enabled:
 		_ensure_sampler().activate()
 	elif _tracking_sampler != null:
@@ -85,15 +86,17 @@ func is_sending() -> bool:
 	return _sending
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	if _observe_input_mode():
+		return # Never send a new-mode frame on the old calibration confirmation.
 	if not _sending or tracking_provider == null or tcp_handler == null:
 		return
 	if not tcp_handler.is_connected_to_robot():
 		return
-	_time_since_last_send += delta
-	if _time_since_last_send < _min_send_interval:
+	var process_frame: int = Engine.get_process_frames()
+	if not FrameRatePolicy.is_new_frame(process_frame, _last_process_frame):
 		return
-	_time_since_last_send -= _min_send_interval
+	_last_process_frame = process_frame
 
 	var sampler := _ensure_sampler()
 	sampler.tracking_provider = tracking_provider
@@ -112,6 +115,27 @@ func _process(delta: float) -> void:
 	if _send_frame(frame) == OK:
 		_has_published_tracking = true
 		frame_sent.emit(int(frame.get("frame_id", 0)), int(frame.get("timestamp_ns", 0)))
+
+
+func _observe_input_mode() -> bool:
+	if tracking_provider == null or _tracking_sampler == null or not _tracking_sampler.has_tracker_demand():
+		return false
+	var sessions: TrackingSessionService = TrackingSessionService.shared()
+	if sessions == null:
+		return false
+	var controller := false
+	var physical_profile := false
+	var optical := false
+	for hand in [0, 1]:
+		controller = controller or tracking_provider.is_controller_mode_active(hand)
+		var profile: String = tracking_provider.get_active_controller_profile(hand)
+		physical_profile = physical_profile or (not profile.is_empty() and not profile.contains("hand_interaction"))
+		optical = optical or tracking_provider.is_optical_hand_tracking_active(hand)
+	var mode: String = "controllers" if controller else ("hands" if optical and not physical_profile else "")
+	if sessions.observe_input_mode(mode, Time.get_ticks_usec()):
+		_on_tracking_invalidated({"phase": "input_mode_changed"})
+
+	return sessions.input_mode_pending()
 
 
 func _send_frame(frame: Dictionary) -> Error:

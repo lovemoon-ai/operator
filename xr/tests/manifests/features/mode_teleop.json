@@ -78,6 +78,13 @@
       "script": "res://tests/unit/blueprint/blueprint_runtime_test.gd"
     },
     {
+      "id": "blueprint.menu_select_dialog",
+      "level": "unit",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/unit/blueprint/menu_select_dialog_test.gd"
+    },
+    {
       "id": "contracts.dual_trigger_hold",
       "level": "unit",
       "suite": "contracts.controller_workflow",
@@ -118,6 +125,13 @@
       "suite": "blueprint.text_input.host",
       "module": "core/blueprint",
       "script": "res://tests/device/blueprint/text_input_host_test.gd"
+    },
+    {
+      "id": "blueprint.menu_select",
+      "level": "device",
+      "suite": "blueprint.controller",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/menu_select_test.gd"
     },
     {
       "id": "blueprint.robot_model",
@@ -211,6 +225,34 @@
       "script": "res://tests/unit/teleop/udp_video_transport_test.gd"
     },
     {
+      "id": "teleop.usb_link_session",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/usb_link_session_test.gd"
+    },
+    {
+      "id": "teleop.usb_link_transport",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/usb_link_transport_test.gd"
+    },
+    {
+      "id": "teleop.usb_link_controller",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "app/modes",
+      "script": "res://tests/unit/teleop/usb_link_controller_test.gd"
+    },
+    {
+      "id": "teleop.startup_options",
+      "level": "unit",
+      "suite": "teleop.lifecycle",
+      "module": "app/modes",
+      "script": "res://tests/unit/teleop/startup_options_test.gd"
+    },
+    {
       "id": "teleop.stale_frame_gate",
       "level": "unit",
       "suite": "teleop.lifecycle",
@@ -223,6 +265,14 @@
       "suite": "teleop.visualization",
       "module": "app/modes",
       "script": "res://tests/unit/teleop/live_video_panel_layout_test.gd"
+    },
+    {
+      "id": "teleop.video_layer_budget",
+      "level": "device",
+      "suite": "teleop.visualization",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/video_layer_budget_test.gd"
     },
     {
       "id": "teleop.pyoperator_real_headset_stream",
@@ -255,6 +305,22 @@
       "script": "res://tests/device/teleop/teleop_settings_scope_test.gd"
     },
     {
+      "id": "teleop.usb_link_settings",
+      "level": "device",
+      "suite": "teleop.settings",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/usb_link_settings_test.gd"
+    },
+    {
+      "id": "teleop.choice_rows",
+      "level": "device",
+      "suite": "teleop.settings",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/choice_rows_test.gd"
+    },
+    {
       "id": "teleop.inside_robot_start",
       "level": "device",
       "suite": "teleop.inside",
@@ -285,6 +351,59 @@
       "module": "core/teleop",
       "required_device": "quest_or_pico",
       "script": "res://tests/device/teleop/remote_retargeting_humanoid_test.gd"
+    },
+    {
+      "id": "teleop.status_without_video",
+      "level": "device",
+      "suite": "teleop.status",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_without_video_test.gd"
+    },
+    {
+      "id": "teleop.status_live_host",
+      "level": "device",
+      "suite": "teleop.status.live",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_live_host_test.gd"
+    },
+    {
+      "id": "teleop.status_live_video",
+      "level": "device",
+      "suite": "teleop.status.video",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/status_live_video_test.gd"
+    },
+    {
+      "id": "teleop.manual_video_reconnect",
+      "level": "device",
+      "suite": "teleop.video.reconnect",
+      "module": "app/modes",
+      "required_device": "quest_or_pico",
+      "script": "res://tests/device/teleop/manual_video_reconnect_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate",
+      "level": "unit",
+      "suite": "teleop.frame_rate",
+      "module": "core/teleop",
+      "script": "res://tests/unit/teleop/xr_frame_rate_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate_live",
+      "level": "device",
+      "suite": "teleop.frame_rate_live",
+      "module": "core/teleop",
+      "script": "res://tests/device/teleop/xr_frame_rate_live_test.gd"
+    },
+    {
+      "id": "teleop.xr_frame_rate_restart",
+      "level": "device",
+      "suite": "teleop.frame_rate_restart",
+      "module": "core/teleop",
+      "script": "res://tests/device/teleop/xr_frame_rate_live_test.gd"
     }
   ]
 }

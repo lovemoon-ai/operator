@@ -106,6 +106,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	_test_stream_exclusivity(t)
 	_test_protocol_aware_outside_start(t)
 	_test_protocol_aware_discovery_identity(t)
+	_test_usb_tracking_loss_requires_explicit_connect(t)
 
 
 func _test_stream_exclusivity(t: OperatorTestAssertions) -> void:
@@ -332,3 +333,29 @@ func _test_protocol_aware_discovery_identity(t: OperatorTestAssertions) -> void:
 	host_session.free()
 	host_discovery.free()
 	controller.free()
+
+
+func _test_usb_tracking_loss_requires_explicit_connect(t: OperatorTestAssertions) -> void:
+	var controller = TeleopControllerScript.new()
+	var usb: Node = preload("res://scripts/session/usb_link_session.gd").new()
+	controller._usb_link = usb
+	var panel := Node3D.new()
+	controller._settings_panel = panel
+	usb.call("start", 63901)
+	usb.call("on_transport_connected")
+	usb.call("mark_ready")
+	# XrStateSender closes transport before emitting tracking_blocked; USB has
+	# already scheduled a retry by the time this callback runs.
+	usb.call("on_transport_failed", "tracking calibration required")
+	controller._on_tracking_blocked({"phase": "required"})
+	t.is_false(bool(usb.call("has_intent")), "tracking latch cancels USB retries")
+	t.is_false(bool(usb.call("is_ready")), "tracking loss cannot keep Connected")
+	t.eq(float(usb.call("retry_remaining")), -1.0, "no retry remains under the latch")
+	usb.call("tick", 60.0)
+	usb.call("mark_ready")
+	t.is_false(bool(usb.call("is_ready")), "late handshake cannot hide the rearm requirement")
+	usb.call("start", 63901)
+	t.is_true(bool(usb.call("has_intent")), "explicit Connect can begin a new session")
+	controller.free()
+	usb.free()
+	panel.free()

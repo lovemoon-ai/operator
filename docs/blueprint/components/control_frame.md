@@ -1,6 +1,6 @@
 # `control_frame`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned per-hand control-frame gizmos (singleton).
 
@@ -33,7 +33,7 @@ state = {}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -99,11 +99,11 @@ BlueprintComponent.control_frame(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "control_frame"

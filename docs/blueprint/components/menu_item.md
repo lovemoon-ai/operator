@@ -1,6 +1,6 @@
 # `menu_item`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 0c1823963035b4438ce9873ddb59d15cc556f55f19729e76494a333c8b5963eb) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute one item to the system-owned hand/controller menu.
 
@@ -43,7 +43,7 @@ state = {"gripper.enabled": False, "gripper.ready": True}
 ### Rust
 
 ```rust
-use operator::BlueprintPublisher;
+use operator_xr::BlueprintPublisher;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -69,10 +69,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }).to_string())?;
 
     let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    publisher.update_values_json(&json!({
+    publisher.update_values_json(r#"{
         "gripper.enabled": false,
         "gripper.ready": true
-    }).to_string(), now_ns)?;
+    }"#, now_ns)?;
 
     // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
     Ok(())
@@ -143,11 +143,11 @@ BlueprintComponent.menu_item(
 ### Rust
 
 ```rust
-// operator::BlueprintPublisher
+// operator_xr::BlueprintPublisher
 pub fn set_blueprint_json(&self, blueprint: &str) -> Result<(), OperatorError>;
 pub fn update_values_json(&self, values: &str, timestamp_ns: u64) -> Result<u64, OperatorError>;
 
-// Each "components" entry deserializes into operator::BlueprintComponent:
+// Each "components" entry deserializes into operator_xr::BlueprintComponent:
 pub struct BlueprintComponent {
     pub id: String,
     pub component_type: String,             // JSON "type": "menu_item"
