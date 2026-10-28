@@ -115,6 +115,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+mod audio_cue {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "align.sound",
+        "type": "audio_cue",
+        "bindings": {
+            "pulse": "align.pulse",
+            "notes": "align.notes",
+            "enabled": "align.enabled",
+            "volume": "align.volume"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "align.pulse": 0,
+        "align.notes": [],
+        "align.enabled": true,
+        "align.volume": 0.7
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
 mod controller_haptic {
 use operator_xr::BlueprintPublisher;
 use serde_json::json;

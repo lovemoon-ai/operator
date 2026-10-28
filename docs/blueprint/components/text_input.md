@@ -1,6 +1,6 @@
 # `text_input`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Contribute a free-text prompt row to the system-owned menu.
 

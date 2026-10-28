@@ -17,6 +17,7 @@ const SystemMenuBlueprintScript = preload("res://scripts/blueprint/system_menu_b
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	_check_haptics(t)
+	_check_audio_cues(t)
 	var rigid_view := RobotModelScript.new()
 	t.is_true(
 		rigid_view.configure(
@@ -1089,4 +1090,119 @@ func _check_haptics(t: OperatorTestAssertions) -> void:
 	t.is_true(runtime.apply_state(_state("future", 1, 1, {"shared": true, "ignored.pulse": 10})), "ignored-only keys survive the Session Runtime boundary without rejecting shared state")
 	runtime.clear()
 	session.free()
+	runtime.free()
+
+# Deterministic reducer/PCM checks for the TARGET-DEVICE harness only.
+# These probes do not establish audible clarity, speaker latency or hardware
+# cancellation. Never run this XR project in desktop headless mode.
+class AudioProbe:
+	extends "res://scripts/blueprint/audio_cue.gd"
+	var clock_ms := 100
+	var streams: Array[AudioStreamWAV] = []
+	func _now_ms() -> int:
+		return clock_ms
+	func _play(stream: AudioStreamWAV, _volume: float) -> void:
+		streams.append(stream)
+
+
+func _check_audio_cues(t: OperatorTestAssertions) -> void:
+	t.is_true((SessionScript.hello_payload()["capabilities"] as Array).has("blueprint_audio_cue_v1"), "real Hello advertises independent audio capability")
+	var cue := AudioProbe.new()
+	cue.submit("a", 0, [], true, 1.0, true, 100)
+	cue.submit("b", 0, [], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 0, "first tokens establish silent baselines")
+	cue.submit("a", 0, ["fa"], true, .5, true, 100)
+	t.eq(cue.streams.size(), 0, "same token and parameter-only changes stay silent")
+	cue.submit("a", 9, ["do", "re", "mi", "fa"], true, .7, true, 100)
+	t.eq(cue.streams.size(), 1, "skipped tokens play only current complete batch")
+	t.eq(cue.get("_owner"), "a", "one shared channel owns current batch")
+	var pcm := cue.streams[0].data
+	t.eq(pcm.size(), 18240, "four 80ms notes and three 20ms gaps equal 380ms at 24kHz")
+	for offset_ms in [80, 180, 280]:
+		var silent := true
+		for frame in range(offset_ms * 24, (offset_ms + 20) * 24):
+			silent = silent and pcm.decode_s16(frame * 2) == 0
+		t.is_true(silent, "PCM contains explicit ordered 20ms gap")
+	# Approximate frequencies by counting positive zero crossings in each note.
+	for index in range(4):
+		var crossings := 0
+		var start_frame := index * 2400
+		for frame in range(start_frame + 1, start_frame + 1920):
+			if pcm.decode_s16((frame - 1) * 2) <= 0 and pcm.decode_s16(frame * 2) > 0:
+				crossings += 1
+		t.is_true(absf(float(crossings) / .08 - float([523.25, 587.33, 659.25, 698.46][index])) < 15.0, "PCM note order has intended frequency")
+	cue.submit("b", 1, ["low"], true, 1.0, true, 100)
+	t.eq(cue.get("_owner"), "b", "last eligible changed instance replaces global channel")
+	t.eq(cue.streams.size(), 2, "replacement has no backlog")
+	cue.submit("a", 10, ["do"], false, 1.0, true, 100)
+	t.eq(cue.get("_owner"), "b", "unrelated disabled instance cannot cancel winner")
+	cue.submit("b", 1, ["low"], false, 1.0, true, 100)
+	t.eq(cue.get("_owner"), "", "same-token disable stops owner")
+	cue.submit("b", 2, ["low"], true, 1.0, true, 100)
+	cue.submit("b", 3, ["fa"], false, 1.0, true, 100)
+	t.eq(cue.get("_owner"), "", "disable and token change in same snapshot stops current sound")
+	cue.submit("b", 3, ["fa"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 3, "disabled token consumed without recovery replay")
+	cue.set_muted(true)
+	cue.submit("b", 4, ["do"], true, 1.0, true, 100)
+	cue.set_muted(false)
+	cue.submit("b", 4, ["do"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 3, "local mute consumes tokens and host cannot unmute")
+	cue.submit("b", 5, ["do"], true, 1.0, false, 100)
+	cue.submit("b", 5, ["do"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 3, "background/inactive token consumed")
+	cue.submit("b", -1, ["re"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 4, "token decrease plays once")
+	cue.submit("b", 6, ["bad"], true, 1.0, true, 100)
+	t.eq((cue.get("_tokens") as Dictionary)["b"], -1, "invalid note does not consume token")
+	cue.submit("b", 6, [], true, 1.0, true, 100)
+	t.eq(cue.get("_owner"), "", "changed empty array cancels immediately")
+	cue.clock_ms = 141
+	cue.submit("b", 7, ["fa"], true, 1.0, true, 100)
+	t.eq(cue.streams.size(), 4, "overdue batch drops rather than catching up")
+	cue.submit("b", 7, ["fa"], true, 1.0, true, 141)
+	t.eq(cue.streams.size(), 4, "expired token consumed without replay")
+	cue.reset()
+	cue.submit("b", 7, ["fa"], true, 1.0, true, 141)
+	t.eq(cue.streams.size(), 4, "reset recreates silent baseline")
+	cue.free()
+
+	var runtime := RuntimeScript.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(runtime)
+	var channel := AudioProbe.new()
+	runtime.add_child(channel)
+	runtime.set("_audio_channel", channel)
+	var definition := {"schema":"operator.blueprint.v1", "blueprint_id":"audio", "revision":1,
+		"components":[
+			{"id":"a", "type":"audio_cue", "bindings":{"pulse":"a.p","notes":"a.n","enabled":"a.e"}},
+			{"id":"b", "type":"audio_cue", "bindings":{"pulse":"b.p","notes":"b.n"}},
+		]}
+	t.is_true(runtime.apply_blueprint(definition), "multiple audio declarations share one runtime channel")
+	channel.clock_ms = Time.get_ticks_msec()
+	t.is_true(runtime.apply_state(_state("audio",1,1,{"a.p":0,"a.n":[],"b.p":0,"b.n":[]})), "baseline accepted")
+	runtime.apply_state(_state("audio",1,2,{"a.p":1,"a.n":["do"],"b.p":1,"b.n":["fa"]}))
+	t.eq(channel.get("_owner"), "b", "Blueprint declaration order defines last eligible changed winner")
+	var count := channel.streams.size()
+	t.is_false(runtime.apply_state(_state("audio",1,3,{"a.p":2,"a.n":["low"],"b.p":2})), "incomplete batch rejects entire snapshot")
+	t.eq(channel.streams.size(), count, "invalid snapshot cannot partially trigger another component")
+	t.eq((channel.get("_tokens") as Dictionary)["a"], 1, "invalid snapshot preserves every baseline")
+	runtime.set_suspended(true)
+	t.eq(channel.get("_owner"), "", "suspend immediately clears channel")
+	runtime.apply_state(_state("audio",1,4,{"a.p":2,"a.n":["low"]}))
+	runtime.set_suspended(false)
+	t.eq(channel.streams.size(), count, "suspend recovery cannot replay consumed state")
+	runtime.set_audio_cues_muted(true)
+	runtime.apply_state(_state("audio",1,5,{"a.p":3,"a.n":["do"]}))
+	runtime.set_audio_cues_muted(false)
+	t.eq(channel.streams.size(), count, "runtime local mute never replays")
+	runtime.apply_blueprint(definition)
+	t.eq((channel.get("_tokens") as Dictionary).size(), 0, "identical Blueprint resend resets all baselines")
+	runtime.apply_state(_state("audio",1,1,{"a.p":3,"a.n":["do"]}))
+	t.eq(channel.streams.size(), count, "resend state establishes silent baseline")
+	runtime.clear()
+	t.eq(channel.get("_owner"), "", "disconnect/host/session generation clear stops channel")
+	t.eq((channel.get("_tokens") as Dictionary).size(), 0, "disconnect clears all prior tokens")
+	runtime.apply_blueprint(definition)
+	runtime.apply_state(_state("audio",1,1,{"a.p":9,"a.n":["fa"]}))
+	t.eq(channel.streams.size(), count, "reconnect receives baseline without replay")
 	runtime.free()

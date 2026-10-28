@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5"
+const SPEC_SHA256 := "c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -372,6 +372,81 @@ const PRIMITIVES := {
 				"minimum": 0,
 				"maximum": 2,
 			},
+		},
+		"events": {},
+	},
+	"audio_cue": {
+		"host": "node3d",
+		"implementation": "audio_cue",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": false,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"enabled": {
+				"type": "boolean",
+				"default": true,
+			},
+			"volume": {
+				"type": "number",
+				"default": 1,
+				"minimum": 0,
+				"maximum": 1,
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"pulse": {
+				"type": "integer",
+				"required": true,
+				"semantics": "refresh_token",
+				"minimum": -9007199254740991,
+				"maximum": 9007199254740991,
+			},
+			"notes": {
+				"type": "string_array",
+				"required": true,
+				"max_length": 4,
+				"items_enum": [
+					"do",
+					"re",
+					"mi",
+					"fa",
+					"low",
+				],
+			},
+			"enabled": {
+				"type": "boolean",
+				"required": false,
+			},
+			"volume": {
+				"type": "number",
+				"required": false,
+				"minimum": 0,
+				"maximum": 1,
+			},
+		},
+		"binding_groups": {
+			"batch": [
+				"pulse",
+				"notes",
+			],
+		},
+		"constraints": {
+			"atomic_binding_groups": true,
 		},
 		"events": {},
 	},

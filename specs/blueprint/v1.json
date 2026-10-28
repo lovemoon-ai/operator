@@ -119,6 +119,69 @@
       },
       "events": {}
     },
+    "audio_cue": {
+      "host": "node3d",
+      "implementation": "audio_cue",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": [
+        "world"
+      ],
+      "user_visibility_override": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "volume": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "bindings": {
+        "pulse": {
+          "type": "integer",
+          "required": true,
+          "semantics": "refresh_token",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "notes": {
+          "type": "string_array",
+          "required": true,
+          "max_length": 4,
+          "items_enum": [
+            "do",
+            "re",
+            "mi",
+            "fa",
+            "low"
+          ]
+        },
+        "enabled": {
+          "type": "boolean",
+          "required": false
+        },
+        "volume": {
+          "type": "number",
+          "required": false,
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "binding_groups": {
+        "batch": [
+          "pulse",
+          "notes"
+        ]
+      },
+      "constraints": {
+        "atomic_binding_groups": true
+      },
+      "events": {}
+    },
     "controller_haptic": {
       "host": "node3d",
       "implementation": "controller_haptic",

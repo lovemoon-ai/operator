@@ -37,6 +37,7 @@ FORWARDED_CAPABILITIES = frozenset((
     "blueprint_v1",
     "blueprint_pause_ghost_v1",
     "blueprint_controller_haptic_v1",
+    "blueprint_audio_cue_v1",
     "hand_tracking",
     "body_tracking",
     "motion_trackers",

@@ -53,6 +53,7 @@ static func hello_payload(extra: Array = []) -> Dictionary:
 		BlueprintPrimitiveSpec.SPEC_CAPABILITY,
 		"blueprint_pause_ghost_v1",
 		"blueprint_controller_haptic_v1",
+		"blueprint_audio_cue_v1",
 		"blueprint_text_input_v1",
 	] + LEGACY_BLUEPRINT_SPEC_CAPABILITIES + [
 		"hand_tracking",

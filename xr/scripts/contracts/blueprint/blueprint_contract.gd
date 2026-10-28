@@ -309,6 +309,10 @@ static func _field_value_error(value: Variant, field_spec: Dictionary) -> String
 		return "invalid type"
 	if field_spec.has("enum") and value not in field_spec["enum"]:
 		return "not in enum"
+	if field_spec.has("items_enum"):
+		for item in value as Array:
+			if item not in field_spec["items_enum"]:
+				return "unsupported item"
 	if _is_finite_number(value):
 		var number := float(value)
 		if field_spec.has("minimum") and number < float(field_spec["minimum"]):
@@ -381,6 +385,19 @@ static func validate_bound_values(
 			errors.append(
 				"state value %s has %s" % [state_key, value_error]
 			)
+	for component_v in components:
+		var component := component_v as Dictionary
+		var primitive_spec := primitive(str(component.get("type", "")))
+		if bool((primitive_spec.get("constraints", {}) as Dictionary).get("atomic_binding_groups", false)):
+			var bindings: Dictionary = component.get("bindings", {})
+			var groups: Dictionary = primitive_spec.get("binding_groups", {})
+			for members_v in groups.values():
+				var count := 0
+				for member in members_v as Array:
+					if values.has(bindings.get(member, "")):
+						count += 1
+				if count != 0 and count != (members_v as Array).size():
+					errors.append("atomic binding group must be supplied together")
 	return errors
 
 
