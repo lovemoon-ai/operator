@@ -209,7 +209,9 @@ does not remove the system menu. Menu placement is controlled by the headset.
 in-headset editor with a virtual keyboard; Submit emits the row's `action`
 with the typed string as `event.value` (empty text is never sent, length is
 capped by `max_length`). Trim and validate it on the host, then echo the
-accepted text through `value_binding`:
+accepted text through `value_binding`. Headsets advertise
+`blueprint_text_input_v1` in `stats().peer_capabilities`; without it the bridge
+withholds the row (and its exclusive state keys) from that peer:
 
 ```python
 BlueprintComponent.text_input("prompt", title="Prompt", action="prompt.submit",

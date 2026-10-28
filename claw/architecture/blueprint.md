@@ -164,15 +164,21 @@ echoes what it accepted. Host state keeps flowing while the wearer types
 without disturbing the draft; the editor closes (discarding the draft) on
 Cancel, Submit, when its row becomes unavailable/hidden, on disconnect/
 replacement/suspension (token), or when the menu is closed by a source/mode
-change. Menu contracts carry a `kind` (`toggle`/`text`) in Python, Rust and XR,
-so a shared `item_key` can never merge a text row with a toggle row.
+change. Menu contracts carry a `kind` (`toggle`/`select`/`text`, derived from
+the spec: an `options` binding means select, a string event means text) in
+Python, Rust and XR, so a shared `item_key` can never merge a text row with a
+toggle or choose-one row.
 `python/examples/blueprint.py` declares one; `cicd/10_blueprint_text_input.sh`
 runs the round trip against a live host on a headset.
-Compatibility: an APK built before this change drops the unknown row but, due
-to a since-fixed Session bug (it handed the runtime the stripped Blueprint, so
-the row's state keys were never recorded as ignored), rejects every following
-`BlueprintState` with "not bound". Hosts that must also drive older APKs should
-declare `text_input` only when the headset advertises this spec hash.
+Compatibility: the APK advertises `blueprint_text_input_v1`, and the bridge
+gates `text_input` exactly like `controller_haptic` (see below): peers whose
+Hello lacks the capability receive the other components and shared state keys,
+with only `text_input` rows and their exclusive keys removed. Older APKs would
+otherwise drop the unknown row and, due to a since-fixed Session bug (it handed
+the runtime the stripped Blueprint), reject every following `BlueprintState`
+with "not bound". Hosts that need the prompt should check
+`SessionStats.peer_capabilities` for `blueprint_text_input_v1` and offer
+another input path when it is absent.
 
 `input_binding` declares a bounded `dual_trigger_hold` gesture and an action.
 XR requires both physical controllers,
@@ -345,7 +351,9 @@ C++). Offline/replaced/restarted connections cannot inherit an earlier peer's
 capabilities. The bridge gates initial and subsequent outgoing Blueprint/state
 messages per connection: peers lacking the dedicated haptic capability receive
 other components plus all shared state keys, with only haptics and their
-exclusive keys removed. The Session-to-Runtime boundary retains the original
+exclusive keys removed. `text_input` uses the same per-connection projection
+with `blueprint_text_input_v1` (`CAPABILITY_GATED_COMPONENTS` in
+`rust/crates/xr-bridge/src/pose_server.rs`). The Session-to-Runtime boundary retains the original
 validated declaration so two parsing passes do not lose unknown-only key
 metadata. Spec hash differences remain diagnostic; local `retain_supported`
 is never a peer-support query. Pause ghosts and legacy line selection remain

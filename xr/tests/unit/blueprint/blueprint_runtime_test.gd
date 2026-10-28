@@ -117,6 +117,10 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			in (SessionScript.hello_payload().get("capabilities", []) as Array),
 		"headset negotiates the dedicated telemetry channel in Hello",
 	)
+	t.is_true(
+		"blueprint_text_input_v1" in (SessionScript.hello_payload().get("capabilities", []) as Array),
+		"Hello advertises text_input so the bridge does not withhold prompt rows",
+	)
 	var json_envelope := {
 		"revision": 2.0,
 		"sequence": 3.0,

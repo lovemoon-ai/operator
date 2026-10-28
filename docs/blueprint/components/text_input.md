@@ -11,6 +11,11 @@ characters; the host should still trim and validate the text, then
 echo the accepted text through `value_binding` (the row shows it, or
 `placeholder` while it is empty).
 
+Gate on the connected peer's `blueprint_text_input_v1` Hello
+capability (`XrSession.stats().peer_capabilities`). The bridge strips
+text_input rows and their exclusive state keys per connection when that
+capability is absent, so older headsets keep the rest of the Blueprint.
+
 | Attribute | Value |
 |---|---|
 | Host | system_menu |

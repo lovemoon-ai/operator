@@ -189,6 +189,38 @@ class NativeLifecycleTests(unittest.TestCase):
             session.blueprint.clear()
 
     @pytest.mark.fake_headset
+    def test_text_input_real_hello_projection_preserves_shared_keys(self):
+        # Host wire coverage only, never a replacement for physical acceptance.
+        config = _config()
+        with XrSession(config) as session:
+            declaration = Blueprint("text_input.compat", (
+                BlueprintComponent.text_input("prompt", title="Prompt", action="prompt.submit",
+                    value_binding="prompt.text", available_binding="shared"),
+                BlueprintComponent.label("label", visible_binding="shared", text_binding="message"),
+            ))
+            for capabilities in (["xr_state_v1", "blueprint_v1", "blueprint_controller_haptic_v1"],
+                    ["xr_state_v1", "blueprint_v1", "blueprint_text_input_v1"]):
+                session.blueprint.set_blueprint(declaration)
+                session.blueprint.update({"prompt.text": "", "shared": True, "message": "ready"})
+                peer, _ = _connect_fake_headset(config.pose_port, capabilities)
+                try:
+                    capable = "blueprint_text_input_v1" in capabilities
+                    wire = json.loads(_recv_named(peer, "Blueprint"))
+                    self.assertEqual([c["type"] for c in wire["components"]],
+                        ["text_input", "label"] if capable else ["label"])
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("prompt.text" in state["values"], capable)
+                    self.assertTrue(state["values"]["shared"])
+                    session.blueprint.update({"prompt.text": "wave", "message": "changed"})
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("prompt.text" in state["values"], capable)
+                    self.assertEqual(state["values"]["message"], "changed")
+                finally:
+                    peer.close()
+                self.assertTrue(_wait_until(lambda: not session.stats().connected))
+            session.blueprint.clear()
+
+    @pytest.mark.fake_headset
     def test_real_hello_capabilities_clear_on_disconnect_replace_and_restart(self):
         # Host wire conformance only; this socket does not establish XR coverage.
         config = _config()

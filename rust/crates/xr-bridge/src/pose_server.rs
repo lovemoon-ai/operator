@@ -28,8 +28,8 @@ use tokio::task::JoinHandle;
 use tokio_util::codec::Framed;
 
 use teleop_protocol::{
-    Blueprint, BlueprintEvent, BlueprintState, DeviceCommand, DeviceDescriptor, DeviceTelemetry,
-    StreamsControl, StreamsStatus, BLUEPRINT_CAPABILITY, BLUEPRINT_COMMAND,
+    Blueprint, BlueprintComponent, BlueprintEvent, BlueprintState, DeviceCommand, DeviceDescriptor,
+    DeviceTelemetry, StreamsControl, StreamsStatus, BLUEPRINT_CAPABILITY, BLUEPRINT_COMMAND,
     BLUEPRINT_EVENT_COMMAND, BLUEPRINT_SPEC_CAPABILITY, BLUEPRINT_STATE_COMMAND,
     CAPTURE_STREAMS_CAPABILITY, DEDICATED_TELEMETRY_CAPABILITY, STREAMS_CONTROL_COMMAND,
     STREAMS_STATUS_COMMAND, XR_STATE_SCHEMA_VERSION,
@@ -327,7 +327,7 @@ async fn handle_connection(
     } = context;
     let mut framed = Framed::new(crate::socket_io::SocketIo(socket), CommandCodec);
     let mut blueprint_enabled = false;
-    let mut haptic_supported = false;
+    let mut withheld_components: Vec<&'static str> = Vec::new();
     let mut negotiated_blueprint_rx = None;
     let mut negotiated_state_rx = None;
     let mut negotiated_active_blueprint = None;
@@ -343,8 +343,7 @@ async fn handle_connection(
     match tokio::time::timeout(handshake_timeout, framed.next()).await {
         Ok(Some(Ok(frame))) => {
             if frame.command == "Hello" {
-                haptic_supported =
-                    hello_supports_capability(&frame.data, "blueprint_controller_haptic_v1");
+                withheld_components = withheld_gated_components(&frame.data);
                 let headset_advertises_blueprint =
                     hello_supports_capability(&frame.data, BLUEPRINT_CAPABILITY);
                 let headset_blueprint_spec_matches =
@@ -431,7 +430,7 @@ async fn handle_connection(
                         negotiated_active_blueprint = active_blueprint.clone();
                         if let Some(blueprint) = &active_blueprint {
                             framed
-                                .send(peer_blueprint_frame(blueprint, haptic_supported)?)
+                                .send(peer_blueprint_frame(blueprint, &withheld_components)?)
                                 .await?;
                             tracing::info!(
                                 blueprint_id = %blueprint.blueprint_id,
@@ -449,7 +448,7 @@ async fn handle_connection(
                                             .send(peer_state_frame(
                                                 &state,
                                                 active_blueprint,
-                                                haptic_supported,
+                                                &withheld_components,
                                             )?)
                                             .await?;
                                         tracing::info!(
@@ -543,7 +542,7 @@ async fn handle_connection(
         pending_initial_blueprint_state,
         streams_control_rx,
         send_legacy_telemetry,
-        haptic_supported,
+        withheld_components,
     )));
 
     // Command receiver: read frames from headset.
@@ -732,13 +731,13 @@ async fn write_outbound(
     mut pending_state: Option<Arc<BlueprintState>>,
     mut streams_control_rx: Option<mpsc::Receiver<StreamsControl>>,
     send_legacy_telemetry: bool,
-    haptic_supported: bool,
+    withheld_components: Vec<&'static str>,
 ) {
     let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(100));
     loop {
         if let (Some(blueprint), Some(state)) = (&active_blueprint, &pending_state) {
             if blueprint.validate_state(state).is_ok() {
-                let frame = match peer_state_frame(state, blueprint, haptic_supported) {
+                let frame = match peer_state_frame(state, blueprint, &withheld_components) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize deferred BlueprintState: {error}");
@@ -785,7 +784,7 @@ async fn write_outbound(
                 }
                 active_blueprint = blueprint.clone();
                 match blueprint {
-                    Some(blueprint) => match peer_blueprint_frame(&blueprint, haptic_supported) {
+                    Some(blueprint) => match peer_blueprint_frame(&blueprint, &withheld_components) {
                         Ok(frame) => frame,
                         Err(error) => {
                             tracing::warn!("Could not serialize Blueprint: {error}");
@@ -822,7 +821,7 @@ async fn write_outbound(
                     pending_state = Some(state);
                     continue;
                 }
-                match peer_state_frame(&state, blueprint, haptic_supported) {
+                match peer_state_frame(&state, blueprint, &withheld_components) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize BlueprintState: {error}");
@@ -863,44 +862,49 @@ async fn optional_recv<T>(receiver: &mut Option<mpsc::Receiver<T>>) -> Option<T>
     }
 }
 
+/// Blueprint component types a headset only receives when its Hello advertises
+/// the paired capability. Older APKs ignore unknown types, but builds before the
+/// Session fix also lost the ignored-key metadata and then rejected every
+/// BlueprintState that carried a key only such a component binds.
+const CAPABILITY_GATED_COMPONENTS: &[(&str, &str)] = &[
+    ("controller_haptic", "blueprint_controller_haptic_v1"),
+    ("text_input", "blueprint_text_input_v1"),
+];
+
+fn withheld_gated_components(hello: &[u8]) -> Vec<&'static str> {
+    CAPABILITY_GATED_COMPONENTS
+        .iter()
+        .filter(|(_, capability)| !hello_supports_capability(hello, capability))
+        .map(|(component_type, _)| *component_type)
+        .collect()
+}
+
 // A real Hello gate, applied per connection on initial and every later update.
 // This also protects old APKs that lose ignored-key metadata between parsers.
-fn peer_blueprint_frame(blueprint: &Blueprint, haptic_supported: bool) -> Result<CommandFrame> {
-    if haptic_supported
-        || !blueprint
-            .components
-            .iter()
-            .any(|c| c.component_type == "controller_haptic")
-    {
+fn peer_blueprint_frame(blueprint: &Blueprint, withheld: &[&str]) -> Result<CommandFrame> {
+    let withheld_type = |c: &BlueprintComponent| withheld.contains(&c.component_type.as_str());
+    if !blueprint.components.iter().any(withheld_type) {
         return json_frame(BLUEPRINT_COMMAND, blueprint);
     }
     let mut projected = blueprint.clone();
-    projected
-        .components
-        .retain(|c| c.component_type != "controller_haptic");
+    projected.components.retain(|c| !withheld_type(c));
     json_frame(BLUEPRINT_COMMAND, &projected)
 }
 
 fn peer_state_frame(
     state: &BlueprintState,
     blueprint: &Blueprint,
-    haptic_supported: bool,
+    withheld: &[&str],
 ) -> Result<CommandFrame> {
-    if haptic_supported {
-        return json_frame(BLUEPRINT_STATE_COMMAND, state);
-    }
+    let withheld_type = |c: &BlueprintComponent| withheld.contains(&c.component_type.as_str());
     let mut ignored = std::collections::HashSet::new();
-    for component in &blueprint.components {
-        if component.component_type == "controller_haptic" {
-            ignored.extend(component.bindings.values().cloned());
-        }
+    for component in blueprint.components.iter().filter(|c| withheld_type(c)) {
+        ignored.extend(component.bindings.values().cloned());
     }
     // A key shared with any retained component remains visible to that component.
-    for component in &blueprint.components {
-        if component.component_type != "controller_haptic" {
-            for key in component.bindings.values() {
-                ignored.remove(key);
-            }
+    for component in blueprint.components.iter().filter(|c| !withheld_type(c)) {
+        for key in component.bindings.values() {
+            ignored.remove(key);
         }
     }
     if ignored.is_empty() {
@@ -980,6 +984,24 @@ mod tests {
     }
 
     #[test]
+    fn hello_capabilities_select_withheld_gated_components() {
+        assert_eq!(
+            withheld_gated_components(br#"{"capabilities":["blueprint_v1"]}"#),
+            vec!["controller_haptic", "text_input"]
+        );
+        assert_eq!(
+            withheld_gated_components(
+                br#"{"capabilities":["blueprint_v1","blueprint_text_input_v1"]}"#
+            ),
+            vec!["controller_haptic"]
+        );
+        assert!(withheld_gated_components(
+            br#"{"capabilities":["blueprint_controller_haptic_v1","blueprint_text_input_v1"]}"#
+        )
+        .is_empty());
+    }
+
+    #[test]
     fn parse_clock_ping_extracts_timestamp() {
         assert_eq!(
             parse_clock_ping_t_send(b"{\"t_xr_send\":1234567890}"),
@@ -1035,7 +1057,7 @@ mod tests {
             None,
             None,
             false,
-            false,
+            withheld_gated_components(b"{}"),
         ));
 
         assert!(
@@ -1073,7 +1095,7 @@ mod tests {
             Some(Arc::new(test_blueprint_state(2))),
             None,
             false,
-            false,
+            withheld_gated_components(b"{}"),
         ));
 
         let replacement = next_frame(&mut client).await;
