@@ -180,7 +180,7 @@ func update_palm_menu(
 			and transform_is_safe(head_transform as Transform3D):
 		var target := face_head_transform(
 			anchor_v as Vector3, head_transform as Transform3D
-		) * _blueprint_anchor_offset
+		) * _palm_anchor_offset()
 		if transform_is_safe(target):
 			_update_smoothed_transform(target, delta)
 		else:
@@ -294,6 +294,11 @@ func _trigger_action(action_id: StringName) -> void:
 	else:
 		action_triggered.emit(action_id, null)
 		_play_feedback("click", 0.0, self)
+
+
+## Offset of the panel from the head-facing palm anchor, in panel space.
+func _palm_anchor_offset() -> Transform3D:
+	return _blueprint_anchor_offset
 
 
 ## Feedback raised by a fingertip press always plays as UI sound, regardless of
