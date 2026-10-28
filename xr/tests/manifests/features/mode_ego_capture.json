@@ -99,6 +99,13 @@
       "script": "res://tests/unit/capture/stream_planner_test.gd"
     },
     {
+      "id": "capture.ingest_session_options",
+      "level": "unit",
+      "suite": "capture.pipeline",
+      "module": "session",
+      "script": "res://tests/unit/capture/ingest_session_options_test.gd"
+    },
+    {
       "id": "capture.host_capture_composition",
       "level": "unit",
       "suite": "capture.pipeline",

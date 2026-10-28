@@ -21,6 +21,9 @@ var push_port := DEFAULT_PUSH_PORT
 var result_port := DEFAULT_RESULT_PORT
 var auth_token := ""
 var planner := StreamPlanner.new()
+## The server's latest capture_request ({} until one arrives). Kept apart from
+## the user's capture options so it never leaks into later local recordings.
+var _request: Dictionary = {}
 
 var _push_sink: LivePushSink
 var _results: DenseMapView
@@ -53,6 +56,40 @@ func configure(options: Dictionary) -> void:
 static func _port(value: Variant, fallback: int) -> int:
 	var port := int(value)
 	return clampi(port, 1, 65535) if port > 0 else fallback
+
+
+## Records the server's capture_request and plans it (requested streams,
+## algorithm and input-source notice read from `planner`).
+func apply_request(request: Dictionary, interaction_mode: String) -> void:
+	_request = request.duplicate(true)
+	planner.apply_ingest_request(_request, interaction_mode)
+
+
+## The options one capture starts with: `recording_options` (the user's
+## settings, never modified) with the server's capture_request applied for an
+## `output` that streams to ingest (EgoCaptureComposition outputs):
+## - ingest: the request owns the capture - exactly its streams and limits.
+## - both: the push still gets every requested stream, so those are turned on,
+##   but the push limits (audio / body / tracker drops, rgb fps / bitrate /
+##   eye) never reach the local recording and no user stream is turned off.
+## - local: the request does not apply.
+## The request is re-planned against the live input source
+## (`interaction_mode`), which may have switched since it arrived.
+func session_options(recording_options: Dictionary, output: String, interaction_mode: String) -> Dictionary:
+	var options := recording_options.duplicate(true)
+	if _request.is_empty() or not EgoCaptureComposition.streams_to_ingest(output):
+		return options
+	var updates := planner.apply_ingest_request(_request, interaction_mode)
+	if not EgoCaptureComposition.records_locally(output):
+		options.merge(updates, true)
+		return options
+	# Output = both: add the requested streams the live input source can feed.
+	# The plan already turned off the source not in use (hands vs controllers).
+	for option_v in planner.requested_options().keys():
+		var option := str(option_v)
+		if bool(updates.get(option, false)):
+			options[option] = true
+	return options
 
 
 func results_view() -> DenseMapView:
