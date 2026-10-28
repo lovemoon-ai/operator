@@ -168,6 +168,59 @@ fn controller_menu_event_contract_round_trips() {
 }
 
 #[test]
+fn text_input_string_event_contract_round_trips() {
+    let blueprint: Blueprint = serde_json::from_value(serde_json::json!({
+        "schema": BLUEPRINT_SCHEMA, "blueprint_id": "prompts", "revision": 1,
+        "components": [{
+            "id": "prompt", "type": "text_input",
+            "properties": {"title": "Prompt", "action": "prompt.submit", "item_key": "prompt",
+                "placeholder": "Type a prompt", "max_length": 120},
+            "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+        }]
+    })).unwrap();
+    blueprint.validate().unwrap();
+    let copy: Blueprint = serde_json::from_slice(&serde_json::to_vec(&blueprint).unwrap()).unwrap();
+    assert_eq!(copy, blueprint);
+    let mut state: BlueprintState = serde_json::from_value(serde_json::json!({
+        "schema": BLUEPRINT_STATE_SCHEMA, "blueprint_id": "prompts", "blueprint_revision": 1,
+        "sequence": 1, "timestamp_ns": 1, "values": {"prompt.text": "", "prompt.ready": true}
+    })).unwrap();
+    blueprint.validate_state(&state).unwrap();
+    state.values.insert("prompt.text".into(), serde_json::json!(true));
+    assert!(blueprint.validate_state(&state).is_err());
+    let event: BlueprintEvent = serde_json::from_value(serde_json::json!({
+        "schema": BLUEPRINT_EVENT_SCHEMA, "blueprint_id": "prompts", "blueprint_revision": 1,
+        "sequence": 1, "timestamp_ns": 1, "component_id": "prompt",
+        "action": "prompt.submit", "value": "walk forward two steps"
+    })).unwrap();
+    blueprint.validate_event(&event).unwrap();
+    let mut bad_event = event;
+    bad_event.value = serde_json::json!(true);
+    assert!(blueprint.validate_event(&bad_event).is_err());
+    for max_length in [0, 4001] {
+        let mut bad = blueprint.clone();
+        bad.components[0].properties.insert("max_length".into(), serde_json::json!(max_length));
+        assert!(bad.validate().is_err());
+    }
+    // A shared item_key never merges a free-text row with a toggle row.
+    let mut mixed = blueprint.clone();
+    mixed.components.push(serde_json::from_value(serde_json::json!({
+        "id": "toggle", "type": "menu_item",
+        "properties": {"title": "Prompt", "action": "prompt.submit", "item_key": "prompt"},
+        "bindings": {"value": "prompt.enabled", "available": "prompt.ready"}
+    })).unwrap());
+    assert!(mixed.validate().unwrap_err().contains("conflicting shared menu"));
+    let mut twin = blueprint.clone();
+    let mut second = twin.components[0].clone();
+    second.id = "twin".into();
+    twin.components.push(second.clone());
+    twin.validate().unwrap();
+    second.properties.insert("placeholder".into(), serde_json::json!("Other"));
+    twin.components[1] = second;
+    assert!(twin.validate().unwrap_err().contains("conflicting shared menu"));
+}
+
+#[test]
 fn robot_model_state_contract_round_trips() {
     let blueprint: Blueprint = serde_json::from_value(serde_json::json!({
         "schema": BLUEPRINT_SCHEMA, "blueprint_id": "robot", "revision": 1,

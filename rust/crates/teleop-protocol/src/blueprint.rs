@@ -505,8 +505,17 @@ impl BlueprintComponent {
             if action.as_str().unwrap_or_default().is_empty() {
                 continue;
             }
-            rows.push((property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into(), serde_json::json!({
-                "action": action, "title": property("title"),
+            let key: String = property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into();
+            // toggle (boolean event), select (bound options) or text (free string).
+            let kind = if primitive["bindings"].get("options").is_some() {
+                "select"
+            } else if primitive["events"][event]["value_type"] == "string" {
+                "text"
+            } else {
+                "toggle"
+            };
+            let mut contract = serde_json::json!({
+                "action": action, "title": property("title"), "kind": kind,
                 "off": property(if secondary { "secondary_text" } else { "locked_text" }),
                 "on": property(if secondary { "secondary_text" } else { "unlocked_text" }),
                 "unavailable": property(if secondary { "secondary_text" } else { "unavailable_text" }),
@@ -518,7 +527,15 @@ impl BlueprintComponent {
                 "empty": property("empty_text"), "dialog_title": property("dialog_title"),
                 "confirm": property("confirm_text"), "cancel": property("cancel_text"),
                 "user_overridable": self.user_overridable,
-            })));
+            });
+            if kind == "text" {
+                // Free-text rows open an editor; they never merge with toggles.
+                let fields = contract.as_object_mut().expect("menu contract is an object");
+                for name in ["placeholder", "max_length", "submit_text"] {
+                    fields.insert(name.into(), property(name));
+                }
+            }
+            rows.push((key, contract));
         }
         rows
     }

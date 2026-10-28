@@ -42,6 +42,16 @@ def build_blueprint() -> Blueprint:
                 unlocked_text="Disable demo",
                 properties={"settings_label": "Demo palm menu"},
             ),
+            BlueprintComponent.text_input(
+                "prompt",
+                title="Prompt",
+                action="submit_prompt",
+                value_binding="demo.prompt",
+                available_binding="demo.available",
+                placeholder="Type a prompt",
+                max_length=200,
+                properties={"settings_label": "Demo prompt"},
+            ),
             BlueprintComponent.video_panel(
                 properties={"settings_label": "First-person video"},
             ),
@@ -72,6 +82,7 @@ def main() -> None:
                 "demo.status": "active",
                 "demo.enabled": enabled,
                 "demo.available": True,
+                "demo.prompt": "",
             }
         )
         print("blueprint demo running; press Ctrl-C to stop")
@@ -91,6 +102,17 @@ def main() -> None:
                         }
                     )
                     print("demo enabled:", enabled)
+                elif (
+                    event is not None
+                    and event.component_id == "prompt"
+                    and event.action == "submit_prompt"
+                ):
+                    # The headset drops empty text; the host still trims,
+                    # validates, and echoes the accepted prompt back.
+                    prompt = str(event.value).strip()[:200]
+                    if prompt:
+                        blueprint.update({"demo.prompt": prompt})
+                        print("prompt:", prompt)
 
                 elapsed_second = int(time.monotonic() - started)
                 if elapsed_second != last_elapsed_second:

@@ -115,6 +115,10 @@ const MENU_IMPLEMENTATIONS := {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
 		"bindings": ["visible", "value", "available"], "events": ["action"],
 	},
+	"text_input": {
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "placeholder", "max_length", "submit_text"],
+		"bindings": ["visible", "value", "available"], "events": ["action"],
+	},
 	"palm_menu": {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
 		"bindings": ["visible", "value", "available"], "events": ["action"],
@@ -804,8 +808,8 @@ func menu_entries() -> Array[Dictionary]:
 		var spec: Dictionary = entry["spec"]
 		for declaration in MenuDeclarations.entries(spec, BlueprintContract.primitive(str(spec["type"]))):
 			var contract: Dictionary = declaration["contract"]
-			var select := not str(contract["options_binding"]).is_empty()
-			var value: Variant = str(_state_values.get(contract["value_binding"], "")) if select \
+			var kind := str(contract["kind"])
+			var value: Variant = str(_state_values.get(contract["value_binding"], "")) if kind != "toggle" \
 				else bool(_state_values.get(contract["value_binding"], false))
 			var available := bool(_state_values.get(contract["available_binding"], contract["available_default"])) and not _suspended
 			var visible := bool(entry.get("requested_visible", true)) and not _suspended
@@ -822,11 +826,12 @@ func menu_entries() -> Array[Dictionary]:
 				"token": {"runtime": get_instance_id(), "generation": _menu_generation,
 					"blueprint_id": _blueprint_id, "revision": _blueprint_revision,
 					"component_id": id, "event": declaration["event"]},
+				"kind": contract["kind"],
 				"title": contract["title"], "value": value, "available": available, "visible": visible,
 				"unavailable_text": contract["unavailable"],
 				"detail": str(_state_values.get(contract["detail_binding"], "")),
 			}
-			if select:
+			if kind == "select":
 				var options: Array[String] = []
 				var options_v: Variant = _state_values.get(contract["options_binding"], [])
 				if options_v is Array:
@@ -839,6 +844,14 @@ func menu_entries() -> Array[Dictionary]:
 					else contract["dialog_title"]
 				row["confirm_text"] = contract["confirm"]
 				row["cancel_text"] = contract["cancel"]
+			elif kind == "text":
+				# The row shows the host-echoed text, or the hint while empty.
+				var shown := str(value) if not str(value).is_empty() else str(contract["placeholder"])
+				row["text"] = shown
+				row["unavailable_text"] = shown
+				row["placeholder"] = contract["placeholder"]
+				row["max_length"] = contract["max_length"]
+				row["submit_text"] = contract["submit_text"]
 			else:
 				row["text"] = contract["on"] if bool(value) else contract["off"]
 			result.append(row)
@@ -849,9 +862,26 @@ func dispatch_menu(token: Dictionary, expected_value: bool) -> bool:
 	# Check the current source generation and resolved item, never a remote
 	# action name. A queued click cannot cross disconnect/replacement/suspension.
 	for row in menu_entries():
-		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
-				and not bool(row.get("select", false)) and bool(row["value"]) == expected_value:
+		if row["token"] == token and row["kind"] == "toggle" and bool(row["visible"]) \
+				and bool(row["available"]) and bool(row["value"]) == expected_value:
 			_on_palm_menu_action(StringName(token["event"]), not expected_value, str(token["component_id"]))
+			return true
+	return false
+
+
+## Free-text counterpart of dispatch_menu: the same token checks, then emits
+## the submitted text as the event value. Empty (after trimming) or over-long
+## text is dropped here; the host still owns trimming and validation.
+func submit_menu_text(token: Dictionary, text: String) -> bool:
+	if text.strip_edges().is_empty():
+		return false
+	for row in menu_entries():
+		if row["token"] == token and row["kind"] == "text" and bool(row["visible"]) \
+				and bool(row["available"]):
+			if text.length() > int(row["max_length"]):
+				warning_raised.emit("Blueprint text input exceeds max_length")
+				return false
+			_on_palm_menu_action(StringName(token["event"]), text, str(token["component_id"]))
 			return true
 	return false
 

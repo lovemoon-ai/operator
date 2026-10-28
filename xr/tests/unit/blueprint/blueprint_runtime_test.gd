@@ -117,6 +117,10 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			in (SessionScript.hello_payload().get("capabilities", []) as Array),
 		"headset negotiates the dedicated telemetry channel in Hello",
 	)
+	t.is_true(
+		"blueprint_text_input_v1" in (SessionScript.hello_payload().get("capabilities", []) as Array),
+		"Hello advertises text_input so the bridge does not withhold prompt rows",
+	)
 	var json_envelope := {
 		"revision": 2.0,
 		"sequence": 3.0,
@@ -268,6 +272,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var ignored_keys: Array = newer_parsed.get("ignored_state_keys", [])
 	ignored_keys.sort()
 	t.eq(ignored_keys, ["glow", "holo_on"], "state keys only dropped bindings used are ignorable")
+	await _check_newer_minor_through_session(newer_minor, t)
 	var origin := XROrigin3D.new()
 	var camera := XRCamera3D.new()
 	var left_controller := XRController3D.new()
@@ -414,6 +419,11 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			{"id": "lighting", "type": "model_lighting", "bindings": {"key_energy": "lighting.key"}},
 			{"id": "item", "type": "menu_item", "properties": {"title": "Item", "action": "toggle"}, "bindings": {"value": "hand.unlocked"}},
 			{
+				"id": "prompt", "type": "text_input",
+				"properties": {"title": "Prompt", "action": "prompt.submit", "placeholder": "Type", "max_length": 8},
+				"bindings": {"value": "prompt.text", "available": "hand.available"},
+			},
+			{
 				"id": "task", "type": "menu_select", "user_overridable": false,
 				"properties": {"title": "Task", "action": "task.select", "dialog_title": "Choose a task"},
 				"bindings": {"options": "task.options", "value": "task.current", "available": "task.ready"},
@@ -461,13 +471,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 21, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 22, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
 	t.eq(runtime.component_node("fpv"), null, "XR-owned views reuse existing scene nodes")
 	var visibility_options := runtime.user_visibility_options()
-	t.eq(visibility_options.size(), 17, "all overridable components reach user settings")
+	t.eq(visibility_options.size(), 18, "all overridable components reach user settings")
 	t.eq(visibility_options[0].get("id"), "message", "visibility options preserve blueprint order")
 	t.eq(visibility_options[1].get("id"), "hand_control", "non-overridable UI is omitted")
 	t.eq(visibility_options[2].get("id"), "touch", "tactile visibility is user-overridable")
@@ -713,6 +723,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"path points beyond the generated max_length are rejected",
 	)
 	_check_menu_select(t, runtime, events, blueprint_id)
+	_check_text_input(runtime, blueprint_id, events, menu_row["token"], t)
 
 	var duplicate_builtin := blueprint.duplicate(true)
 	duplicate_builtin["blueprint_id"] = "%s.invalid" % blueprint_id
@@ -730,7 +741,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 20, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 21, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -746,6 +757,79 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
 	_check_input_models(t)
 	origin.free()
+
+
+## A headset older than the host's minor spec must drop the unknown rows and
+## keep applying state for the rest, through the real Session -> runtime path.
+func _check_newer_minor_through_session(newer_minor: Dictionary, t: OperatorTestAssertions) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var origin := XROrigin3D.new()
+	tree.root.add_child(origin)
+	var camera := XRCamera3D.new()
+	origin.add_child(camera)
+	var left := XRController3D.new()
+	var right := XRController3D.new()
+	origin.add_child(left)
+	origin.add_child(right)
+	var runtime := RuntimeScript.new()
+	origin.add_child(runtime)
+	runtime.configure(origin, camera, left, right, null)
+	var session := SessionScript.new()
+	origin.add_child(session)
+	session.set("_blueprint_enabled", true)
+	session.blueprint_received.connect(func(blueprint: Dictionary) -> void: runtime.apply_blueprint(blueprint))
+	var applied: Array = []
+	session.blueprint_state_received.connect(func(state: Dictionary) -> void:
+		applied.append(runtime.apply_state(state)))
+	session.handle_command(BlueprintPrimitiveSpec.BLUEPRINT_COMMAND, JSON.stringify(newer_minor).to_utf8_buffer())
+	t.eq(runtime.component_count(), 2, "Session hands the runtime a newer minor Blueprint it can apply")
+	var state := _state("newer-minor", 1, 1, {"shared": "ready", "glow": 1, "holo_on": true})
+	session.handle_command(BlueprintPrimitiveSpec.STATE_COMMAND, JSON.stringify(state).to_utf8_buffer())
+	t.eq(applied, [true], "state for keys only unsupported rows bind does not reject the whole BlueprintState")
+	origin.free()
+	await tree.process_frame
+
+
+func _check_text_input(
+	runtime: Node, blueprint_id: String, events: Array, toggle_token: Dictionary,
+	t: OperatorTestAssertions,
+) -> void:
+	var prompt_row: Dictionary = {}
+	for row: Dictionary in runtime.menu_entries():
+		if (row["token"] as Dictionary)["component_id"] == "prompt":
+			prompt_row = row
+	t.eq(prompt_row.get("kind"), "text", "text_input composes a free-text menu row")
+	t.eq(prompt_row.get("value"), "", "an unbound text row starts empty")
+	t.eq(prompt_row.get("text"), "Type", "an empty text row shows its placeholder")
+	t.eq(int(prompt_row.get("max_length", 0)), 8, "the row carries the declared max_length")
+	t.eq(prompt_row.get("submit_text"), "Send", "submit_text default comes from the generated spec")
+	var token: Dictionary = prompt_row.get("token", {})
+	var before := events.size()
+	t.is_false(runtime.dispatch_menu(token, false), "a toggle click cannot fire a text row")
+	t.is_false(runtime.submit_menu_text(token, "   "), "whitespace-only text never leaves the headset")
+	t.is_false(runtime.submit_menu_text(token, "123456789"), "text beyond max_length is dropped")
+	t.is_false(runtime.submit_menu_text(toggle_token, "wave"), "text cannot fire a toggle row")
+	t.eq(events.size(), before, "rejected submissions emit nothing")
+	t.is_true(runtime.submit_menu_text(token, "wave hi"), "a valid submission is dispatched")
+	t.eq(events.size(), before + 1, "a submission emits one event")
+	var event := events.back() as Dictionary
+	t.eq(event.get("component_id"), "prompt", "text event identifies its component")
+	t.eq(event.get("action"), "prompt.submit", "text event uses the declared action")
+	t.eq(event.get("value"), "wave hi", "text event carries the submitted string")
+	t.is_true(
+		runtime.apply_state(_state(blueprint_id, 2, 11, {"prompt.text": "wave hi"})),
+		"the host echoes the accepted text",
+	)
+	for row: Dictionary in runtime.menu_entries():
+		if (row["token"] as Dictionary)["component_id"] == "prompt":
+			t.eq(row.get("text"), "wave hi", "the row shows the host-echoed text")
+	t.is_false(
+		runtime.apply_state(_state(blueprint_id, 2, 12, {"prompt.text": true})),
+		"a text row value binding only accepts strings",
+	)
+	runtime.set_suspended(true)
+	t.is_false(runtime.submit_menu_text(token, "wave"), "suspension invalidates a pending text submission")
+	runtime.set_suspended(false)
 
 
 func _menu_row(runtime: Node, component_id: String) -> Dictionary:

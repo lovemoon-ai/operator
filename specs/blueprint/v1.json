@@ -398,6 +398,27 @@
       },
       "events": {"action": {"action_property": "action", "value_type": "boolean"}}
     },
+    "text_input": {
+      "host": "system_menu",
+      "implementation": "text_input",
+      "singleton": false,
+      "default_anchor": "world",
+      "anchors": ["world"],
+      "user_visibility_override": true,
+      "properties": {
+        "title": {"type": "string", "required": true},
+        "action": {"type": "string", "required": true},
+        "item_key": {"type": "string", "default": ""},
+        "placeholder": {"type": "string", "default": ""},
+        "max_length": {"type": "integer", "default": 200, "minimum": 1, "maximum": 4000},
+        "submit_text": {"type": "string", "default": "Send"}
+      },
+      "bindings": {
+        "value": {"type": "string", "required": true},
+        "available": {"type": "boolean", "required": false}
+      },
+      "events": {"action": {"action_property": "action", "value_type": "string"}}
+    },
     "menu_select": {
       "host": "system_menu",
       "implementation": "menu_select",

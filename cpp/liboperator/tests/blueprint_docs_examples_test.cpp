@@ -381,6 +381,38 @@ int main() {
 }
 }  // namespace menu_item
 
+namespace text_input {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "prompt",
+        "type": "text_input",
+        "properties": {
+            "title": "Prompt",
+            "action": "prompt.submit",
+            "placeholder": "Type a prompt",
+            "max_length": 200
+        },
+        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "prompt.ready": true,
+      "prompt.text": "walk forward two steps"
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace text_input
+
 namespace menu_select {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -700,6 +732,7 @@ int main() {
   if (path::main() != 0) return 1;
   if (marker::main() != 0) return 1;
   if (menu_item::main() != 0) return 1;
+  if (text_input::main() != 0) return 1;
   if (menu_select::main() != 0) return 1;
   if (controller_menu::main() != 0) return 1;
   if (input_binding::main() != 0) return 1;

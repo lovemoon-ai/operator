@@ -491,6 +491,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+mod text_input {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "prompt",
+        "type": "text_input",
+        "properties": {
+            "title": "Prompt",
+            "action": "prompt.submit",
+            "placeholder": "Type a prompt",
+            "max_length": 200
+        },
+        "bindings": {"value": "prompt.text", "available": "prompt.ready"}
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "prompt.ready": true,
+        "prompt.text": "walk forward two steps"
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}
+
 mod menu_select {
 use operator_xr::BlueprintPublisher;
 use serde_json::json;

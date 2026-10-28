@@ -5,6 +5,9 @@ const MENU_ACTION := &"menu_button"
 const HEIGHT_ABOVE_CONTROLLER_M := 0.24
 const PAGE_SIZE := 2
 const SYSTEM_ROW_LIMIT := 4
+const SLOT_VIEWPORT_WIDTH := 360
+## text_input editor: wider so keyboard keys stay finger-sized.
+const EDITOR_VIEWPORT_SIZE := Vector2i(540, 488)
 var _groups := {"system": [], "robot": []}
 var _rows: Dictionary = {}
 var _page := 0
@@ -19,6 +22,11 @@ var _toggle_initialized := false
 var _toggle_down := false
 var _source: Array = []
 var _ray_pressed_action := &""
+## Non-empty while a Blueprint text_input row is being edited.
+var _editor_row: Dictionary = {}
+var _editor_field: LineEdit
+var _editor_keyboard: VirtualKeyboardBar
+var _editor_controls: Dictionary = {}
 
 
 func _ready() -> void:
@@ -41,7 +49,12 @@ func configure_controller(left: XRController3D, right_tracker: StringName, head:
 
 
 func set_content(groups: Dictionary, detail: String) -> void:
-	if groups != _groups:
+	if groups != _groups and not _editor_row.is_empty():
+		# Host state keeps flowing while the wearer types; keep the draft and
+		# leave only when the edited row is withdrawn or disabled.
+		_groups = groups.duplicate(true)
+		_sync_editor_row()
+	elif groups != _groups:
 		cancel_interaction()
 		var old_system_rows := mini(SYSTEM_ROW_LIMIT, _groups["system"].size())
 		var new_system_rows := mini(SYSTEM_ROW_LIMIT, groups["system"].size())
@@ -121,7 +134,7 @@ func _assign_rows() -> void:
 
 
 func _update_size() -> void:
-	var width := 0.18 if _mode == "hands" else 0.27
+	var width := (0.18 if _mode == "hands" else 0.27) * float(_viewport_size.x) / SLOT_VIEWPORT_WIDTH
 	quad_size = Vector2(width, width * float(_viewport_size.y) / float(_viewport_size.x))
 
 
@@ -136,12 +149,14 @@ func update_presentation(mode: String, enabled: bool, palm: Dictionary, head_loc
 		close_menu()
 		return
 	if mode == "hands":
+		_sync_editor_rects()
 		set_feedback_input_mode("hands")
 		update_palm_menu(palm, head_local, tip, false, true, true, delta)
 		return
 	if mode != "controllers" or not _anchor_ready():
 		close_menu()
 		return
+	_sync_editor_rects()
 	var source: Array = []
 	for name_v in [_anchor_controller.tracker, _pointer_tracker]:
 		var tracker := XRServer.get_tracker(name_v)
@@ -177,6 +192,7 @@ func _anchor_ready() -> bool:
 
 
 func close_menu() -> void:
+	_close_editor()
 	_menu_open = false
 	_toggle_initialized = false
 	_toggle_down = false
@@ -198,6 +214,8 @@ func _notification(what: int) -> void:
 
 
 func _action_available(action: StringName) -> bool:
+	if not _editor_row.is_empty():
+		return _editor_action_available(action)
 	if action == &"previous":
 		return _page > 0
 	if action == &"next":
@@ -206,6 +224,10 @@ func _action_available(action: StringName) -> bool:
 
 
 func _action_status_text(action: StringName) -> String:
+	if action == &"edit_cancel":
+		return tr("UI_CANCEL")
+	if action == &"edit_submit":
+		return str(_editor_row.get("submit_text", ""))
 	if action == &"previous":
 		return "<"
 	if action == &"next":
@@ -229,15 +251,20 @@ func _refresh(phase: String = "idle", active_action: StringName = ACTION_TOGGLE_
 		(_buttons[action] as Button).visible = row_visible
 		(_glows[action] as Panel).visible = row_visible and (_glows[action] as Panel).visible
 		(_flashes[action] as Panel).visible = row_visible and (_flashes[action] as Panel).visible
+	_refresh_editor_feedback(phase, active_action)
 
 
 func _trigger_action(action: StringName) -> void:
 	if not _enabled or not is_visible_in_tree() or not _action_available(action):
 		return
-	if action in [&"previous", &"next"]:
+	if not _editor_row.is_empty():
+		_trigger_editor_action(action)
+	elif action in [&"previous", &"next"]:
 		cancel_interaction()
 		_page += -1 if action == &"previous" else 1
 		_assign_rows()
+	elif _rows.has(action) and (_rows[action] as Dictionary).get("kind") == "text":
+		_open_editor(_rows[action] as Dictionary)
 	elif _rows.has(action):
 		item_activated.emit((_rows[action] as Dictionary).duplicate(true))
 	_play_feedback("click", 0.0, self)
@@ -324,3 +351,132 @@ func clear_pointer() -> void:
 
 func _refresh_pointer_feedback() -> void:
 	_refresh("press" if _pointer_pressed else "arm", _ray_pressed_action if _pointer_pressed else _action_at_pointer())
+
+
+# --- Blueprint text_input editor --------------------------------------------
+# A text_input row opens this editor in place of the rows: one LineEdit, the
+# shared VirtualKeyboardBar, and Cancel/Submit. Keys are ordinary action rects,
+# so the ray and index-touch presenters hit-test and arm them exactly like
+# menu rows; activation presses the key Button directly.
+
+
+func is_editing_text() -> bool:
+	return not _editor_row.is_empty()
+
+
+func _open_editor(row: Dictionary) -> void:
+	cancel_interaction()
+	_editor_row = row.duplicate(true)
+	_title.get_parent().free()
+	_buttons.clear()
+	_glows.clear()
+	_flashes.clear()
+	_action_rects.clear()
+	_editor_controls.clear()
+	_detail_label = null
+	set_viewport_size(EDITOR_VIEWPORT_SIZE)
+	var width := float(EDITOR_VIEWPORT_SIZE.x) - 36.0
+	var root := Control.new()
+	_viewport.add_child(root)
+	_title = _label(root, str(row.get("title", "")), Rect2(18, 8, width, 34), 25)
+	_editor_field = LineEdit.new()
+	_editor_field.position = Vector2(18, 48)
+	_editor_field.size = Vector2(width, 56)
+	_editor_field.placeholder_text = str(row.get("placeholder", ""))
+	_editor_field.max_length = int(row.get("max_length", 0))
+	_editor_field.add_theme_font_size_override("font_size", 22)
+	_editor_field.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_editor_field)
+	_editor_controls[&"edit_field"] = _editor_field
+	_editor_keyboard = VirtualKeyboardBar.new(true)
+	_editor_keyboard.position = Vector2(18, 114)
+	_editor_keyboard.size = Vector2(width, 0)
+	root.add_child(_editor_keyboard)
+	_editor_keyboard.attach(_editor_field)
+	var keys := _editor_keyboard.keys()
+	for index in range(keys.size()):
+		keys[index].mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_editor_controls[StringName("key_%d" % index)] = keys[index]
+	var button_width := (width - 12.0) * 0.5
+	var button_y := float(EDITOR_VIEWPORT_SIZE.y) - 58.0
+	_add_action_button(root, &"edit_cancel", Rect2(18, button_y, button_width, 50))
+	_add_action_button(root, &"edit_submit", Rect2(30 + button_width, button_y, button_width, 50))
+	for action in [&"edit_cancel", &"edit_submit"]:
+		(_buttons[action] as Button).add_theme_font_size_override("font_size", 22)
+		(_buttons[action] as Button).clip_text = true
+	_editor_field.grab_focus()
+	_editor_keyboard.refresh()
+	_sync_editor_rects()
+	_update_size()
+	_refresh()
+
+
+func _close_editor() -> void:
+	if _editor_row.is_empty():
+		return
+	cancel_interaction()
+	_editor_row = {}
+	_editor_controls.clear()
+	if is_instance_valid(_editor_keyboard):
+		_editor_keyboard.reset()
+	_editor_field = null
+	_editor_keyboard = null
+	_page = mini(_page, maxi(0, ceili(float(_groups["robot"].size()) / PAGE_SIZE) - 1))
+	_build_slots()
+
+
+## Follow the edited row through host updates; its token pins the source
+## runtime generation, so disconnect/replacement/suspension closes the editor.
+func _sync_editor_row() -> void:
+	for owner in ["system", "robot"]:
+		for row_v: Variant in _groups[owner]:
+			var row: Dictionary = row_v
+			if row.get("token") == _editor_row.get("token") and row.get("owner") == _editor_row.get("owner"):
+				if bool(row.get("available", false)) and bool(row.get("visible", false)):
+					_editor_row = row.duplicate(true)
+					return
+	_close_editor()
+
+
+func _sync_editor_rects() -> void:
+	# Keyboard keys are laid out by containers; read their settled rects.
+	for action_v: Variant in _editor_controls:
+		_action_rects[action_v] = (_editor_controls[action_v] as Control).get_global_rect()
+
+
+func _editor_action_available(action: StringName) -> bool:
+	if action in [&"edit_cancel", &"edit_submit", &"edit_field"]:
+		return true
+	var control_v: Variant = _editor_controls.get(action, null)
+	return control_v is Control and (control_v as Control).is_visible_in_tree()
+
+
+func _trigger_editor_action(action: StringName) -> void:
+	match action:
+		&"edit_cancel":
+			_close_editor()
+		&"edit_submit":
+			var text_value := _editor_field.text
+			if text_value.strip_edges().is_empty():
+				return # Empty submissions never leave the headset.
+			var item := _editor_row.duplicate(true)
+			item["submitted_text"] = text_value
+			_close_editor()
+			item_activated.emit(item)
+		&"edit_field":
+			# Re-summon the keyboard after it was dismissed with its own key.
+			_editor_field.grab_focus()
+			_editor_keyboard.refresh()
+		_:
+			var key_v: Variant = _editor_controls.get(action, null)
+			if key_v is Button:
+				(key_v as Button).pressed.emit()
+
+
+func _refresh_editor_feedback(phase: String, active_action: StringName) -> void:
+	for action_v: Variant in _editor_controls:
+		var tint := Color.WHITE
+		if StringName(action_v) == active_action:
+			tint = Color(1.3, 1.3, 1.1) if phase == "arm" else Color(1.0, 0.8, 0.45) \
+				if phase in ["press", "triggered"] else Color.WHITE
+		(_editor_controls[action_v] as Control).modulate = tint

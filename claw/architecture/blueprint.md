@@ -147,6 +147,39 @@ state, source or visibility cancels active presses, and disconnect removes only
 remote contributions. Normal Button cancellation sends an outside mouse motion
 before release, clearing Godot's `pressing_inside` state instead of firing a click.
 
+`text_input` is the free-text counterpart of `menu_item` (same host kind,
+anchor, `item_key` and visibility rules). Its row shows the host-echoed string
+`value` binding, or `placeholder` while that is empty. Selecting it switches the
+same panel into an editor state: a `LineEdit` capped at `max_length`, the shared
+`VirtualKeyboardBar` (prose layout: space bar and sentence punctuation), and
+Cancel / `submit_text` buttons; the panel widens so keys stay finger-sized.
+Keys, the field and both buttons are ordinary action rects, so the ray and
+index-touch presenters hit-test, arm and release them exactly like rows; a key
+activation presses its Button, which injects the character into the focused
+field. Submit hands the raw text to `BlueprintRuntime.submit_menu_text`, which
+applies the row-token checks of `dispatch_menu`, drops whitespace-only or
+over-long text, and emits one `BlueprintEvent` whose `value` is the string.
+Empty text never leaves the headset; the host still trims, validates, and
+echoes what it accepted. Host state keeps flowing while the wearer types
+without disturbing the draft; the editor closes (discarding the draft) on
+Cancel, Submit, when its row becomes unavailable/hidden, on disconnect/
+replacement/suspension (token), or when the menu is closed by a source/mode
+change. Menu contracts carry a `kind` (`toggle`/`select`/`text`, derived from
+the spec: an `options` binding means select, a string event means text) in
+Python, Rust and XR, so a shared `item_key` can never merge a text row with a
+toggle or choose-one row.
+`python/examples/blueprint.py` declares one; `cicd/10_blueprint_text_input.sh`
+runs the round trip against a live host on a headset.
+Compatibility: the APK advertises `blueprint_text_input_v1`, and the bridge
+gates `text_input` exactly like `controller_haptic` (see below): peers whose
+Hello lacks the capability receive the other components and shared state keys,
+with only `text_input` rows and their exclusive keys removed. Older APKs would
+otherwise drop the unknown row and, due to a since-fixed Session bug (it handed
+the runtime the stripped Blueprint), reject every following `BlueprintState`
+with "not bound". Hosts that need the prompt should check
+`SessionStats.peer_capabilities` for `blueprint_text_input_v1` and offer
+another input path when it is absent.
+
 `input_binding` declares a bounded `dual_trigger_hold` gesture and an action.
 XR requires both physical controllers,
 press/release hysteresis, continuous samples, and a fresh release baseline after
@@ -286,7 +319,7 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `palm_menu`, `controller_menu`, `input_binding`,
+The canonical spec currently defines `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
 `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents
@@ -318,7 +351,9 @@ C++). Offline/replaced/restarted connections cannot inherit an earlier peer's
 capabilities. The bridge gates initial and subsequent outgoing Blueprint/state
 messages per connection: peers lacking the dedicated haptic capability receive
 other components plus all shared state keys, with only haptics and their
-exclusive keys removed. The Session-to-Runtime boundary retains the original
+exclusive keys removed. `text_input` uses the same per-connection projection
+with `blueprint_text_input_v1` (`CAPABILITY_GATED_COMPONENTS` in
+`rust/crates/xr-bridge/src/pose_server.rs`). The Session-to-Runtime boundary retains the original
 validated declaration so two parsing passes do not lose unknown-only key
 metadata. Spec hash differences remain diagnostic; local `retain_supported`
 is never a peer-support query. Pause ghosts and legacy line selection remain

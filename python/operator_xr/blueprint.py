@@ -193,11 +193,12 @@ def _menu_contracts(component):
         action = properties.get("secondary_action" if secondary else "action", "")
         if not action:
             continue
-        yield properties.get("secondary_item_key" if secondary else "item_key", ""), dict(
-            action=action, title=properties["title"],
+        kind = _menu_kind(primitive, event)
+        contract = dict(
+            action=action, title=properties["title"], kind=kind,
             off=properties["secondary_text"] if secondary else properties.get("locked_text"),
             on=properties["secondary_text"] if secondary else properties.get("unlocked_text"),
-            unavailable=properties["secondary_text"] if secondary else properties["unavailable_text"],
+            unavailable=properties["secondary_text"] if secondary else properties.get("unavailable_text"),
             value_binding="" if secondary else bindings.get("value", ""),
             available_binding=bindings.get("secondary_available" if secondary else "available", ""),
             available_default=not secondary, visible_binding=bindings.get("visible", ""),
@@ -206,6 +207,18 @@ def _menu_contracts(component):
             dialog_title=properties.get("dialog_title"), confirm=properties.get("confirm_text"),
             cancel=properties.get("cancel_text"), user_overridable=component.user_overridable,
         )
+        if kind == "text":
+            # Free-text rows open an editor; they never merge with toggles.
+            contract.update(placeholder=properties["placeholder"],
+                max_length=properties["max_length"], submit_text=properties["submit_text"])
+        yield properties.get("secondary_item_key" if secondary else "item_key", ""), contract
+
+
+def _menu_kind(primitive: Mapping[str, Any], event: str) -> str:
+    """toggle (boolean event), select (bound options) or text (free string)."""
+    if "options" in primitive["bindings"]:
+        return "select"
+    return "text" if primitive["events"][event]["value_type"] == "string" else "toggle"
 
 
 def _required_wire_integer(name: str, value: Any, *, positive: bool) -> int:
@@ -757,6 +770,39 @@ class BlueprintComponent:
             item_key=item_key, locked_text=locked_text, unlocked_text=unlocked_text,
             unavailable_text=unavailable_text)
         return cls(id=id, type="menu_item", properties=component_properties,
+                   bindings=bindings, user_overridable=user_overridable)
+
+    @classmethod
+    def text_input(
+        cls, id: str, *, title: str, action: str, value_binding: str,
+        available_binding: str | None = None, visible_binding: str | None = None,
+        item_key: str = "", placeholder: str = "", max_length: int = 200,
+        submit_text: str = "Send", user_overridable: bool | None = None,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Contribute a free-text prompt row to the system-owned menu.
+
+        Selecting the row opens an in-headset editor with a virtual keyboard.
+        Submitting emits ``action`` with the entered text as a string value.
+        The headset drops empty submissions and caps input at ``max_length``
+        characters; the host should still trim and validate the text, then
+        echo the accepted text through ``value_binding`` (the row shows it, or
+        ``placeholder`` while it is empty).
+
+        Gate on the connected peer's ``blueprint_text_input_v1`` Hello
+        capability (``XrSession.stats().peer_capabilities``). The bridge strips
+        text_input rows and their exclusive state keys per connection when that
+        capability is absent, so older headsets keep the rest of the Blueprint.
+        """
+        bindings = {"value": value_binding}
+        if available_binding:
+            bindings["available"] = available_binding
+        if visible_binding:
+            bindings["visible"] = visible_binding
+        component_properties = dict(properties or {})
+        component_properties.update(title=title, action=action, item_key=item_key,
+            placeholder=placeholder, max_length=max_length, submit_text=submit_text)
+        return cls(id=id, type="text_input", properties=component_properties,
                    bindings=bindings, user_overridable=user_overridable)
 
     @classmethod

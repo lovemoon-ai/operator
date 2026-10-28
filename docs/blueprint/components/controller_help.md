@@ -1,6 +1,6 @@
 # `controller_help`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 cd85547d0793160017bde923533fe145373157c656d41eecacc45b90a009f8da) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Show the mode-owned controller help panel (singleton).
 

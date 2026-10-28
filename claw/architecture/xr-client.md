@@ -499,7 +499,9 @@ The Outside target creates the v2 network stack at runtime:
   robot` and opens Settings on the robot group instead of connecting on its own.
   `menu_item` and legacy `palm_menu`/`controller_menu` contribute data to the
   single `SystemMenuHost`; hand/controller presenters share that system-owned
-  panel. Remote declarations never allocate independent menus. Source tokens
+  panel; `text_input` rows open an in-panel editor with the shared
+  `VirtualKeyboardBar` and submit a string event. Remote declarations never
+  allocate independent menus. Source tokens
   preserve remote event identities and cannot invoke local connection actions.
   Disconnect clears only the robot scope; local transport actions never enter
   the robot event stream. The `input_binding` primitive arbitrates dual-trigger

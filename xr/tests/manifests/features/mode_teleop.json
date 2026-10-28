@@ -113,6 +113,20 @@
       "script": "res://tests/device/blueprint/controller_menu_test.gd"
     },
     {
+      "id": "blueprint.text_input",
+      "level": "device",
+      "suite": "blueprint.controller",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/text_input_test.gd"
+    },
+    {
+      "id": "blueprint.text_input_host",
+      "level": "device",
+      "suite": "blueprint.text_input.host",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/text_input_host_test.gd"
+    },
+    {
       "id": "blueprint.menu_select",
       "level": "device",
       "suite": "blueprint.controller",
