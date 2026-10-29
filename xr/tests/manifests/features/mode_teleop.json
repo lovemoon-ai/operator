@@ -404,6 +404,13 @@
       "suite": "teleop.frame_rate_restart",
       "module": "core/teleop",
       "script": "res://tests/device/teleop/xr_frame_rate_live_test.gd"
+    },
+    {
+      "id": "blueprint.choice_dialog",
+      "level": "device",
+      "suite": "blueprint",
+      "module": "core/blueprint",
+      "script": "res://tests/device/blueprint/choice_dialog_test.gd"
     }
   ]
 }

@@ -463,6 +463,18 @@ def draw_text_input():
     return svg(body, "text_input: free-text row in the system menu", floor=False), "Adds a prompt row; the headset opens a keyboard editor and Send delivers the typed string to the host."
 
 
+def draw_choice_dialog():
+    body = (
+        panel(50, 30, 380, 240, title="Recording stopped")
+        + text(240, 108, "Choose the episode result", size=18, fill=INK)
+        + button(64, 184, 112, "Success", fill=GREEN)
+        + button(184, 184, 112, "Failure", fill=ORANGE)
+        + button(304, 184, 112, "Discard", fill="#c63838")
+        + tag(240, 300, "choice + request_id -> host", color=BLUE)
+    )
+    return svg(body, "choice_dialog: automatic result popup", floor=False), "Automatically offers three immediate choices, waits for host acknowledgement, and allows retry on error."
+
+
 def draw_menu_select():
     body = (
         panel(16, 40, 190, 120, title="Menu")

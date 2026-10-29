@@ -806,6 +806,33 @@ class BlueprintComponent:
                    bindings=bindings, user_overridable=user_overridable)
 
     @classmethod
+    def choice_dialog(
+        cls, id: str, *, action: str, request_id_binding: str,
+        visible_binding: str, available_binding: str,
+        acknowledged_request_binding: str, message_binding: str,
+        text_binding: str, choices: list[str], button_labels: list[str],
+        title: str = "Choose a result",
+    ) -> "BlueprintComponent":
+        """Automatically show up to three immediate-choice buttons in front of the wearer.
+
+        No choice is preselected and there is no dismiss action. The action
+        value is a JSON string with request_id, choice and a unique attempt.
+        The host validates identity and choice, then echoes the exact string
+        through acknowledged_request_binding on failure to enable retry, or
+        hides the dialog after committing. Buttons disable locally on press.
+        After ten seconds without acknowledgement they offer retry with a
+        timeout message. A changed request, hidden/suspended dialog or changed
+        availability cancels held pointer input. Older headsets omit this
+        unknown primitive.
+        """
+        return cls(id=id, type="choice_dialog", anchor="head", user_overridable=False,
+            properties={"action": action, "title": title, "choices": list(choices),
+                        "button_labels": list(button_labels)},
+            bindings={"visible": visible_binding, "available": available_binding,
+                      "request_id": request_id_binding, "text": text_binding,
+                      "acknowledged_request": acknowledged_request_binding, "message": message_binding})
+
+    @classmethod
     def menu_select(
         cls, id: str, *, title: str, action: str, options_binding: str, value_binding: str,
         available_binding: str | None = None, visible_binding: str | None = None,

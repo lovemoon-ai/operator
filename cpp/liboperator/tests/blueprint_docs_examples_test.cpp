@@ -719,6 +719,49 @@ int main() {
 }
 }  // namespace dense_map
 
+namespace choice_dialog {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "result",
+        "type": "choice_dialog",
+        "properties": {
+            "action": "episode.resolve",
+            "title": "Recording stopped",
+            "choices": ["success", "failure", "discarded"],
+            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
+        },
+        "bindings": {
+            "visible": "result.visible",
+            "available": "result.available",
+            "request_id": "result.id",
+            "text": "result.text",
+            "acknowledged_request": "result.ack",
+            "message": "result.message"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "result.id": "episode-42",
+      "result.visible": true,
+      "result.available": true,
+      "result.text": "Choose the result",
+      "result.ack": "",
+      "result.message": ""
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace choice_dialog
+
 int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
@@ -743,6 +786,7 @@ int main() {
   if (control_frame::main() != 0) return 1;
   if (operation_trajectory::main() != 0) return 1;
   if (dense_map::main() != 0) return 1;
+  if (choice_dialog::main() != 0) return 1;
   std::puts("blueprint docs examples ok");
   return 0;
 }

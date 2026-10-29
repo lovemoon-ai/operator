@@ -1,6 +1,6 @@
 # `fingertip_tactile`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Per-fingertip tactile feedback drawn on the operator's tracked hands.
 

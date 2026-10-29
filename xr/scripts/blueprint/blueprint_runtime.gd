@@ -11,6 +11,7 @@ signal external_view_changed(
 	properties: Dictionary,
 )
 
+const ChoiceDialogScript := preload("res://scripts/ui/choice_dialog.gd")
 const ControllerHapticScript := preload("res://scripts/blueprint/controller_haptic.gd")
 const InputModelScript := preload("res://scripts/blueprint/input_model_view.gd")
 const InputModelContext := preload("res://scripts/blueprint/input_model_context.gd")
@@ -39,6 +40,11 @@ const ANCHOR_IMPLEMENTATIONS := {
 	"right_palm": "hand",
 }
 const NODE_IMPLEMENTATIONS := {
+	"choice_dialog": {
+		"properties": ["visible", "settings_label", "title", "text", "action", "choices", "button_labels", "ack_timeout_s"],
+		"bindings": ["visible", "text", "request_id", "available", "acknowledged_request", "message"],
+		"events": ["action"],
+	},
 	"controller_haptic": {
 		"properties": ["visible", "settings_label", "side", "amplitude", "duration_ms", "enabled"],
 		"bindings": ["visible", "pulse", "amplitude", "duration_ms", "enabled"],
@@ -525,6 +531,10 @@ func _create_component(spec: Dictionary) -> Dictionary:
 		entry["menu"] = true
 		return entry # Declarations never allocate panels or input listeners.
 	match implementation:
+		"choice_dialog":
+			node = ChoiceDialogScript.new()
+			node.call("configure", properties)
+			node.connect("action_triggered", Callable(self, "_on_palm_menu_action").bind(str(spec.get("id", ""))))
 		"controller_haptic":
 			node = ControllerHapticScript.new()
 			node.name = "BlueprintHaptic_%s" % str(spec.get("id", ""))
@@ -711,6 +721,12 @@ func _refresh_component(entry: Dictionary) -> void:
 	else:
 		_update_anchor(entry)
 	match implementation:
+		"choice_dialog":
+			node.call("set_bound_state", str(_bound_value(spec, "request_id", "")),
+				str(_bound_value(spec, "text", properties["text"])),
+				bool(_bound_value(spec, "available", false)),
+				str(_bound_value(spec, "acknowledged_request", "")),
+				str(_bound_value(spec, "message", "")), visible and not _suspended)
 		"controller_haptic":
 			node.call("update_sample", _bound_value(spec, "pulse", null),
 				_bound_value(spec, "amplitude", properties["amplitude"]),
@@ -924,6 +940,14 @@ func _on_palm_menu_action(
 	if action.is_empty():
 		warning_raised.emit("Blueprint action property is empty")
 		return
+	if str(entry.get("implementation", "")) == "choice_dialog":
+		var request: Variant = JSON.parse_string(str(proposed_value))
+		if _suspended or not bool(_bound_value(spec, "visible", false)) or not bool(_bound_value(spec, "available", false)):
+			return
+		if not request is Dictionary or str(request.get("request_id", "")) != str(_bound_value(spec, "request_id", "")):
+			return
+		if str(request.get("choice", "")) not in properties.get("choices", []):
+			return
 	var value: Variant = proposed_value
 	if value == null:
 		value = not bool(_bound_value(spec, "value", false))

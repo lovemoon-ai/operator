@@ -1,8 +1,8 @@
 # Operator Blueprint Components
 
-> Reference for the 22 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+> Reference for the 23 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
 
-Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: a5afe3f0466aa085a72772650f669e3e663f5b25463b2c43440d6ba0cee4eec5.
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf.
 
 ## Scene components
 
@@ -18,6 +18,7 @@ Every component declaration has `id`, `type`, `anchor`, `transform` (position/ro
 - [marker](components/marker.md): Goal or waypoint marker: `sphere`, `ring`, `arrow` or `pin`.
 - [input_binding](components/input_binding.md): Both physical triggers held continuously -> action with a request ID.
 - [fingertip_tactile](components/fingertip_tactile.md): Per-fingertip tactile feedback drawn on the operator's tracked hands.
+- [choice_dialog](components/choice_dialog.md): Automatically show up to three immediate-choice buttons in front of the wearer.
 
 ## System menu contributions
 
