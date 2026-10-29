@@ -95,6 +95,39 @@ int main() {
 }
 }  // namespace model_lighting
 
+namespace audio_cue {
+int main() {
+  operator_sdk::BlueprintPublisher publisher;
+  publisher.set_blueprint_json(R"({
+    "schema": "operator.blueprint.v1",
+    "blueprint_id": "demo",
+    "revision": 1,
+    "components": [{
+        "id": "align.sound",
+        "type": "audio_cue",
+        "bindings": {
+            "pulse": "align.pulse",
+            "notes": "align.notes",
+            "enabled": "align.enabled",
+            "volume": "align.volume"
+        }
+    }]
+  })");
+
+  const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  publisher.update_values_json(R"({
+      "align.pulse": 0,
+      "align.notes": [],
+      "align.enabled": true,
+      "align.volume": 0.7
+  })", now_ns);
+
+  // Forward publisher.definition_message_json() / state_message_json() to the bridge.
+  return 0;
+}
+}  // namespace audio_cue
+
 namespace controller_haptic {
 int main() {
   operator_sdk::BlueprintPublisher publisher;
@@ -723,6 +756,7 @@ int main() {
   quickstart::run([](const std::string&) {}, R"({"type":"BlueprintEvent","event":{"schema":"operator.blueprint_event.v1","blueprint_id":"demo","blueprint_revision":1,"sequence":1,"timestamp_ns":1,"component_id":"gripper","action":"gripper.toggle","value":true}})");
   if (ground_grid::main() != 0) return 1;
   if (model_lighting::main() != 0) return 1;
+  if (audio_cue::main() != 0) return 1;
   if (controller_haptic::main() != 0) return 1;
   if (controller_model::main() != 0) return 1;
   if (hand_model::main() != 0) return 1;

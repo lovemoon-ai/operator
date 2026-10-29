@@ -498,7 +498,7 @@ _TITLED_MENU_PRIMITIVES = frozenset(("menu_item", "menu_select"))
 #: the operator's controllers and hands. They come from the primary robot only
 #: (the operator's hands belong to one robot at a time) and are never spread
 #: along X, which would move a ghost away from where the hand really was.
-OPERATOR_SPACE_PRIMITIVES = frozenset(("controller_haptic", "controller_model", "hand_model"))
+OPERATOR_SPACE_PRIMITIVES = frozenset(("audio_cue", "controller_haptic", "controller_model", "hand_model"))
 
 
 def namespaced(name: str, key: str) -> str:

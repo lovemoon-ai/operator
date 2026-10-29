@@ -96,6 +96,16 @@ fn validate_field(name: &str, value: &Value, field_spec: &Value) -> Result<(), S
             ));
         }
     }
+    if let Some(choices) = field_spec.get("items_enum").and_then(Value::as_array) {
+        if value
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| !choices.contains(item)))
+        {
+            return Err(format!(
+                "Blueprint field {name:?} contains an unsupported item"
+            ));
+        }
+    }
     if let Some(number) = value.as_f64() {
         if let Some(minimum) = field_spec.get("minimum").and_then(Value::as_f64) {
             if number < minimum {
@@ -353,6 +363,34 @@ impl Blueprint {
                 .ok_or_else(|| format!("Blueprint state key {state_key:?} is not bound"))?;
             validate_field(state_key, value, field_spec)?;
         }
+        for component in &self.components {
+            let primitive = primitive_spec(&component.component_type).ok_or("unknown primitive")?;
+            if primitive
+                .get("constraints")
+                .and_then(|v| v.get("atomic_binding_groups"))
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                for members in primitive["binding_groups"].as_object().unwrap().values() {
+                    let present: Vec<_> = members
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|m| {
+                            component
+                                .bindings
+                                .get(m.as_str().unwrap())
+                                .is_some_and(|key| state.values.contains_key(key))
+                        })
+                        .collect();
+                    if present.iter().any(|v| *v) && !present.iter().all(|v| *v) {
+                        return Err(
+                            "Blueprint atomic binding group must be supplied together".into()
+                        );
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -505,7 +543,14 @@ impl BlueprintComponent {
             if action.as_str().unwrap_or_default().is_empty() {
                 continue;
             }
-            let key: String = property(if secondary { "secondary_item_key" } else { "item_key" }).as_str().unwrap_or_default().into();
+            let key: String = property(if secondary {
+                "secondary_item_key"
+            } else {
+                "item_key"
+            })
+            .as_str()
+            .unwrap_or_default()
+            .into();
             // toggle (boolean event), select (bound options) or text (free string).
             let kind = if primitive["bindings"].get("options").is_some() {
                 "select"
@@ -530,7 +575,9 @@ impl BlueprintComponent {
             });
             if kind == "text" {
                 // Free-text rows open an editor; they never merge with toggles.
-                let fields = contract.as_object_mut().expect("menu contract is an object");
+                let fields = contract
+                    .as_object_mut()
+                    .expect("menu contract is an object");
                 for name in ["placeholder", "max_length", "submit_text"] {
                     fields.insert(name.into(), property(name));
                 }

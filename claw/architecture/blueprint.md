@@ -319,7 +319,7 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
+The canonical spec currently defines `audio_cue`, `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
 `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents
@@ -360,6 +360,32 @@ is never a peer-support query. Pause ghosts and legacy line selection remain
 independent. See [SDK usage and examples](../../docs/sdk/controller_haptic.md).
 Physical left/right replacement and tactile acceptance still require a real
 headset and wearer; software checks do not establish those results.
+
+## Host-triggered Short Audio
+
+`audio_cue` has independent real-Hello capability `blueprint_audio_cue_v1`.
+It uses the same per-connection projection as haptics, retaining shared keys and
+other components. A complete accepted state carries a bounded `pulse`/`notes`
+batch; invalid snapshots reject atomically. Every fresh Blueprint generation
+starts with a silent baseline, while valid but muted/inactive triggers consume
+their tokens without replay.
+
+All declarations in the robot-owned runtime share one non-overlapping playback
+channel, with the last eligible changed declaration winning. The system-owned
+Blueprint is fixed locally and declares no audio channel; remote declarations
+cannot enter that scope or allocate additional audio queues. One synthesized PCM
+buffer contains up to four 80 ms notes separated by 20 ms gaps (380 ms total);
+there are no per-note timers or deferred batches. Observable scheduling/mixer
+deadline misses drop audio instead of catching up. A persistent headset-local
+mute always wins over host enabled/volume. Focus, known head validity, lifecycle
+and reference-space invalidation can stop playback; no controller is required.
+UI/recording sounds and independent left/right haptic gates keep their behavior.
+
+Only the host decides matching tolerances, simultaneous point counts, the
+existing hold window and resume. The APK never infers a robot state that was
+not received. See [SDK usage, timing limits and runnable hosts](../../docs/sdk/audio_cue.md)
+and the [generated reference](../../docs/blueprint/components/audio_cue.md).
+Software verification does not establish device audio clarity or output latency.
 
 ## Historical Input-device Models
 
