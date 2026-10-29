@@ -88,6 +88,12 @@ func _build_streams() -> void:
 	_streams["hover"] = _make_tone(650.0, 0.055, _WAVE_SQUARE, 0.32)
 	# click：800Hz 方波，50ms
 	_streams["click"] = _make_tone(800.0, 0.060, _WAVE_SQUARE, 0.46)
+	# touch_press：裸手指尖按下菜单按钮。1000→1500Hz 正弦双音，比 click
+	# 更长更响，裸手没有手柄震动，只能靠这个声音确认按下。
+	_streams["touch_press"] = _make_sequence([
+		{"freq": 1000.0, "dur": 0.045, "wave": _WAVE_SINE, "gain": 0.60, "gap": 0.0},
+		{"freq": 1500.0, "dur": 0.055, "wave": _WAVE_SINE, "gain": 0.60, "gap": 0.0},
+	])
 	# toggle_on：600→900Hz 正弦双音
 	_streams["toggle_on"] = _make_sequence([
 		{"freq": 600.0, "dur": 0.040, "wave": _WAVE_SINE, "gain": 0.35, "gap": 0.0},

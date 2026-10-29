@@ -532,6 +532,7 @@ func _create_v2_nodes() -> void:
 	_blueprint_runtime.warning_raised.connect(_on_blueprint_runtime_warning)
 	_blueprint_runtime.external_view_changed.connect(_on_blueprint_external_view_changed)
 	_origin.add_child(_blueprint_runtime)
+	_blueprint_runtime.set_audio_cues_muted(bool(_applied_options.get("audio_cues_muted", false)))
 
 	# WP6: command emission stack built by the teleop composition root
 	# (CommandSender Node + RobotControlSink wrapper, behavior unchanged).
@@ -939,6 +940,8 @@ func _on_settings_applied(raw_options: Dictionary) -> void:
 
 
 func _apply_runtime_settings(options: Dictionary) -> void:
+	if _blueprint_runtime != null:
+		_blueprint_runtime.set_audio_cues_muted(bool(options.get("audio_cues_muted", false)))
 	var robot_authored_views := _options_use_robot_authored_blueprint(options)
 	# Owners of `show_video_panel`:
 	#   - `_begin_video_test` (visible while a Test Video preview is running)
@@ -1136,6 +1139,9 @@ func _on_settings_close_requested() -> void:
 ## Only the display bits are read here: the scope and endpoint belong to the
 ## session that is actually running, not to whatever the form currently says.
 func _on_display_options_changed(options: Dictionary) -> void:
+	_applied_options["audio_cues_muted"] = bool(options.get("audio_cues_muted", false))
+	if _blueprint_runtime != null:
+		_blueprint_runtime.set_audio_cues_muted(_applied_options["audio_cues_muted"])
 	# Keep live preferences authoritative when a robot replaces its Blueprint
 	# (for example while toggling the MuJoCo scene). The replacement callback
 	# reapplies these values to the newly created components.

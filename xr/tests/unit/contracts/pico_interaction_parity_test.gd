@@ -52,11 +52,14 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"a bare-hand pinch must activate hand interaction"
 	)
 
+	t.is_false(bool(ProjectSettings.get_setting(
+		"xr/openxr/extensions/automatically_request_runtime_permissions", true)),
+		"vendor startup batches must not bypass the shared permission queue")
 	var no_permissions := PackedStringArray()
 	t.is_true(
 		OperatorStartXRScript._requires_pico_hand_permission(
 			"Android", true, true, no_permissions),
-		"PICO Android builds must request hand tracking before OpenXR starts"
+		"PICO Android builds must queue hand tracking permission on first launch"
 	)
 	t.is_false(
 		OperatorStartXRScript._requires_pico_hand_permission(

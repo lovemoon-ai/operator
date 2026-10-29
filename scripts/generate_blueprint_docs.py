@@ -291,6 +291,8 @@ def field_constraints(field_spec: dict) -> str:
         parts.append(f"≤ {field_spec['maximum']}")
     if "enum" in field_spec:
         parts.append("one of " + ", ".join(field_spec["enum"]))
+    if "items_enum" in field_spec:
+        parts.append("each item one of " + ", ".join(field_spec["items_enum"]))
     if "length" in field_spec:
         parts.append(f"length = {field_spec['length']}")
     if "max_length" in field_spec:

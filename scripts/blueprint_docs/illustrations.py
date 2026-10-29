@@ -724,3 +724,14 @@ def draw_controller_haptic():
     body += text(240, 245, "60 ms · 0.6 amplitude · no queue")
     body += text(240, 275, "First token is silent; sides are independent", size=12)
     return svg(body, "controller_haptic token feedback"), "Only a changed token pulses the tracked physical controller."
+
+
+def draw_audio_cue():
+    body = text(240, 50, "One pulse · one complete batch", size=20)
+    for i, name in enumerate(["do", "re", "mi", "fa"]):
+        x = 55 + i * 110
+        body += f'<rect x="{x}" y="{155 - i * 20}" width="85" height="65" rx="8" fill="#3b82f6" opacity="0.8"/>'
+        body += text(x + 42, 190 - i * 20, name, size=20)
+    body += text(240, 250, "80 ms notes + 20 ms gaps = 380 ms")
+    body += text(240, 280, "Replace / cancel · local mute wins · no backlog", size=12)
+    return svg(body, "audio_cue bounded melody"), "Point-count progress selects a melody; body-part order is host-owned."

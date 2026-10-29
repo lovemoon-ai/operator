@@ -281,6 +281,7 @@ var _show_video_panel_toggle: CheckButton
 var _show_system_performance_toggle: CheckButton
 var _show_video_performance_toggle: CheckButton
 var _show_operation_trajectory_toggle: CheckButton
+var _audio_cues_muted_toggle: CheckButton
 var _show_vr_pose_toggle: CheckButton
 const FrameRatePolicy := preload("res://scripts/xr/xr_frame_rate_policy.gd")
 var _xr_rate_buttons: Dictionary = {}
@@ -821,6 +822,7 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 	# The VR-pose skeleton is the operator's tracked body shown beside the
 	# Inside robot; off by default, on when the operator wants to inspect input.
 	_show_vr_pose_toggle = add_toggle(display, tr("UI_SHOW_VR_POSE"), DEFAULT_SHOW_VR_POSE, 22)
+	_audio_cues_muted_toggle = add_toggle(display, tr("UI_MUTE_AUDIO_CUES"), false, 22)
 
 	# Where the main menu sits once opened: following the head, or pinned to
 	# the spot it was opened at so the operator can step around it.
@@ -847,6 +849,7 @@ func _build_settings_content(parent: VBoxContainer) -> void:
 		_show_video_performance_toggle,
 		_show_operation_trajectory_toggle,
 		_show_vr_pose_toggle,
+		_audio_cues_muted_toggle,
 	]:
 		display_toggle.toggled.connect(_on_display_option_toggled)
 
@@ -1395,6 +1398,7 @@ func get_options() -> Dictionary:
 		"show_video_performance": _show_video_performance_toggle.button_pressed,
 		"show_operation_trajectory": _show_operation_trajectory_toggle.button_pressed,
 		"show_vr_pose": _show_vr_pose_toggle.button_pressed,
+		"audio_cues_muted": _audio_cues_muted_toggle.button_pressed,
 		"menu_world_locked": _menu_world_locked,
 		"show_on_launch": _show_on_launch_toggle.button_pressed,
 		KEY_SHOW_SCOPE_CHOICE: _show_scope_toggle.button_pressed,
@@ -1440,6 +1444,7 @@ func set_options(raw_options: Dictionary) -> void:
 		options.get("show_operation_trajectory", DEFAULT_SHOW_OPERATION_TRAJECTORY)
 	)
 	_show_vr_pose_toggle.button_pressed = bool(options.get("show_vr_pose", DEFAULT_SHOW_VR_POSE))
+	_audio_cues_muted_toggle.button_pressed = bool(options.get("audio_cues_muted", false))
 	_menu_world_locked = bool(
 		options.get("menu_world_locked", DEFAULT_MENU_WORLD_LOCKED)
 	)
@@ -1894,6 +1899,7 @@ static func _default_options() -> Dictionary:
 		"show_video_performance": DEFAULT_SHOW_VIDEO_PERFORMANCE,
 		"show_operation_trajectory": DEFAULT_SHOW_OPERATION_TRAJECTORY,
 		"show_vr_pose": DEFAULT_SHOW_VR_POSE,
+		"audio_cues_muted": false,
 		"menu_world_locked": DEFAULT_MENU_WORLD_LOCKED,
 		"show_on_launch": DEFAULT_SHOW_ON_LAUNCH,
 		KEY_SHOW_SCOPE_CHOICE: false,

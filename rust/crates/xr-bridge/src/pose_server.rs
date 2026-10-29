@@ -868,6 +868,7 @@ async fn optional_recv<T>(receiver: &mut Option<mpsc::Receiver<T>>) -> Option<T>
 /// BlueprintState that carried a key only such a component binds.
 const CAPABILITY_GATED_COMPONENTS: &[(&str, &str)] = &[
     ("controller_haptic", "blueprint_controller_haptic_v1"),
+    ("audio_cue", "blueprint_audio_cue_v1"),
     ("text_input", "blueprint_text_input_v1"),
 ];
 
@@ -987,18 +988,63 @@ mod tests {
     fn hello_capabilities_select_withheld_gated_components() {
         assert_eq!(
             withheld_gated_components(br#"{"capabilities":["blueprint_v1"]}"#),
-            vec!["controller_haptic", "text_input"]
+            vec!["controller_haptic", "audio_cue", "text_input"]
         );
         assert_eq!(
             withheld_gated_components(
                 br#"{"capabilities":["blueprint_v1","blueprint_text_input_v1"]}"#
             ),
-            vec!["controller_haptic"]
+            vec!["controller_haptic", "audio_cue"]
         );
         assert!(withheld_gated_components(
-            br#"{"capabilities":["blueprint_controller_haptic_v1","blueprint_text_input_v1"]}"#
+            br#"{"capabilities":["blueprint_controller_haptic_v1","blueprint_audio_cue_v1","blueprint_text_input_v1"]}"#
         )
         .is_empty());
+    }
+
+    #[test]
+    fn audio_projection_uses_peer_hello_and_keeps_shared_haptic_state() {
+        let blueprint: Blueprint = serde_json::from_value(serde_json::json!({
+            "schema":"operator.blueprint.v1","blueprint_id":"sound","revision":1,
+            "components":[
+                {"id":"sound","type":"audio_cue","bindings":{"pulse":"shared","notes":"notes","enabled":"audio.enabled"}},
+                {"id":"left","type":"controller_haptic","properties":{"side":"left"},"bindings":{"pulse":"shared"}},
+                {"id":"label","type":"label","bindings":{"text":"label"}}
+            ]
+        })).unwrap();
+        blueprint.validate().unwrap();
+        let old = withheld_gated_components(br#"{"capabilities":["blueprint_v1","blueprint_controller_haptic_v1","blueprint_pause_ghost_v1"]}"#);
+        assert_eq!(old, vec!["audio_cue", "text_input"]);
+        let projected: Blueprint =
+            serde_json::from_slice(&peer_blueprint_frame(&blueprint, &old).unwrap().data).unwrap();
+        assert_eq!(
+            projected
+                .components
+                .iter()
+                .map(|c| c.component_type.as_str())
+                .collect::<Vec<_>>(),
+            vec!["controller_haptic", "label"]
+        );
+        // Same projection is used for initial and subsequent states.
+        for sequence in [1, 2, 100] {
+            let state: BlueprintState = serde_json::from_value(serde_json::json!({
+                "schema":"operator.blueprint_state.v1","blueprint_id":"sound","blueprint_revision":1,
+                "sequence":sequence,"timestamp_ns":0,
+                "values":{"shared":sequence,"notes":["do","re","mi","fa"],"audio.enabled":true,"label":"ready"}
+            })).unwrap();
+            let projected: BlueprintState =
+                serde_json::from_slice(&peer_state_frame(&state, &blueprint, &old).unwrap().data)
+                    .unwrap();
+            assert!(projected.values.contains_key("shared"));
+            assert!(projected.values.contains_key("label"));
+            assert!(!projected.values.contains_key("notes"));
+            assert!(!projected.values.contains_key("audio.enabled"));
+            let new = withheld_gated_components(br#"{"capabilities":["blueprint_v1","blueprint_audio_cue_v1","blueprint_controller_haptic_v1","blueprint_spec_sha256:other"]}"#);
+            let projected: BlueprintState =
+                serde_json::from_slice(&peer_state_frame(&state, &blueprint, &new).unwrap().data)
+                    .unwrap();
+            assert_eq!(projected, state);
+        }
     }
 
     #[test]

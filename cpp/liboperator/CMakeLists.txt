@@ -109,3 +109,11 @@ if(OPERATOR_XR_BUILD_TESTS)
     endif()
   endforeach()
 endif()
+
+# A runnable host example; --check validates SDK contracts without starting a host.
+if(OPERATOR_XR_BUILD_TESTS)
+  add_executable(operator-audio-cue examples/audio_cue.cpp)
+  target_compile_features(operator-audio-cue PRIVATE cxx_std_17)
+  target_link_libraries(operator-audio-cue PRIVATE OperatorXR::operator_xr)
+  add_test(NAME operator-audio-cue-host-contract COMMAND operator-audio-cue --check)
+endif()

@@ -468,6 +468,10 @@ class PicoCapturePlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot
+    fun getRequiredCameraPermissions(): Array<String> =
+        (requiredRuntimePermissions()).toTypedArray()
+
+    @UsedByGodot
     fun requestCameraPermission() {
         val activity = mainActivity ?: return
         val missing = requiredRuntimePermissions().filter {

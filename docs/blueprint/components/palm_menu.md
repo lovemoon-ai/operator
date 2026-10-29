@@ -1,6 +1,6 @@
 # `palm_menu`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Compatibility declaration; contributes one row to the system menu.
 

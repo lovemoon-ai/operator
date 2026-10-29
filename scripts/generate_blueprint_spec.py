@@ -65,6 +65,7 @@ FIELD_SPEC_KEYS = {
     "semantics",
     "pose_array",
     "enum",
+    "items_enum",
 }
 BINDING_SEMANTICS = {"refresh_token"}
 PRIMITIVE_KEYS = {
@@ -80,7 +81,7 @@ PRIMITIVE_KEYS = {
     "constraints",
     "events",
 }
-CONSTRAINT_KEYS = {"at_least_one_complete_binding_group"}
+CONSTRAINT_KEYS = {"at_least_one_complete_binding_group", "atomic_binding_groups"}
 EVENT_KEYS = {"action_property", "value_type"}
 TARGETS = {
     "python": ROOT / "python/operator_xr/_blueprint_spec.py",
@@ -149,6 +150,12 @@ def _validate_field_spec(context: str, field_spec: object) -> None:
             raise ValueError(f"{context} enum must be distinct strings")
         if "default" in field_spec and field_spec["default"] not in choices:
             raise ValueError(f"{context} default is not in enum")
+    items_enum = field_spec.get("items_enum")
+    if items_enum is not None:
+        if value_type != "string_array" or not isinstance(items_enum, list) or not items_enum or any(not isinstance(v, str) for v in items_enum) or len(set(items_enum)) != len(items_enum):
+            raise ValueError(f"{context} items_enum must be distinct strings for string_array")
+        if any(item not in items_enum for item in field_spec.get("default", [])):
+            raise ValueError(f"{context} default item is not in items_enum")
     minimum = field_spec.get("minimum")
     maximum = field_spec.get("maximum")
     if minimum is not None or maximum is not None:

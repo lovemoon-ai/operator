@@ -1,13 +1,14 @@
 # Operator Blueprint Components
 
-> Reference for the 23 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
+> Reference for the 24 declarative XR UI components (Blueprint spec v1, `blueprint_v1`) that an Operator host can publish to the headset. A host sends a Blueprint (component list), latest-wins state snapshots bound to component bindings, and receives interaction events. Python hosts build components with `operator_xr.BlueprintComponent.<type>(...)`.
 
-Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf.
+Every component declaration has `id`, `type`, `anchor`, `transform` (position/rotation/scale), `properties`, `bindings` (binding name -> state key), and `user_overridable`. All components accept the `visible` and `settings_label` properties and a `visible` binding. Anchors: world, head, left_controller, right_controller, left_palm, right_palm. Spec sha256: bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985.
 
 ## Scene components
 
 - [ground_grid](components/ground_grid.md): Transparent XZ floor grid; dimensions/spacing/line width are metres.
 - [model_lighting](components/model_lighting.md): One shadow-free key/fill rig per Blueprint, lighting robot_model only.
+- [audio_cue](components/audio_cue.md): Play a host-selected short melody, independent of physical controllers.
 - [controller_haptic](components/controller_haptic.md): Trigger physical controller feedback from host state, without geometry.
 - [controller_model](components/controller_model.md): Offline translucent controller ghost at a historical xr_state pose.
 - [hand_model](components/hand_model.md): Offline skinned hand ghost driven only by this instance's history.

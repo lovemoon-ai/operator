@@ -1,6 +1,6 @@
 """Generated from specs/blueprint/v1.json. Do not edit."""
 
-SPEC_SHA256 = "f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf"
+SPEC_SHA256 = "bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 SPEC_VERSION = 1
 SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
  'version': 1,
@@ -111,6 +111,37 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                                                 'minimum': 0,
                                                                 'maximum': 2}},
                                    'events': {}},
+                'audio_cue': {'host': 'node3d',
+                              'implementation': 'audio_cue',
+                              'singleton': False,
+                              'default_anchor': 'world',
+                              'anchors': ['world'],
+                              'user_visibility_override': False,
+                              'properties': {'visible': {'type': 'boolean', 'default': True},
+                                             'settings_label': {'type': 'string', 'default': ''},
+                                             'enabled': {'type': 'boolean', 'default': True},
+                                             'volume': {'type': 'number',
+                                                        'default': 1,
+                                                        'minimum': 0,
+                                                        'maximum': 1}},
+                              'bindings': {'visible': {'type': 'boolean', 'required': False},
+                                           'pulse': {'type': 'integer',
+                                                     'required': True,
+                                                     'semantics': 'refresh_token',
+                                                     'minimum': -9007199254740991,
+                                                     'maximum': 9007199254740991},
+                                           'notes': {'type': 'string_array',
+                                                     'required': True,
+                                                     'max_length': 4,
+                                                     'items_enum': ['do', 're', 'mi', 'fa', 'low']},
+                                           'enabled': {'type': 'boolean', 'required': False},
+                                           'volume': {'type': 'number',
+                                                      'required': False,
+                                                      'minimum': 0,
+                                                      'maximum': 1}},
+                              'binding_groups': {'batch': ['pulse', 'notes']},
+                              'constraints': {'atomic_binding_groups': True},
+                              'events': {}},
                 'controller_haptic': {'host': 'node3d',
                                       'implementation': 'controller_haptic',
                                       'singleton': False,
@@ -689,7 +720,7 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                   'events': {'action': {'action_property': 'action',
                                                         'value_type': 'string'}}}}}
 WIRE = SPEC["wire"]
-SPEC_CAPABILITY = WIRE["capability"] + "@sha256:f927534b97c7fc2247302d7cffb14c9ab8e35a593c34c972ece666a403404daf"
+SPEC_CAPABILITY = WIRE["capability"] + "@sha256:bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 LIMITS = SPEC["limits"]
 WIRE_INTEGER_CONFORMANCE = SPEC["wire_integer_conformance"]
 ANCHOR_SPECS = SPEC["anchors"]

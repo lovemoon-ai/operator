@@ -12,6 +12,7 @@ signal external_view_changed(
 )
 
 const ChoiceDialogScript := preload("res://scripts/ui/choice_dialog.gd")
+const AudioCueScript := preload("res://scripts/blueprint/audio_cue.gd")
 const ControllerHapticScript := preload("res://scripts/blueprint/controller_haptic.gd")
 const InputModelScript := preload("res://scripts/blueprint/input_model_view.gd")
 const InputModelContext := preload("res://scripts/blueprint/input_model_context.gd")
@@ -44,6 +45,11 @@ const NODE_IMPLEMENTATIONS := {
 		"properties": ["visible", "settings_label", "title", "text", "action", "choices", "button_labels", "ack_timeout_s"],
 		"bindings": ["visible", "text", "request_id", "available", "acknowledged_request", "message"],
 		"events": ["action"],
+	},
+	"audio_cue": {
+		"properties": ["visible", "settings_label", "enabled", "volume"],
+		"bindings": ["visible", "pulse", "notes", "enabled", "volume"],
+		"events": [],
 	},
 	"controller_haptic": {
 		"properties": ["visible", "settings_label", "side", "amplitude", "duration_ms", "enabled"],
@@ -164,6 +170,8 @@ var _component_order: Array[String] = []
 var _dynamic_components: Array = []
 var _frame_hand_joints: Dictionary = {}
 var _user_visibility_overrides: Dictionary = {}
+var _audio_channel: Node3D
+var _audio_muted := false
 var _suspended := false
 var _menu_generation := 0
 
@@ -187,6 +195,11 @@ func configure(
 	_tracking_provider = tracking_provider
 	_ghost_context.call("configure", _origin, _tracking_provider)
 	var xr_interface := XRServer.find_interface("OpenXR")
+	if xr_interface != null:
+		for signal_name in ["session_visible", "session_stopping"]:
+			var cancel := Callable(self, "_cancel_audio_cues")
+			if xr_interface.has_signal(signal_name) and not xr_interface.is_connected(signal_name, cancel):
+				xr_interface.connect(signal_name, cancel)
 	if xr_interface != null and xr_interface.has_signal("pose_recentered"):
 		var callback := Callable(self, "_invalidate_ghost_space")
 		if not xr_interface.is_connected("pose_recentered", callback):
@@ -325,6 +338,8 @@ func apply_state(state: Dictionary) -> bool:
 
 
 func clear() -> void:
+	if is_instance_valid(_audio_channel):
+		_audio_channel.call("reset")
 	_menu_generation += 1
 	for entry_v in _components.values():
 		var entry := entry_v as Dictionary
@@ -367,7 +382,34 @@ func clear() -> void:
 	menu_changed.emit()
 
 
+func _cancel_audio_cues() -> void:
+	if is_instance_valid(_audio_channel):
+		_audio_channel.call("stop")
+
+
+func _audio_playback_allowed() -> bool:
+	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
+	if xr == null or not xr.is_initialized() or xr.get_session_state() != OpenXRInterface.SESSION_STATE_FOCUSED:
+		return false
+	if _suspended:
+		return false
+	# Head validity is known locally. Hand/controller mode does not gate sound.
+	var tracker: XRPositionalTracker = XRServer.get_tracker("head") as XRPositionalTracker
+	if tracker == null:
+		return false
+	var pose: XRPose = tracker.get_pose("default")
+	return pose != null and pose.has_tracking_data and pose.tracking_confidence != XRPose.XR_TRACKING_CONFIDENCE_NONE
+
+
+func set_audio_cues_muted(value: bool) -> void:
+	_audio_muted = value
+	if is_instance_valid(_audio_channel):
+		_audio_channel.call("set_muted", value)
+
+
 func set_suspended(value: bool) -> void:
+	if value and is_instance_valid(_audio_channel):
+		_audio_channel.call("stop")
 	if _suspended != value:
 		_menu_generation += 1
 	_suspended = value
@@ -469,6 +511,7 @@ func component_visible(component_id: String) -> bool:
 
 
 func _invalidate_ghost_space() -> void:
+	_cancel_audio_cues()
 	_ghost_context.call("invalidate")
 	var affected := false
 	for entry_v in _components.values():
@@ -535,6 +578,15 @@ func _create_component(spec: Dictionary) -> Dictionary:
 			node = ChoiceDialogScript.new()
 			node.call("configure", properties)
 			node.connect("action_triggered", Callable(self, "_on_palm_menu_action").bind(str(spec.get("id", ""))))
+		"audio_cue":
+			if not is_instance_valid(_audio_channel):
+				_audio_channel = AudioCueScript.new()
+				_audio_channel.name = "BlueprintAudioChannel"
+				_audio_channel.set("playback_allowed", Callable(self, "_audio_playback_allowed"))
+				add_child(_audio_channel)
+				_audio_channel.call("set_muted", _audio_muted)
+			node = Node3D.new()
+			node.name = "BlueprintAudio_%s" % str(spec.get("id", ""))
 		"controller_haptic":
 			node = ControllerHapticScript.new()
 			node.name = "BlueprintHaptic_%s" % str(spec.get("id", ""))
@@ -727,6 +779,11 @@ func _refresh_component(entry: Dictionary) -> void:
 				bool(_bound_value(spec, "available", false)),
 				str(_bound_value(spec, "acknowledged_request", "")),
 				str(_bound_value(spec, "message", "")), visible and not _suspended)
+		"audio_cue":
+			_audio_channel.call("submit", component_id, _bound_value(spec, "pulse", null),
+				_bound_value(spec, "notes", null), _bound_value(spec, "enabled", properties["enabled"]),
+				_bound_value(spec, "volume", properties["volume"]), visible and not _suspended,
+				int(_last_state_received_us / 1000))
 		"controller_haptic":
 			node.call("update_sample", _bound_value(spec, "pulse", null),
 				_bound_value(spec, "amplitude", properties["amplitude"]),

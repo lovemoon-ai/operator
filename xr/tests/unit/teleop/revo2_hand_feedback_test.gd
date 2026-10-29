@@ -7,6 +7,8 @@ const FeedbackOverlay = preload("res://scripts/ui/dexterous_hand_feedback_overla
 const TactileOverlay = preload("res://scripts/ui/dexterous_hand_tactile_overlay.gd")
 const HandControlIndicatorScript = preload("res://scripts/ui/hand_control_indicator.gd")
 const HandPalmMenuScript = preload("res://scripts/ui/hand_unlock_button.gd")
+const UISoundScript = preload("res://scripts/ui/ui_sound.gd")
+const SystemMenuViewScript = preload("res://scripts/ui/system_menu_view.gd")
 const ControlFrameGizmoScript = preload("res://scripts/ui/control_frame_gizmo.gd")
 const TcpHandlerScript = preload("res://scripts/network/tcp_handler.gd")
 const PalmMenuVisibilityStateScript = preload(
@@ -92,7 +94,10 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	)
 	t.almost_eq(float(finite_filter[0]), 0.0, 0.0001,
 		"non-finite tracking targets reset to a safe open command")
-	var open_palm := _mirrored_hand_x(_hand_skeleton(false))
+	# `_hand_skeleton` puts the thumb at -X with fingers along +Y: seen from
+	# +Z that is a left palm (a left hand facing the viewer has its thumb on
+	# the viewer's left). Mirroring it in X yields the right palm.
+	var open_palm := _hand_skeleton(false)
 	var palm_menu: Dictionary = GestureMapper.palm_menu_state(
 		open_palm, Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_LEFT
 	)
@@ -110,10 +115,15 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	t.is_true(float(back_of_hand.get("facing", 1.0)) < -0.95,
 		"showing the back of the hand fails the palm-facing test")
 	var right_palm: Dictionary = GestureMapper.palm_menu_state(
-		_hand_skeleton(false), Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_RIGHT
+		_mirrored_hand_x(open_palm), Vector3(0.0, 0.0, 0.5), GestureMapper.HAND_RIGHT
 	)
 	t.is_true(float(right_palm.get("facing", -1.0)) > 0.95,
 		"right-palm orientation follows the same anatomical convention")
+	var right_back: Dictionary = GestureMapper.palm_menu_state(
+		_mirrored_hand_x(open_palm), Vector3(0.0, 0.0, -0.5), GestureMapper.HAND_RIGHT
+	)
+	t.is_true(float(right_back.get("facing", 1.0)) < -0.95,
+		"showing the back of the right hand fails the palm-facing test")
 	var one_finger_closed := _hand_skeleton(false)
 	_set_chain(
 		one_finger_closed,
@@ -198,6 +208,44 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"unlock press plays the ascending system prompt")
 	t.eq(HandPalmMenuScript.feedback_event_for_state(false), "toggle_off",
 		"lock press plays the descending system prompt")
+	t.eq(HandPalmMenuScript.touch_feedback_event("click"), HandPalmMenuScript.TOUCH_PRESS_SOUND,
+		"bare-hand menu presses play the dedicated touch-press sound")
+	t.eq(HandPalmMenuScript.touch_feedback_event("toggle_on"), "toggle_on",
+		"bare-hand lock toggles keep their state prompts")
+	t.eq(SystemMenuViewScript.layout_row_scale("hands"), 1.2,
+		"bare-hand palm menu buttons are 1.2x taller for fingertip touch")
+	t.eq(SystemMenuViewScript.layout_row_scale("controllers"), 1.0,
+		"controller menu keeps its original row height")
+	for expanded in [false, true]:
+		for rows in [1, 4]:
+			var base: Dictionary = SystemMenuViewScript.menu_layout(rows, expanded, 1.0)
+			var hands: Dictionary = SystemMenuViewScript.menu_layout(rows, expanded, 1.2)
+			var base_buttons: Dictionary = base["buttons"]
+			var hand_buttons: Dictionary = hands["buttons"]
+			var added := 0.0
+			for action_v: Variant in hand_buttons:
+				var base_h: float = (base_buttons[action_v] as Rect2).size.y
+				var hand_h: float = (hand_buttons[action_v] as Rect2).size.y
+				if action_v != &"next":
+					added += hand_h - base_h
+				t.is_true(hand_h >= roundf(base_h * 1.2) - 0.001,
+					"hand-mode button %s is 1.2x taller" % action_v)
+			t.eq(int(hands["height"]) - int(base["height"]), roundi(added),
+				"panel grows only by the added button height (no extra blank space)")
+			t.eq(hands["title"], base["title"], "menu title keeps its size and place")
+			t.eq((hands["detail"] as Rect2).size, (base["detail"] as Rect2).size,
+				"detail text keeps its size")
+	var controller_layout: Dictionary = SystemMenuViewScript.menu_layout(4, true, 1.0)
+	t.eq(int(controller_layout["height"]), 648, "controller layout is unchanged")
+	t.eq(controller_layout["buttons"][&"robot_1"], Rect2(18, 448, 324, 70),
+		"controller robot rows keep their original rects")
+	t.eq(int(SystemMenuViewScript.menu_layout(4, false, 1.0)["height"]), 428,
+		"controller layout without robot rows is unchanged")
+	var sound_bus := UISoundScript.new()
+	sound_bus._build_streams()
+	t.is_true(sound_bus._streams.has(HandPalmMenuScript.TOUCH_PRESS_SOUND),
+		"UI sound bus synthesizes the touch-press sound")
+	sound_bus.free()
 	var display_transform := HandPalmMenuScript.face_head_transform(
 		Vector3(0.2, -0.3, -0.5), Transform3D.IDENTITY
 	)

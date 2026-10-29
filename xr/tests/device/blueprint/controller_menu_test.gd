@@ -102,6 +102,15 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	for _frame in range(12):
 		menu.call("update_presentation", "hands", true, palm, camera.transform, null, 0.02)
 	t.is_true(menu.visible, "palm pose opens the same panel")
+	var hand_rect: Rect2 = (menu.get("_action_rects") as Dictionary)[&"robot_0"]
+	t.is_true(is_equal_approx(hand_rect.size.y, 70.0 * 1.2),
+		"palm presenter makes menu buttons 1.2x taller for fingertip touch")
+	var hand_size: Vector2i = menu.get("_viewport_size")
+	var hand_quad: Vector2 = menu.get("quad_size")
+	var offset: Transform3D = menu.call("_palm_anchor_offset")
+	var base_height_m := hand_quad.x * float(hand_size.y - int(menu.get("_layout_extra_height_px"))) / float(hand_size.x)
+	t.is_true(is_equal_approx(offset.origin.y + hand_quad.y * 0.5, base_height_m * 0.5),
+		"taller palm menu keeps its top edge, growing downward away from the hand")
 	var point := _slot_local(menu, &"robot_0")
 	var near_tip := menu.transform * (point + Vector3(0, 0, 0.003))
 	menu.call("update_presentation", "hands", true, palm, camera.transform, near_tip, 0.02)

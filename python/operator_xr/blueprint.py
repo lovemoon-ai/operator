@@ -152,6 +152,8 @@ def _validate_value(name: str, value: Any, field_spec: Mapping[str, Any]) -> Non
         raise ValueError(f"Blueprint field {name!r} must be {value_type}")
     if "enum" in field_spec and value not in field_spec["enum"]:
         raise ValueError(f"Blueprint field {name!r} must be one of {field_spec['enum']}")
+    if "items_enum" in field_spec and any(item not in field_spec["items_enum"] for item in value):
+        raise ValueError(f"Blueprint field {name!r} contains an unsupported item")
     if _is_number(value):
         minimum = field_spec.get("minimum")
         maximum = field_spec.get("maximum")
@@ -436,6 +438,80 @@ class BlueprintComponent:
             bindings=bindings,
             user_overridable=user_overridable,
         )
+
+    @classmethod
+    def audio_cue(
+        cls, id: str, *, pulse_binding: str, notes_binding: str,
+        enabled: bool = True, volume: float = 1.0,
+        enabled_binding: str | None = None, volume_binding: str | None = None,
+    ) -> "BlueprintComponent":
+        """Play a host-selected short melody, independent of physical controllers.
+
+        Require the CURRENT connected peer's blueprint_audio_cue_v1 Hello in
+        stats.peer_capabilities; re-evaluate each generation/connection_generation.
+        Local schema knowledge, retain_supported and spec hashes are not gates.
+        The bridge strips unsupported audio_cue and its exclusive state keys,
+        preserving shared keys, haptics, ghosts and other Blueprint components.
+
+        pulse and notes are required binding declarations. In a state snapshot
+        supply both or neither. pulse is an integral JSON number in
+        [-9007199254740991, 9007199254740991]; bool/fraction/nonfinite are invalid.
+        notes is an array of 0..4 strings from do/re/mi/fa/low, in playback order.
+        [] with a changed pulse cancels. Missing both preserves the baseline
+        without triggering; a single missing member or null rejects the entire
+        snapshot. enabled defaults true; volume defaults 1 (finite 0..1).
+        Optional bindings fall back to properties when absent; bad types/ranges
+        reject atomically without consuming tokens. SDK update() merges values:
+        send notes AND pulse in one update to replace a batch atomically.
+
+        First valid pulse is a silent baseline. Same token and parameter-only
+        changes never replay; jumps/decreases execute only the observed batch.
+        Latest-wins transport may lose whole batches: no network exactly-once
+        promise. Valid disabled/muted/hidden/suspended samples consume then drop;
+        recovery never replays. enabled=false, volume=0 or lifecycle invalidation
+        stops current audio even with the same token. Local Display settings'
+        Mute host audio cues persists and cannot be overridden by the host.
+
+        One global non-overlapping channel per runtime, at most four notes.
+        Last eligible changed instance in Blueprint array order replaces the
+        channel, including an empty batch; no backlog. Disabled instances cancel
+        only their own active batch. One synthesized PCM buffer has 80 ms notes,
+        20 ms gaps: four notes = 380 ms (do 523.25, re 587.33, mi 659.25,
+        fa 698.46, low 261.63 Hz), 5 ms fades and -12 dB peak before volume.
+        Planned batch onset is local snapshot acceptance (t_accept); if the
+        start check now-t_accept is >40 ms before/after synthesis, drop the batch.
+        Exactly 40 ms is eligible. Once started at t_start, note i has PCM onset
+        t_start+i*100 ms, i=0..3. At each process callback, mixer lateness is
+        (now-t_start)-floor(playback_position_seconds*1000); >40 ms drops all
+        remaining audio, exactly 40 ms alone does not. There is no per-note timer,
+        compression of gaps or catch-up. Playback also stops when elapsed is
+        greater than PCM duration+40 ms, at the next observable process callback.
+        Cancel/replace stops the old player first; replacement overwrites its
+        stream and t_start/deadline. No callback or queued old sequence can
+        restart it or stop the replacement at an old deadline.
+        These are local software scheduling checks, not measured speaker/DAC
+        latency or hard deadlines during a blocked callback. Already mixed device
+        output cannot be recalled; no host clock age inference is made.
+
+        Every accepted Blueprint, even identical ID/revision, clear/removal/
+        recreation/disconnect/host/session/connection generation resets current
+        audio and silent baselines. Background/pause/focus loss cancels promptly.
+        Sound requires a focused OpenXR session and valid tracked head, but no
+        physical controller. Head tracking loss/recenter cancels current audio.
+        Only observed invalidation can cancel: an unreceived robot exit/loss
+        cannot be inferred. Robot matching, tolerances, point counts, the 0.5 s
+        hold and resume decision stay host-owned; APK only plays. Use one batch
+        for rapid 1-to-4 progress, alongside independent left/right haptics.
+        Perceived clarity, device output latency and lifecycle behavior require
+        wearer acceptance on target hardware.
+        """
+        bindings = {"pulse": pulse_binding, "notes": notes_binding}
+        bindings.update({key: value for key, value in dict(
+            enabled=enabled_binding, volume=volume_binding,
+        ).items() if value is not None})
+        return cls(id=id, type="audio_cue", properties=dict(
+            enabled=enabled, volume=volume,
+        ), bindings=bindings)
 
     @classmethod
     def controller_haptic(
@@ -1263,6 +1339,17 @@ class Blueprint:
             )
         for state_key, value in values.items():
             _validate_value(state_key, value, binding_specs[state_key])
+        self._validate_atomic_binding_groups(values)
+
+    def _validate_atomic_binding_groups(self, values: Mapping[str, Any]) -> None:
+        for component in self.components:
+            primitive = PRIMITIVES[component.type]
+            if primitive.get("constraints", {}).get("atomic_binding_groups"):
+                for members in primitive["binding_groups"].values():
+                    present = [component.bindings[m] in values for m in members]
+                    if any(present) and not all(present):
+                        raise ValueError("Blueprint atomic binding group must be supplied together")
+
 
     def validate_event(self, event: "BlueprintEvent") -> None:
         if event.blueprint_id != self.blueprint_id or event.blueprint_revision != self.revision:
@@ -1440,6 +1527,8 @@ class BlueprintClient:
                 if field_spec is None:
                     raise ValueError(f"Blueprint state key {key!r} is not bound")
                 _validate_value(key, value, field_spec)
+            if self._blueprint is not None:
+                self._blueprint._validate_atomic_binding_groups(next_values)
             serialized = json.dumps(values, separators=(",", ":"), allow_nan=False)
             update_native = getattr(self._native, "update_blueprint_values_json", None)
             if callable(update_native):
