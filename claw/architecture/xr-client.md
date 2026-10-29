@@ -88,6 +88,33 @@ of its own.
   plus the user's grant into a running composition (loaded by path: the Teleop
   presets ship no capture stack).
 
+## Android System Permission Setup
+
+Source components choose the runtime permissions their current mode needs.
+The `SystemPermissions` autoload submits them to the activity-wide
+`OperatorPermissionsPlugin` queue, including QR camera requests. Camera
+providers expose their required names so vendor/depth gating stays with the
+provider. Each permission gets its own Android request on the UI thread. The
+queue waits for its result and for activity focus to return before advancing.
+Repeated readiness checks cannot reopen an attempted permission in the same
+process; denial advances the queue while source readiness controls which
+capabilities can start. Audio starts its video-only grace period after the
+permission decision, so waiting behind another dialog cannot discard audio.
+
+The vendor addon's automatic startup batch is disabled; its manifest-declared
+XR permissions join the same queue. `OperatorStartXR` initializes XR without
+waiting for the PICO hand-permission callback. Permission UI starts after the
+OpenXR session begins, with VST already rendering. StartXR reapplies VST when
+PICO restarts the session after a permission dialog closes. Missing vendor
+callbacks are recovered by checking actual permission state and activity focus.
+
+Run `cicd/xr_module_harness.sh --platform pico --suite device.permissions`
+on a headset to exercise camera/microphone decisions, duplicate requests, and
+XR alpha-blend background state. Revoke those runtime permissions before launch
+to exercise fresh-install dialogs; answer each system prompt. Either grant or
+denial must complete within one launch. Log/state assertions cover passthrough
+configuration; visually inspect VST behind system prompts separately.
+
 ## Components And Sessions
 
 The capability layer is one component per capability, with a single

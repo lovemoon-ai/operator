@@ -197,7 +197,7 @@ func platform_version() -> int:
 
 func request_permission() -> void:
 	if plugin != null:
-		plugin.call("requestCameraPermission")
+		SystemPermissions.request_camera(plugin)
 
 
 ## True once the Android CAMERA permission is granted; re-requests otherwise.
@@ -209,7 +209,7 @@ func permission_ready() -> bool:
 	if not _permission_wait_logged:
 		_permission_wait_logged = true
 		print("%s waiting for camera permission" % label())
-	plugin.call("requestCameraPermission")
+	SystemPermissions.request_camera(plugin)
 	return false
 
 

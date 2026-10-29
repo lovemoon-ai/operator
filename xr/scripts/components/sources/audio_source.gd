@@ -64,7 +64,7 @@ func rearm_prompt() -> void:
 
 func request_permission(wants_audio: bool) -> void:
 	if wants_audio and _camera != null and _camera.plugin != null:
-		_camera.plugin.call("requestAudioPermission")
+		SystemPermissions.request_audio()
 
 
 ## Idle-time up-front prompt. Idempotent: re-prompting every frame would spam
@@ -85,7 +85,7 @@ func prompt_up_front(wants_audio: bool) -> void:
 		_prompt_fired = true
 		print("%s audio permission already granted" % _camera.label())
 		return
-	_camera.plugin.call("requestAudioPermission")
+	SystemPermissions.request_audio()
 	_prompt_fired = true
 	print("%s requested audio permission up front (record_audio=on)" % _camera.label())
 
@@ -97,12 +97,16 @@ func ready_to_start(wants_audio: bool) -> bool:
 		return true
 	if bool(_camera.plugin.call("hasAudioPermission")):
 		return true
+	# The grace period starts after the system decision, not while this
+	# request is queued behind another dialog or awaiting the user's answer.
+	if SystemPermissions.is_pending("android.permission.RECORD_AUDIO"):
+		return false
 	var now_us := Time.get_ticks_usec()
 	if not _wait_logged:
 		_wait_logged = true
 		_wait_started_ticks_us = now_us
 		print("%s waiting for audio permission" % _camera.label())
-	_camera.plugin.call("requestAudioPermission")
+	SystemPermissions.request_audio()
 	if now_us - _wait_started_ticks_us < AUDIO_PERMISSION_GRACE_US:
 		return false
 	if not _degraded_logged:

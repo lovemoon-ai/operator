@@ -29,6 +29,7 @@ TrackingSessions="*res://scripts/xr/tracking_session_service.gd"
 XRSessionPolicy="*res://scripts/xr/xr_session_policy.gd"
 XRFrameRate="*res://scripts/xr/xr_frame_rate.gd"
 SystemCompatibilityNotice="*res://scripts/app/system_compatibility_notice.gd"
+SystemPermissions="*res://scripts/platform/system_permissions.gd"
 
 [editor_plugins]
 
@@ -136,6 +137,7 @@ openxr/extensions/hand_tracking_unobstructed_data_source=true
 openxr/extensions/hand_tracking_controller_data_source=true
 openxr/extensions/hand_interaction_profile=true
 shaders/enabled=true
+openxr/extensions/automatically_request_runtime_permissions=false
 openxr/extensions/vendor_performance_metrics=true
 openxr/extensions/meta/render_model=true
 openxr/extensions/meta/passthrough=true
