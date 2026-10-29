@@ -25,6 +25,10 @@ const POSITION_FOLLOW_RATE := 18.0
 const ROTATION_FOLLOW_RATE := 14.0
 const BUTTON_PRESSED_OFFSET := Vector2(0.0, 7.0)
 const MAX_TRACKED_POSITION_SQUARED := 1_000_000.0
+## Bare-hand touches have no controller to vibrate, so every fingertip press
+## is confirmed audibly. Generic clicks use a dedicated, clearly audible press
+## tone; lock/unlock keep their ascending/descending prompts.
+const TOUCH_PRESS_SOUND := "touch_press"
 
 var _title: Label
 var _buttons: Dictionary = {}
@@ -46,6 +50,7 @@ var _blueprint_locked_text := "解锁控制"
 var _blueprint_unlocked_text := "锁定控制"
 var _blueprint_unavailable_text := "不可用"
 var _blueprint_anchor_offset := Transform3D.IDENTITY
+var _touch_feedback_active := false
 
 
 func _init() -> void:
@@ -175,7 +180,7 @@ func update_palm_menu(
 			and transform_is_safe(head_transform as Transform3D):
 		var target := face_head_transform(
 			anchor_v as Vector3, head_transform as Transform3D
-		) * _blueprint_anchor_offset
+		) * _palm_anchor_offset()
 		if transform_is_safe(target):
 			_update_smoothed_transform(target, delta)
 		else:
@@ -227,7 +232,9 @@ func update_palm_menu(
 		_pressed_action = action_id
 		_flash_remaining = TRIGGER_FLASH_SEC
 		_flash_action = action_id
+		_touch_feedback_active = true
 		_trigger_action(action_id)
+		_touch_feedback_active = false
 	_refresh("triggered" if _touch_pressed else phase, action_id)
 
 
@@ -287,6 +294,26 @@ func _trigger_action(action_id: StringName) -> void:
 	else:
 		action_triggered.emit(action_id, null)
 		_play_feedback("click", 0.0, self)
+
+
+## Offset of the panel from the head-facing palm anchor, in panel space.
+func _palm_anchor_offset() -> Transform3D:
+	return _blueprint_anchor_offset
+
+
+## Feedback raised by a fingertip press always plays as UI sound, regardless of
+## the feedback mode a pointer router last assigned to this panel.
+func _play_feedback(action: String, volume_db: float = 0.0, spatial_node: Node3D = null) -> void:
+	if not _touch_feedback_active:
+		super(action, volume_db, spatial_node)
+		return
+	var sound_bus := _get_ui_sound_bus()
+	if sound_bus != null and sound_bus.has_method("play"):
+		sound_bus.call("play", touch_feedback_event(action), volume_db)
+
+
+static func touch_feedback_event(action: String) -> String:
+	return TOUCH_PRESS_SOUND if action == "click" else action
 
 
 func _touch_state(local_tip: Vector3) -> Dictionary:

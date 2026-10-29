@@ -6,6 +6,13 @@ const HEIGHT_ABOVE_CONTROLLER_M := 0.24
 const PAGE_SIZE := 2
 const SYSTEM_ROW_LIMIT := 4
 const SLOT_VIEWPORT_WIDTH := 360
+## Bare-hand fingertip touches land less precisely than a controller ray, so
+## the palm presenter makes every menu button taller. Only buttons grow: title,
+## headings, detail text and the gaps between rows keep their size, so the
+## panel gains no blank space. Width and font size are unchanged; the touch
+## rects follow the layout. The panel grows downward only (see
+## `_palm_anchor_offset`), so it never covers more of the hand.
+const HANDS_ROW_HEIGHT_SCALE := 1.2
 ## text_input editor: wider so keyboard keys stay finger-sized.
 const EDITOR_VIEWPORT_SIZE := Vector2i(540, 488)
 var _groups := {"system": [], "robot": []}
@@ -22,6 +29,9 @@ var _toggle_initialized := false
 var _toggle_down := false
 var _source: Array = []
 var _ray_pressed_action := &""
+var _layout_row_scale := 1.0
+## Pixels the hand-mode button scale added to the slot layout's height.
+var _layout_extra_height_px := 0
 ## Non-empty while a Blueprint text_input row is being edited.
 var _editor_row: Dictionary = {}
 var _editor_field: LineEdit
@@ -79,28 +89,24 @@ func _build_slots() -> void:
 	_glows.clear()
 	_flashes.clear()
 	_action_rects.clear()
+	_layout_row_scale = layout_row_scale(_mode)
 	var expanded: bool = not _groups["robot"].is_empty()
 	var system_rows := mini(SYSTEM_ROW_LIMIT, _groups["system"].size())
-	var hidden_system_height := (SYSTEM_ROW_LIMIT - system_rows) * 74
+	var layout := menu_layout(system_rows, expanded, _layout_row_scale)
+	var base_height: int = menu_layout(system_rows, expanded, 1.0)["height"]
+	_layout_extra_height_px = int(layout["height"]) - base_height
 	# Robot rows can arrive while the menu is open; resizing through the
 	# rebinding path keeps the panel from being drawn into its old swapchain.
-	set_viewport_size(Vector2i(360, (648 if expanded else 428) - hidden_system_height))
+	set_viewport_size(Vector2i(SLOT_VIEWPORT_WIDTH, int(layout["height"])))
 	var root := Control.new()
 	_viewport.add_child(root)
-	_title = _label(root, tr("UI_CONTROLLER_SESSION_MENU"), Rect2(18, 8, 324, 34), 25)
-	for index in range(system_rows):
-		_add_action_button(
-			root, StringName("system_%d" % index), Rect2(18, 48 + index * 74, 324, 64)
-		)
+	_title = _label(root, tr("UI_CONTROLLER_SESSION_MENU"), layout["title"], 25)
+	var buttons: Dictionary = layout["buttons"]
+	for action_v: Variant in buttons:
+		_add_action_button(root, StringName(action_v), buttons[action_v])
 	if expanded:
-		var robot_heading_y := 338 - hidden_system_height
-		_label(root, tr("UI_MENU_ROBOT_ACTIONS"), Rect2(18, robot_heading_y, 324, 26), 18)
-		_add_action_button(root, &"robot_0", Rect2(18, robot_heading_y + 30, 324, 70))
-		_add_action_button(root, &"robot_1", Rect2(18, robot_heading_y + 110, 324, 70))
-		_add_action_button(root, &"previous", Rect2(18, robot_heading_y + 190, 156, 44))
-		_add_action_button(root, &"next", Rect2(186, robot_heading_y + 190, 156, 44))
-	var detail_y := (578 if expanded else 344) - hidden_system_height
-	_detail_label = _label(root, "", Rect2(18, detail_y, 324, 74), 17)
+		_label(root, tr("UI_MENU_ROBOT_ACTIONS"), layout["robot_heading"], 18)
+	_detail_label = _label(root, "", layout["detail"], 17)
 	_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for button_v in _buttons.values():
 		var button: Button = button_v
@@ -108,6 +114,54 @@ func _build_slots() -> void:
 		button.clip_text = true
 	_assign_rows()
 	_update_size()
+
+
+static func layout_row_scale(mode: String) -> float:
+	return HANDS_ROW_HEIGHT_SCALE if mode == "hands" else 1.0
+
+
+## Slot panel layout in viewport pixels. Rows stack top to bottom; only button
+## heights are multiplied by `button_scale`, every other element and gap is
+## fixed. With `button_scale` 1.0 this is the original controller layout.
+static func menu_layout(system_rows: int, expanded: bool, button_scale: float) -> Dictionary:
+	var buttons := {}
+	var y := 48.0
+	for index in range(system_rows):
+		var system_h := roundf(64.0 * button_scale)
+		buttons[StringName("system_%d" % index)] = Rect2(18, y, 324, system_h)
+		y += system_h + 10.0
+	y -= 10.0
+	var layout := {"title": Rect2(18, 8, 324, 34), "buttons": buttons}
+	var detail_y: float
+	var height: float
+	if expanded:
+		layout["robot_heading"] = Rect2(18, y + 4.0, 324, 26)
+		y += 34.0
+		var robot_h := roundf(70.0 * button_scale)
+		buttons[&"robot_0"] = Rect2(18, y, 324, robot_h)
+		y += robot_h + 10.0
+		buttons[&"robot_1"] = Rect2(18, y, 324, robot_h)
+		y += robot_h + 10.0
+		var page_h := roundf(44.0 * button_scale)
+		buttons[&"previous"] = Rect2(18, y, 156, page_h)
+		buttons[&"next"] = Rect2(186, y, 156, page_h)
+		detail_y = y + page_h + 6.0
+		height = detail_y + 70.0
+	else:
+		detail_y = y + 10.0
+		height = detail_y + 84.0
+	layout["detail"] = Rect2(18, detail_y, 324, 74)
+	layout["height"] = roundi(height)
+	return layout
+
+
+## Keep the panel's top edge where the unscaled panel had it: the quad is
+## centred on the palm anchor, so shift it down by half the added height.
+func _palm_anchor_offset() -> Transform3D:
+	if _layout_extra_height_px == 0 or _viewport_size.x <= 0:
+		return Transform3D.IDENTITY
+	var metres_per_px := quad_size.x / float(_viewport_size.x)
+	return Transform3D(Basis.IDENTITY, Vector3(0.0, -0.5 * _layout_extra_height_px * metres_per_px, 0.0))
 
 
 func _label(root: Node, text_value: String, rect: Rect2, font_size: int) -> Label:
@@ -144,6 +198,8 @@ func update_presentation(mode: String, enabled: bool, palm: Dictionary, head_loc
 		close_menu()
 		_mode = mode
 		_enabled = enabled
+		if layout_row_scale(_mode) != _layout_row_scale and is_inside_tree():
+			_build_slots()
 		_update_size()
 	if not enabled:
 		close_menu()
@@ -374,6 +430,7 @@ func _open_editor(row: Dictionary) -> void:
 	_action_rects.clear()
 	_editor_controls.clear()
 	_detail_label = null
+	_layout_extra_height_px = 0
 	set_viewport_size(EDITOR_VIEWPORT_SIZE)
 	var width := float(EDITOR_VIEWPORT_SIZE.x) - 36.0
 	var root := Control.new()
