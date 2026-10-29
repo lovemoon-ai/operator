@@ -1,6 +1,6 @@
 """Generated from specs/blueprint/v1.json. Do not edit."""
 
-SPEC_SHA256 = "c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
+SPEC_SHA256 = "bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 SPEC_VERSION = 1
 SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
  'version': 1,
@@ -686,9 +686,41 @@ SPEC = {'schema': 'operator.blueprint_primitive_spec.v1',
                                                                    'maximum': 2}},
                               'bindings': {'visible': {'type': 'boolean', 'required': False},
                                            'display': {'type': 'string', 'required': False}},
-                              'events': {}}}}
+                              'events': {}},
+                'choice_dialog': {'host': 'node3d',
+                                  'implementation': 'choice_dialog',
+                                  'singleton': True,
+                                  'default_anchor': 'head',
+                                  'anchors': ['head'],
+                                  'user_visibility_override': False,
+                                  'properties': {'visible': {'type': 'boolean', 'default': False},
+                                                 'settings_label': {'type': 'string',
+                                                                    'default': ''},
+                                                 'title': {'type': 'string',
+                                                           'default': 'Choose a result'},
+                                                 'text': {'type': 'string', 'default': ''},
+                                                 'action': {'type': 'string', 'required': True},
+                                                 'choices': {'type': 'string_array',
+                                                             'default': [],
+                                                             'max_length': 3},
+                                                 'button_labels': {'type': 'string_array',
+                                                                   'default': [],
+                                                                   'max_length': 3},
+                                                 'ack_timeout_s': {'type': 'number',
+                                                                   'default': 10.0,
+                                                                   'minimum': 1,
+                                                                   'maximum': 30}},
+                                  'bindings': {'visible': {'type': 'boolean', 'required': False},
+                                               'text': {'type': 'string', 'required': False},
+                                               'request_id': {'type': 'string', 'required': True},
+                                               'available': {'type': 'boolean', 'required': False},
+                                               'acknowledged_request': {'type': 'string',
+                                                                        'required': False},
+                                               'message': {'type': 'string', 'required': False}},
+                                  'events': {'action': {'action_property': 'action',
+                                                        'value_type': 'string'}}}}}
 WIRE = SPEC["wire"]
-SPEC_CAPABILITY = WIRE["capability"] + "@sha256:c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
+SPEC_CAPABILITY = WIRE["capability"] + "@sha256:bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 LIMITS = SPEC["limits"]
 WIRE_INTEGER_CONFORMANCE = SPEC["wire_integer_conformance"]
 ANCHOR_SPECS = SPEC["anchors"]

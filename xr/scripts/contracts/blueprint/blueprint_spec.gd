@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
+const SPEC_SHA256 := "bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:c24e6f617d4e5bb3fa006da84c2ef7763ca6ae07293a864da560f586e192c4b9"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -1707,5 +1707,85 @@ const PRIMITIVES := {
 			},
 		},
 		"events": {},
+	},
+	"choice_dialog": {
+		"host": "node3d",
+		"implementation": "choice_dialog",
+		"singleton": true,
+		"default_anchor": "head",
+		"anchors": [
+			"head",
+		],
+		"user_visibility_override": false,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": false,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"title": {
+				"type": "string",
+				"default": "Choose a result",
+			},
+			"text": {
+				"type": "string",
+				"default": "",
+			},
+			"action": {
+				"type": "string",
+				"required": true,
+			},
+			"choices": {
+				"type": "string_array",
+				"default": [],
+				"max_length": 3,
+			},
+			"button_labels": {
+				"type": "string_array",
+				"default": [],
+				"max_length": 3,
+			},
+			"ack_timeout_s": {
+				"type": "number",
+				"default": 10.0,
+				"minimum": 1,
+				"maximum": 30,
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"request_id": {
+				"type": "string",
+				"required": true,
+			},
+			"available": {
+				"type": "boolean",
+				"required": false,
+			},
+			"acknowledged_request": {
+				"type": "string",
+				"required": false,
+			},
+			"message": {
+				"type": "string",
+				"required": false,
+			},
+		},
+		"events": {
+			"action": {
+				"action_property": "action",
+				"value_type": "string",
+			},
+		},
 	},
 }

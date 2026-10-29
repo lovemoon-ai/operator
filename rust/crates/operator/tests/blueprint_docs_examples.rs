@@ -981,3 +981,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         main().unwrap();
     }
 }
+
+mod choice_dialog {
+use operator_xr::BlueprintPublisher;
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let component = json!({
+        "id": "result",
+        "type": "choice_dialog",
+        "properties": {
+            "action": "episode.resolve",
+            "title": "Recording stopped",
+            "choices": ["success", "failure", "discarded"],
+            "button_labels": ["Success + save", "Failure + save", "Discard + delete"]
+        },
+        "bindings": {
+            "visible": "result.visible",
+            "available": "result.available",
+            "request_id": "result.id",
+            "text": "result.text",
+            "acknowledged_request": "result.ack",
+            "message": "result.message"
+        }
+    });
+
+    let publisher = BlueprintPublisher::new();
+    publisher.set_blueprint_json(&json!({
+        "schema": "operator.blueprint.v1",
+        "blueprint_id": "demo",
+        "revision": 1,
+        "components": [component]
+    }).to_string())?;
+
+    let now_ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+    publisher.update_values_json(r#"{
+        "result.id": "episode-42",
+        "result.visible": true,
+        "result.available": true,
+        "result.text": "Choose the result",
+        "result.ack": "",
+        "result.message": ""
+    }"#, now_ns)?;
+
+    // Forward publisher.definition_message_json()? / state_message_json()? to the bridge.
+    Ok(())
+}
+
+    #[test]
+    fn runs() {
+        main().unwrap();
+    }
+}

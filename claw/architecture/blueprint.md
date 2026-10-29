@@ -765,3 +765,22 @@ joint commands. The example shares session lifecycle, tracking validation and
 presentation; each controller owns its point selection, calibration, policy
 observations, model parameters and physics. The former standalone ScaleBFM
 example has been consolidated into this implementation.
+
+
+## Automatic choice dialogs
+
+The node3d primitive choice_dialog creates a head-anchored composition-layer panel
+with at most three immediate-choice buttons. It uses the shared controller/hand
+interaction router, below the system menu, and never opens a desktop PopupMenu.
+Visible state opens it automatically; no selection is preselected and only host
+state closes it. Each event is a JSON string containing request_id (opaque host
+identity), choice and an attempt token. The host must validate identity/choice
+and commit the operation before hiding it. A click disables the buttons locally
+until the exact event string is echoed as acknowledged_request, visibility or
+request identity changes, or the acknowledgement timeout offers retry. Timeout
+does not imply operation success. Pointer capture is cancelled on identity,
+availability and visibility changes, including session suspension.
+
+A stopped collection episode uses this primitive for success/save, failure/save,
+and physical discard. The SDK primitive itself has no recording or robot control
+authority; the host owns operation semantics and idempotency.
