@@ -206,6 +206,8 @@ func _start_plugin_scan() -> void:
 		push_warning("[QR] QRScannerPlugin singleton not found")
 		return
 	_connect_plugin_signals(plugin)
+	if not SystemPermissions.permission_result.is_connected(_on_system_permission_result):
+		SystemPermissions.permission_result.connect(_on_system_permission_result)
 	if not plugin.is_connected("qr_error", Callable(self, "_on_qr_error")):
 		plugin.connect("qr_error", Callable(self, "_on_qr_error"))
 	# Permission gate. QRScannerPlugin decides the runtime-required
@@ -225,15 +227,13 @@ func _start_plugin_scan() -> void:
 	# error and startScan would still fail loudly with permission_denied,
 	# which is the same surface area.
 	#
-	# Reachable workflow: dialog appears in front of the headset view →
-	# user grants → dialog closes → user taps Cancel on this overlay →
-	# settings panel reappears → user taps 📷 again → we land back here,
-	# hasCameraPermission() returns true, startScan() runs.
+	# The shared permission queue resumes this scan as soon as all required
+	# permissions are granted. No close/reopen cycle is needed.
 	var granted := bool(plugin.call("hasCameraPermission"))
 	if not granted:
-		_set_status("Camera permission needed. Grant it in the OS dialog, then tap Cancel and try again from the settings panel.")
+		_set_status("Camera permission needed. Scanning will start after access is granted.")
 		print("[QR] camera permission missing; requesting Android permission")
-		plugin.call("requestCameraPermission")
+		SystemPermissions.request_camera(plugin)
 		return
 	# Pico: PicoOS doesn't expose the passthrough cameras through Camera2,
 	# so startScan()'s pickCameraId() comes up empty (or grabs the wrong
@@ -347,6 +347,11 @@ func _on_qr_detections(results_json: String) -> void:
 func _on_qr_error(message: String) -> void:
 	print("[QR] scanner error: %s" % message)
 	_set_status("Scanner error: " + message)
+
+
+func _on_system_permission_result(_permission: String, granted: bool) -> void:
+	if granted and visible and _plugin != null and bool(_plugin.call("hasCameraPermission")):
+		_on_qr_permission_granted()
 
 
 func _on_qr_permission_granted() -> void:

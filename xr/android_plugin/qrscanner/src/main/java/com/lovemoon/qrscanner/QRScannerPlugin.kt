@@ -348,6 +348,10 @@ class QRScannerPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot
+    fun getRequiredCameraPermissions(): Array<String> =
+        (activityRef?.let { requiredRuntimePermissions(it) } ?: emptyList()).toTypedArray()
+
+    @UsedByGodot
     fun requestCameraPermission() {
         val ctx = activityRef ?: return
         val missing = requiredRuntimePermissions(ctx).filter {

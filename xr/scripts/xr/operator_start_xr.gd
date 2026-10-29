@@ -4,29 +4,46 @@ extends XRToolsStartXR
 
 const PICO_HAND_TRACKING_PERMISSION := "com.picovr.permission.HAND_TRACKING"
 
-var _permission_request_pending := false
-var _xr_initialization_started := false
+var _passthrough_requested := false
 
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
-	if not _requires_pico_hand_permission(
+	_passthrough_requested = enable_passthrough
+	if _requires_pico_hand_permission(
 			OS.get_name(),
 			OS.has_feature("pico"),
 			bool(ProjectSettings.get_setting_with_override("xr/openxr/extensions/hand_tracking")),
 			OS.get_granted_permissions()
 	):
-		_initialize_once()
-		return
+		# Queue the request, but start XR/VST before showing system permission UI.
+		# Waiting for SceneTree's result before rendering can strand PICO's dialog
+		# and leaves the user in a black background on a fresh install.
+		SystemPermissions.request_runtime(PackedStringArray([PICO_HAND_TRACKING_PERMISSION]))
+	_initialize()
 
-	var permission_result := Callable(self, "_on_request_permissions_result")
-	if not get_tree().on_request_permissions_result.is_connected(permission_result):
-		get_tree().on_request_permissions_result.connect(permission_result)
-	_permission_request_pending = true
-	print("[Operator] Requesting PICO hand tracking permission before OpenXR")
-	if OS.request_permission(PICO_HAND_TRACKING_PERMISSION):
-		_finish_permission_request(true)
+
+func _on_openxr_session_begun() -> void:
+	super._on_openxr_session_begun()
+	_restore_passthrough()
+
+
+func _on_openxr_focused_state() -> void:
+	super._on_openxr_focused_state()
+	_restore_passthrough()
+
+
+func _restore_passthrough() -> void:
+	if not _passthrough_requested or xr_interface == null:
+		return
+	# PICO restarts the XR session when system permission activities close.
+	# Reapply VST before advancing to another dialog or returning to the UI.
+	if xr_interface.is_passthrough_supported():
+		enable_passthrough = true
+	if xr_interface.get_supported_environment_blend_modes().has(XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND):
+		xr_interface.environment_blend_mode = XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND
+		get_xr_viewport().transparent_bg = true
 
 
 static func _requires_pico_hand_permission(
@@ -39,28 +56,3 @@ static func _requires_pico_hand_permission(
 			and pico_build \
 			and hand_tracking_enabled \
 			and not granted_permissions.has(PICO_HAND_TRACKING_PERMISSION)
-
-
-func _on_request_permissions_result(permission: String, granted: bool) -> void:
-	if not _permission_request_pending or permission != PICO_HAND_TRACKING_PERMISSION:
-		return
-	_finish_permission_request(granted)
-
-
-func _finish_permission_request(granted: bool) -> void:
-	_permission_request_pending = false
-	var permission_result := Callable(self, "_on_request_permissions_result")
-	if get_tree().on_request_permissions_result.is_connected(permission_result):
-		get_tree().on_request_permissions_result.disconnect(permission_result)
-	if granted:
-		print("[Operator] PICO hand tracking permission granted")
-	else:
-		push_warning("[Operator] PICO hand tracking permission denied; continuing with controller input")
-	_initialize_once()
-
-
-func _initialize_once() -> void:
-	if _xr_initialization_started:
-		return
-	_xr_initialization_started = true
-	_initialize()

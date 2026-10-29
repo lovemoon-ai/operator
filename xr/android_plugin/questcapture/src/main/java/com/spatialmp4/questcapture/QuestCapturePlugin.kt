@@ -622,6 +622,10 @@ class QuestCapturePlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot
+    fun getRequiredCameraPermissions(): Array<String> =
+        (mainActivity?.let { activity -> requiredPermissions(activity) } ?: emptyList()).toTypedArray()
+
+    @UsedByGodot
     fun requestCameraPermission() {
         val activity = mainActivity ?: return
         val missing = requiredPermissions(activity).filter {

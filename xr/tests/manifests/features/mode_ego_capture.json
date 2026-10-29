@@ -152,6 +152,14 @@
       "id": "mode_ego_capture.device_smoke",
       "level": "device",
       "required_device": "quest_or_pico"
+    },
+    {
+      "id": "device.permissions.first_install",
+      "level": "device",
+      "suite": "device.permissions",
+      "module": "platform",
+      "script": "res://tests/device/permissions/first_install_permissions_test.gd",
+      "required_device": "quest_or_pico"
     }
   ]
 }
