@@ -55,6 +55,9 @@ static func hello_payload(extra: Array = []) -> Dictionary:
 		"blueprint_controller_haptic_v1",
 		"blueprint_audio_cue_v1",
 		"blueprint_text_input_v1",
+
+		"blueprint_hand_ops_v1",
+		"xr_state_ui_capture_v1",
 	] + LEGACY_BLUEPRINT_SPEC_CAPABILITIES + [
 		"hand_tracking",
 		"body_tracking",

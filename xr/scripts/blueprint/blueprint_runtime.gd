@@ -22,6 +22,8 @@ const GroundGridScript := preload("res://scripts/blueprint/ground_grid.gd")
 const ModelLightingScript := preload("res://scripts/blueprint/model_lighting.gd")
 const PathScript := preload("res://scripts/blueprint/path_view.gd")
 const MarkerScript := preload("res://scripts/blueprint/marker_view.gd")
+const CountdownScript := preload("res://scripts/blueprint/countdown_view.gd")
+const HandJoystickScript := preload("res://scripts/blueprint/hand_joystick_view.gd")
 const CompositionLampLayerScript := preload("res://scripts/ui/composition_lamp_layer.gd")
 const MenuDeclarations := preload("res://scripts/contracts/blueprint/menu_declarations.gd")
 const InputBindingScript := preload("res://scripts/blueprint/controller_input_binding.gd")
@@ -111,6 +113,25 @@ const NODE_IMPLEMENTATIONS := {
 		"bindings": ["visible", "available", "required", "acknowledged_request", "success", "message"],
 		"events": ["action"],
 	},
+	"countdown": {
+		"properties": ["visible", "settings_label", "stale_after_ms", "outcome_ms", "text", "cancel_hint"],
+		"bindings": [
+			"visible", "active", "remaining_ms", "total_ms", "sample", "text",
+			"cancel_hint", "outcome", "outcome_text",
+		],
+		"events": [],
+	},
+	"hand_joystick": {
+		"properties": [
+			"visible", "settings_label", "side", "mode", "dead_zone_m", "saturation_m",
+			"stale_after_ms", "color",
+		],
+		"bindings": [
+			"visible", "active", "origin", "frame", "displacement", "axes",
+			"dead_zone_m", "saturation_m", "text", "sample",
+		],
+		"events": [],
+	},
 	"fingertip_tactile": {
 		"properties": ["visible", "settings_label"],
 		"bindings": [
@@ -124,26 +145,36 @@ const NODE_IMPLEMENTATIONS := {
 const EVENT_IMPLEMENTATIONS := ["action", "secondary_action"]
 const MENU_IMPLEMENTATIONS := {
 	"menu_item": {
-		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
-		"bindings": ["visible", "value", "available"], "events": ["action"],
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "order"],
+		"bindings": ["visible", "value", "available", "text", "title", "detail", "ack_sequence", "ack_result", "ack_text"], "events": ["action"],
 	},
 	"text_input": {
 		"properties": ["visible", "settings_label", "title", "action", "item_key", "placeholder", "max_length", "submit_text"],
 		"bindings": ["visible", "value", "available"], "events": ["action"],
 	},
 	"palm_menu": {
-		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text"],
-		"bindings": ["visible", "value", "available"], "events": ["action"],
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "order"],
+		"bindings": ["visible", "value", "available", "text", "title", "detail", "ack_sequence", "ack_result", "ack_text"], "events": ["action"],
+	},
+	"menu_action": {
+		"properties": ["visible", "settings_label", "action", "text", "detail", "unavailable_text", "style", "order", "item_key"],
+		"bindings": ["visible", "text", "detail", "available", "highlight", "intent", "ack_sequence", "ack_result", "ack_text"], "events": ["action"],
 	},
 	"menu_select": {
-		"properties": ["visible", "settings_label", "title", "action", "item_key", "dialog_title", "confirm_text", "cancel_text", "empty_text", "unavailable_text"],
-		"bindings": ["visible", "options", "value", "available"], "events": ["action"],
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "dialog_title", "confirm_text", "cancel_text", "empty_text", "unavailable_text", "order"],
+		"bindings": ["visible", "options", "value", "available", "title", "detail", "ack_sequence", "ack_result", "ack_text"], "events": ["action"],
 	},
 	"controller_menu": {
-		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "secondary_action", "secondary_text", "secondary_item_key"],
-		"bindings": ["visible", "value", "available", "secondary_available", "detail"], "events": ["action", "secondary_action"],
+		"properties": ["visible", "settings_label", "title", "action", "item_key", "locked_text", "unlocked_text", "unavailable_text", "secondary_action", "secondary_text", "secondary_item_key", "order"],
+		"bindings": ["visible", "value", "available", "secondary_available", "detail", "text", "title", "ack_sequence", "ack_result", "ack_text"], "events": ["action", "secondary_action"],
 	},
 }
+const MENU_ACK_RESULTS := ["accepted", "rejected", "deferred"]
+## Per menu row (component + event): the BlueprintEvent sequence it last
+## emitted, the bound ack_sequence present at emission (baseline) and the menu
+## generation. A generation change (disconnect, replacement, suspension)
+## silently drops every pending acknowledgement.
+var _menu_acks: Dictionary = {}
 const RUNTIME_REVISION := 2
 
 var _ghost_context: RefCounted = InputModelContext.new()
@@ -377,7 +408,9 @@ func clear() -> void:
 	_local_view_offsets.clear()
 	_ghost_context = InputModelContext.new()
 	_ghost_context.call("configure", _origin, _tracking_provider)
-	_event_sequence = 0
+	# _event_sequence stays monotonic for this runtime's lifetime so a stale
+	# ack_sequence from an earlier revision can never match a new press.
+	_menu_acks.clear()
 	set_process(false)
 	menu_changed.emit()
 
@@ -521,6 +554,10 @@ func _invalidate_ghost_space() -> void:
 			if ghost != null:
 				ghost.call("invalidate_space")
 				affected = true
+		elif str(entry.get("implementation", "")) == "hand_joystick":
+			var joystick := entry.get("node") as Node3D
+			if joystick != null:
+				joystick.call("invalidate_space") # Hidden until a newer sample.
 	if affected:
 		warning_raised.emit("Pause ghosts invalidated by reference-space/recenter change; republish Blueprint revision and valid snapshots")
 
@@ -542,6 +579,10 @@ func _process(delta: float) -> void:
 				ghost.call("tick", delta)
 		if str(entry.get("implementation", "")) == "status_lamp":
 			_update_lamp(entry)
+		if str(entry.get("implementation", "")) in ["countdown", "hand_joystick"]:
+			var overlay := entry.get("node") as Node3D
+			if overlay != null:
+				overlay.call("tick", delta)
 	_frame_hand_joints.clear()
 
 
@@ -638,6 +679,18 @@ func _create_component(spec: Dictionary) -> Dictionary:
 			node.call("configure", properties)
 		"status_lamp":
 			node = _create_status_lamp(spec, entry)
+		"countdown":
+			node = CountdownScript.new()
+			node.name = "BlueprintCountdown_%s" % str(spec.get("id", ""))
+			node.call("configure", properties, _origin, _camera)
+		"hand_joystick":
+			node = HandJoystickScript.new()
+			node.name = "BlueprintHandJoystick_%s" % str(spec.get("id", ""))
+			var configured: bool = node.call("configure", properties, _origin)
+			if not configured:
+				warning_raised.emit("Invalid hand_joystick side/mode")
+				node.free()
+				return {}
 		"fingertip_tactile":
 			node = FingertipTactileScript.new()
 			node.name = "BlueprintFingertipTactile_%s" % str(spec.get("id", ""))
@@ -647,7 +700,7 @@ func _create_component(spec: Dictionary) -> Dictionary:
 	add_child(node)
 	entry["node"] = node
 	entry["local_transform"] = _parse_transform(BlueprintContract.resolved_transform(spec))
-	if implementation in ["status_lamp", "controller_model", "hand_model"] or BlueprintContract.resolved_anchor(spec) != "world":
+	if implementation in ["status_lamp", "controller_model", "hand_model", "countdown", "hand_joystick"] or BlueprintContract.resolved_anchor(spec) != "world":
 		_dynamic_components.append(entry)
 	elif implementation != "fingertip_tactile":
 		_update_anchor(entry)
@@ -829,6 +882,9 @@ func _refresh_component(entry: Dictionary) -> void:
 				_parse_color(_bound_value(spec, "color", properties["color"]), Color.WHITE),
 				str(_bound_value(spec, "text", properties["text"])),
 			)
+		"countdown", "hand_joystick":
+			# Both hide the same frame when not visible or suspended.
+			node.call("update_state", _resolved_properties(entry), visible and not _suspended)
 		"status_lamp":
 			var label := entry.get("label") as Label3D
 			if label != null:
@@ -881,9 +937,14 @@ func menu_entries() -> Array[Dictionary]:
 		var spec: Dictionary = entry["spec"]
 		for declaration in MenuDeclarations.entries(spec, BlueprintContract.primitive(str(spec["type"]))):
 			var contract: Dictionary = declaration["contract"]
-			var kind := str(contract["kind"])
-			var value: Variant = str(_state_values.get(contract["value_binding"], "")) if kind != "toggle" \
-				else bool(_state_values.get(contract["value_binding"], false))
+			var display: Dictionary = declaration["display"]
+			var kind := str(display["kind"])
+			var select := kind == "select"
+			var value: Variant = false
+			if select or kind == "text":
+				value = str(_state_values.get(contract["value_binding"], ""))
+			elif kind == "toggle":
+				value = bool(_state_values.get(contract["value_binding"], false))
 			var available := bool(_state_values.get(contract["available_binding"], contract["available_default"])) and not _suspended
 			var visible := bool(entry.get("requested_visible", true)) and not _suspended
 			var key: String = declaration["item_key"]
@@ -895,16 +956,26 @@ func menu_entries() -> Array[Dictionary]:
 				continue
 			if not key.is_empty():
 				shared[key] = result.size()
+			var event_name := str(declaration["event"])
 			var row := {
 				"token": {"runtime": get_instance_id(), "generation": _menu_generation,
 					"blueprint_id": _blueprint_id, "revision": _blueprint_revision,
-					"component_id": id, "event": declaration["event"]},
-				"kind": contract["kind"],
-				"title": contract["title"], "value": value, "available": available, "visible": visible,
+					"component_id": id, "event": event_name},
+				"kind": kind,
+				"title": _bound_menu_text(str(display["title_binding"]), str(contract["title"])),
+				"value": value, "available": available, "visible": visible,
 				"unavailable_text": contract["unavailable"],
-				"detail": str(_state_values.get(contract["detail_binding"], "")),
+				# controller_menu only: the menu-bottom detail text.
+				"detail": _bound_menu_text(str(display["menu_detail_binding"]), ""),
+				# Second line of the row itself.
+				"subtitle": _bound_menu_text(str(display["subtitle_binding"]), str(display["detail"])),
+				"order": int(display["order"]),
+				"style": str(display["style"]) if kind == "action" else "normal",
+				"highlight": bool(_state_values.get(str(display["highlight_binding"]), false)) \
+					if not str(display["highlight_binding"]).is_empty() else false,
 			}
-			if kind == "select":
+			_add_menu_ack_fields(row, display, id, event_name)
+			if select:
 				var options: Array[String] = []
 				var options_v: Variant = _state_values.get(contract["options_binding"], [])
 				if options_v is Array:
@@ -913,7 +984,7 @@ func menu_entries() -> Array[Dictionary]:
 				row["select"] = true
 				row["options"] = options
 				row["text"] = contract["empty"] if str(value).is_empty() else value
-				row["dialog_title"] = contract["title"] if str(contract["dialog_title"]).is_empty() \
+				row["dialog_title"] = row["title"] if str(contract["dialog_title"]).is_empty() \
 					else contract["dialog_title"]
 				row["confirm_text"] = contract["confirm"]
 				row["cancel_text"] = contract["cancel"]
@@ -925,18 +996,80 @@ func menu_entries() -> Array[Dictionary]:
 				row["placeholder"] = contract["placeholder"]
 				row["max_length"] = contract["max_length"]
 				row["submit_text"] = contract["submit_text"]
+			elif kind == "action":
+				var text := _bound_menu_text(str(display["text_binding"]), str(display["text"]))
+				row["text"] = text
+				# Empty unavailable_text keeps the main text, greyed out.
+				row["unavailable_text"] = text if str(contract["unavailable"]).is_empty() else contract["unavailable"]
+				row["intent"] = _bound_menu_text(str(display["intent_binding"]), "")
 			else:
-				row["text"] = contract["on"] if bool(value) else contract["off"]
+				row["text"] = _bound_menu_text(
+					str(display["text_binding"]), str(contract["on"] if bool(value) else contract["off"])
+				)
 			result.append(row)
 	return result
+
+
+## A bound string replaces the static fallback once BlueprintState carries it.
+func _bound_menu_text(state_key: String, fallback: String) -> String:
+	if state_key.is_empty() or not _state_values.has(state_key):
+		return fallback
+	return str(_state_values[state_key])
+
+
+static func _menu_ack_key(component_id: String, event_name: String) -> String:
+	return "%s\n%s" % [component_id, event_name]
+
+
+func _add_menu_ack_fields(row: Dictionary, display: Dictionary, component_id: String, event_name: String) -> void:
+	var sequence_key := str(display["ack_sequence_binding"])
+	var record_v: Variant = _menu_acks.get(_menu_ack_key(component_id, event_name), null)
+	var record: Dictionary = record_v as Dictionary if record_v is Dictionary else {}
+	if int(record.get("generation", -1)) != _menu_generation:
+		record = {}
+	var emitted := int(record.get("sequence", 0))
+	var result_value := str(_state_values.get(str(display["ack_result_binding"]), "")) \
+		if not str(display["ack_result_binding"]).is_empty() else ""
+	var ack_value: Variant = _state_values.get(sequence_key, null) if not sequence_key.is_empty() else null
+	var matched := not sequence_key.is_empty() and not record.is_empty() \
+		and result_value in MENU_ACK_RESULTS \
+		and menu_ack_matches(ack_value, emitted, record.get("baseline", null))
+	row["ack_bound"] = not sequence_key.is_empty()
+	row["ack_emitted"] = emitted
+	row["ack_match"] = matched
+	row["ack_result"] = result_value if matched else ""
+	row["ack_text"] = _bound_menu_text(str(display["ack_text_binding"]), "") if matched else ""
+
+
+## An acknowledgement belongs to a row only when it names the sequence that
+## row last emitted and differs from the value bound when it was emitted.
+static func menu_ack_matches(ack_value: Variant, emitted_sequence: int, baseline: Variant) -> bool:
+	if emitted_sequence <= 0 or not (ack_value is int or ack_value is float):
+		return false
+	if int(ack_value) != emitted_sequence:
+		return false
+	return not (baseline is int or baseline is float) or int(baseline) != int(ack_value)
+
+
+func _record_menu_ack(component_id: String, event_name: String, spec: Dictionary) -> void:
+	var bindings_v: Variant = spec.get("bindings", {})
+	var bindings: Dictionary = bindings_v as Dictionary if bindings_v is Dictionary else {}
+	var sequence_key := str(bindings.get("ack_sequence", ""))
+	_menu_acks[_menu_ack_key(component_id, event_name)] = {
+		"sequence": _event_sequence,
+		"generation": _menu_generation,
+		"baseline": _state_values.get(sequence_key, null) if not sequence_key.is_empty() else null,
+	}
+	# Deferred: dispatch runs inside the menu's own press handling.
+	call_deferred("emit_signal", "menu_changed")
 
 
 func dispatch_menu(token: Dictionary, expected_value: bool) -> bool:
 	# Check the current source generation and resolved item, never a remote
 	# action name. A queued click cannot cross disconnect/replacement/suspension.
 	for row in menu_entries():
-		if row["token"] == token and row["kind"] == "toggle" and bool(row["visible"]) \
-				and bool(row["available"]) and bool(row["value"]) == expected_value:
+		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
+				and str(row.get("kind", "")) == "toggle" and bool(row["value"]) == expected_value:
 			_on_palm_menu_action(StringName(token["event"]), not expected_value, str(token["component_id"]))
 			return true
 	return false
@@ -966,6 +1099,19 @@ func dispatch_menu_select(token: Dictionary, choice: String) -> bool:
 		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
 				and bool(row.get("select", false)) and choice in (row["options"] as Array):
 			_on_palm_menu_action(StringName(token["event"]), choice, str(token["component_id"]))
+			return true
+	return false
+
+
+## Press of a momentary menu_action row. `shown_intent` is the bound intent the
+## menu displayed at press time; it is the event value. A stale token or an
+## intent the robot has since changed emits nothing (the robot never receives
+## an action for a state the user did not see).
+func dispatch_menu_action(token: Dictionary, shown_intent: String) -> bool:
+	for row in menu_entries():
+		if row["token"] == token and bool(row["visible"]) and bool(row["available"]) \
+				and str(row.get("kind", "")) == "action" and str(row.get("intent", "")) == shown_intent:
+			_on_palm_menu_action(StringName(token["event"]), shown_intent, str(token["component_id"]))
 			return true
 	return false
 
@@ -1022,6 +1168,8 @@ func _on_palm_menu_action(
 		"action": action,
 		"value": value,
 	})
+	if bool(entry.get("menu", false)):
+		_record_menu_ack(component_id, event_name, spec)
 
 
 func _update_lamp(entry: Dictionary) -> void:

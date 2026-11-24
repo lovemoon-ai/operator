@@ -10,8 +10,8 @@ use tokio::sync::watch;
 use teleop_protocol::{AdapterToBridge, BridgeToAdapter};
 pub use teleop_protocol::{
     Blueprint, BlueprintComponent, BlueprintEvent, BlueprintState, BlueprintTransform,
-    DeviceDescriptor, BLUEPRINT_CAPABILITY, BLUEPRINT_SPEC_HASH_CAPABILITY, SPEC_SHA256,
-    SPEC_VERSION,
+    DeviceDescriptor, BLUEPRINT_CAPABILITY, BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY,
+    BLUEPRINT_HAND_OPS_CAPABILITY, BLUEPRINT_SPEC_HASH_CAPABILITY, SPEC_SHA256, SPEC_VERSION,
 };
 
 #[derive(Debug, Error)]
@@ -256,7 +256,10 @@ mod session;
 mod session_config;
 pub use session::{timeout_duration, SessionError, SessionResult, XrSession};
 pub use session_config::BridgeConfig;
-pub use teleop_protocol::{CaptureStreamsConfig, StreamsControl, StreamsStatus, XrStateFrame};
+pub use teleop_protocol::{
+    CaptureStreamsConfig, StreamsControl, StreamsStatus, UiCapture, UiCaptureSide, XrStateFrame,
+    XR_STATE_UI_CAPTURE_CAPABILITY,
+};
 #[doc(hidden)]
 pub use xr_bridge::config as bridge_config;
 pub use xr_bridge::config::{VideoConfig, VideoFeedConfig};

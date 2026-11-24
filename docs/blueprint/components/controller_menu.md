@@ -1,8 +1,12 @@
 # `controller_menu`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Compatibility declaration; contributes rows to the system menu.
+
+`detail` keeps its original meaning: the detail text shown at the
+bottom of the menu. The optional `text` / `title` bindings,
+`order` and `ack_*` bindings behave as on `menu_item`.
 
 | Attribute | Value |
 |---|---|
@@ -136,6 +140,12 @@ BlueprintComponent.controller_menu(
     detail_binding=None,
     properties=None,
     user_overridable=None,
+    text_binding=None,
+    title_binding=None,
+    order=None,
+    ack_sequence_binding=None,
+    ack_result_binding=None,
+    ack_text_binding=None,
 )
 ```
 
@@ -156,8 +166,8 @@ pub struct BlueprintComponent {
     pub bindings: HashMap<String, String>,  // binding name -> state key
     pub user_overridable: bool,             // default true
 }
-// controller_menu properties: visible, settings_label, title, action, locked_text, unlocked_text, unavailable_text, secondary_action, secondary_text, item_key, secondary_item_key
-// controller_menu bindings:   visible, value, available, secondary_available, detail
+// controller_menu properties: visible, settings_label, title, action, locked_text, unlocked_text, unavailable_text, secondary_action, secondary_text, item_key, secondary_item_key, order
+// controller_menu bindings:   visible, value, available, secondary_available, detail, text, title, ack_sequence, ack_result, ack_text
 ```
 
 ### C++
@@ -184,14 +194,20 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
     "secondary_action": "",             // string
     "secondary_text": "",               // string
     "item_key": "",                     // string
-    "secondary_item_key": ""            // string
+    "secondary_item_key": "",           // string
+    "order": 0                          // integer
   },
   "bindings": {
     "visible": "<state key>",              // optional, boolean
     "value": "<state key>",                // required, boolean
     "available": "<state key>",            // optional, boolean
     "secondary_available": "<state key>",  // optional, boolean
-    "detail": "<state key>"                // optional, string
+    "detail": "<state key>",               // optional, string
+    "text": "<state key>",                 // optional, string
+    "title": "<state key>",                // optional, string
+    "ack_sequence": "<state key>",         // optional, integer
+    "ack_result": "<state key>",           // optional, string
+    "ack_text": "<state key>"              // optional, string
   },
   "user_overridable": true
 }
@@ -212,6 +228,7 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | secondary_text | string | default "" |  |
 | item_key | string | default "" |  |
 | secondary_item_key | string | default "" |  |
+| order | integer | default 0 | -100 … 100 |
 
 ## State bindings
 
@@ -222,6 +239,11 @@ uint64_t update_values_json(std::string_view values_json, uint64_t timestamp_ns)
 | available | boolean | optional |  |
 | secondary_available | boolean | optional |  |
 | detail | string | optional |  |
+| text | string | optional |  |
+| title | string | optional |  |
+| ack_sequence | integer | optional | ≥ 0 |
+| ack_result | string | optional | one of , accepted, rejected, deferred |
+| ack_text | string | optional |  |
 
 ## Events
 

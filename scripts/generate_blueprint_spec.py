@@ -80,6 +80,7 @@ PRIMITIVE_KEYS = {
     "binding_groups",
     "constraints",
     "events",
+    "peer_capability",
 }
 CONSTRAINT_KEYS = {"at_least_one_complete_binding_group", "atomic_binding_groups"}
 EVENT_KEYS = {"action_property", "value_type"}
@@ -352,6 +353,14 @@ def load_spec() -> dict:
         if not isinstance(primitive.get("user_visibility_override"), bool):
             raise ValueError(
                 f"primitive {name!r} must declare user_visibility_override as boolean"
+            )
+        peer_capability = primitive.get("peer_capability")
+        if peer_capability is not None and (
+            not isinstance(peer_capability, str)
+            or re.fullmatch(r"[a-z][a-z0-9_]*_v[0-9]+", peer_capability) is None
+        ):
+            raise ValueError(
+                f"primitive {name!r} peer_capability must be a versioned capability name"
             )
         value = dict(primitive)
         value["properties"] = {**common_properties, **primitive.get("properties", {})}

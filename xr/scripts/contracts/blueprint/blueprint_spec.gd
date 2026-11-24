@@ -2,13 +2,13 @@ class_name BlueprintPrimitiveSpec
 extends RefCounted
 
 ## Generated from specs/blueprint/v1.json. Do not edit.
-const SPEC_SHA256 := "bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
+const SPEC_SHA256 := "b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8"
 const SPEC_VERSION := 1
 const BLUEPRINT_SCHEMA := "operator.blueprint.v1"
 const STATE_SCHEMA := "operator.blueprint_state.v1"
 const EVENT_SCHEMA := "operator.blueprint_event.v1"
 const CAPABILITY := "blueprint_v1"
-const SPEC_CAPABILITY := "blueprint_v1@sha256:bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985"
+const SPEC_CAPABILITY := "blueprint_v1@sha256:b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8"
 const SPEC_HASH_CAPABILITY := "blueprint_spec_sha256"
 const BLUEPRINT_COMMAND := "Blueprint"
 const STATE_COMMAND := "BlueprintState"
@@ -449,6 +449,154 @@ const PRIMITIVES := {
 			"atomic_binding_groups": true,
 		},
 		"events": {},
+		"peer_capability": "blueprint_audio_cue_v1",
+	},
+	"text_input": {
+		"host": "system_menu",
+		"implementation": "text_input",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": true,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"title": {
+				"type": "string",
+				"required": true,
+			},
+			"action": {
+				"type": "string",
+				"required": true,
+			},
+			"item_key": {
+				"type": "string",
+				"default": "",
+			},
+			"placeholder": {
+				"type": "string",
+				"default": "",
+			},
+			"max_length": {
+				"type": "integer",
+				"default": 200,
+				"minimum": 1,
+				"maximum": 4000,
+			},
+			"submit_text": {
+				"type": "string",
+				"default": "Send",
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"value": {
+				"type": "string",
+				"required": true,
+			},
+			"available": {
+				"type": "boolean",
+				"required": false,
+			},
+		},
+		"events": {
+			"action": {
+				"action_property": "action",
+				"value_type": "string",
+			},
+		},
+		"peer_capability": "blueprint_text_input_v1",
+	},
+	"choice_dialog": {
+		"host": "node3d",
+		"implementation": "choice_dialog",
+		"singleton": true,
+		"default_anchor": "head",
+		"anchors": [
+			"head",
+		],
+		"user_visibility_override": false,
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": false,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"title": {
+				"type": "string",
+				"default": "Choose a result",
+			},
+			"text": {
+				"type": "string",
+				"default": "",
+			},
+			"action": {
+				"type": "string",
+				"required": true,
+			},
+			"choices": {
+				"type": "string_array",
+				"default": [],
+				"max_length": 3,
+			},
+			"button_labels": {
+				"type": "string_array",
+				"default": [],
+				"max_length": 3,
+			},
+			"ack_timeout_s": {
+				"type": "number",
+				"default": 10.0,
+				"minimum": 1,
+				"maximum": 30,
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"request_id": {
+				"type": "string",
+				"required": true,
+			},
+			"available": {
+				"type": "boolean",
+				"required": false,
+			},
+			"acknowledged_request": {
+				"type": "string",
+				"required": false,
+			},
+			"message": {
+				"type": "string",
+				"required": false,
+			},
+		},
+		"events": {
+			"action": {
+				"action_property": "action",
+				"value_type": "string",
+			},
+		},
 	},
 	"controller_haptic": {
 		"host": "node3d",
@@ -459,6 +607,7 @@ const PRIMITIVES := {
 			"world",
 		],
 		"user_visibility_override": false,
+		"peer_capability": "blueprint_controller_haptic_v1",
 		"properties": {
 			"visible": {
 				"type": "boolean",
@@ -1026,6 +1175,12 @@ const PRIMITIVES := {
 				"type": "string",
 				"default": "Unavailable",
 			},
+			"order": {
+				"type": "integer",
+				"default": 0,
+				"minimum": -100,
+				"maximum": 100,
+			},
 		},
 		"bindings": {
 			"visible": {
@@ -1038,6 +1193,37 @@ const PRIMITIVES := {
 			},
 			"available": {
 				"type": "boolean",
+				"required": false,
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"title": {
+				"type": "string",
+				"required": false,
+			},
+			"detail": {
+				"type": "string",
+				"required": false,
+			},
+			"ack_sequence": {
+				"type": "integer",
+				"required": false,
+				"minimum": 0,
+			},
+			"ack_result": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"accepted",
+					"rejected",
+					"deferred",
+				],
+			},
+			"ack_text": {
+				"type": "string",
 				"required": false,
 			},
 		},
@@ -1048,15 +1234,16 @@ const PRIMITIVES := {
 			},
 		},
 	},
-	"text_input": {
+	"menu_action": {
 		"host": "system_menu",
-		"implementation": "text_input",
+		"implementation": "menu_action",
 		"singleton": false,
 		"default_anchor": "world",
 		"anchors": [
 			"world",
 		],
-		"user_visibility_override": true,
+		"user_visibility_override": false,
+		"peer_capability": "blueprint_hand_ops_v1",
 		"properties": {
 			"visible": {
 				"type": "boolean",
@@ -1066,31 +1253,40 @@ const PRIMITIVES := {
 				"type": "string",
 				"default": "",
 			},
-			"title": {
-				"type": "string",
-				"required": true,
-			},
 			"action": {
 				"type": "string",
 				"required": true,
 			},
+			"text": {
+				"type": "string",
+				"default": "",
+			},
+			"detail": {
+				"type": "string",
+				"default": "",
+			},
+			"unavailable_text": {
+				"type": "string",
+				"default": "",
+			},
+			"style": {
+				"type": "string",
+				"default": "normal",
+				"enum": [
+					"normal",
+					"primary",
+					"danger",
+				],
+			},
+			"order": {
+				"type": "integer",
+				"default": 0,
+				"minimum": -100,
+				"maximum": 100,
+			},
 			"item_key": {
 				"type": "string",
 				"default": "",
-			},
-			"placeholder": {
-				"type": "string",
-				"default": "",
-			},
-			"max_length": {
-				"type": "integer",
-				"default": 200,
-				"minimum": 1,
-				"maximum": 4000,
-			},
-			"submit_text": {
-				"type": "string",
-				"default": "Send",
 			},
 		},
 		"bindings": {
@@ -1098,12 +1294,43 @@ const PRIMITIVES := {
 				"type": "boolean",
 				"required": false,
 			},
-			"value": {
+			"text": {
 				"type": "string",
-				"required": true,
+				"required": false,
+			},
+			"detail": {
+				"type": "string",
+				"required": false,
 			},
 			"available": {
 				"type": "boolean",
+				"required": false,
+			},
+			"highlight": {
+				"type": "boolean",
+				"required": false,
+			},
+			"intent": {
+				"type": "string",
+				"required": false,
+			},
+			"ack_sequence": {
+				"type": "integer",
+				"required": false,
+				"minimum": 0,
+			},
+			"ack_result": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"accepted",
+					"rejected",
+					"deferred",
+				],
+			},
+			"ack_text": {
+				"type": "string",
 				"required": false,
 			},
 		},
@@ -1164,6 +1391,12 @@ const PRIMITIVES := {
 				"type": "string",
 				"default": "Unavailable",
 			},
+			"order": {
+				"type": "integer",
+				"default": 0,
+				"minimum": -100,
+				"maximum": 100,
+			},
 		},
 		"bindings": {
 			"visible": {
@@ -1180,6 +1413,33 @@ const PRIMITIVES := {
 			},
 			"available": {
 				"type": "boolean",
+				"required": false,
+			},
+			"title": {
+				"type": "string",
+				"required": false,
+			},
+			"detail": {
+				"type": "string",
+				"required": false,
+			},
+			"ack_sequence": {
+				"type": "integer",
+				"required": false,
+				"minimum": 0,
+			},
+			"ack_result": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"accepted",
+					"rejected",
+					"deferred",
+				],
+			},
+			"ack_text": {
+				"type": "string",
 				"required": false,
 			},
 		},
@@ -1244,6 +1504,12 @@ const PRIMITIVES := {
 				"type": "string",
 				"default": "",
 			},
+			"order": {
+				"type": "integer",
+				"default": 0,
+				"minimum": -100,
+				"maximum": 100,
+			},
 		},
 		"bindings": {
 			"visible": {
@@ -1263,6 +1529,33 @@ const PRIMITIVES := {
 				"required": false,
 			},
 			"detail": {
+				"type": "string",
+				"required": false,
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"title": {
+				"type": "string",
+				"required": false,
+			},
+			"ack_sequence": {
+				"type": "integer",
+				"required": false,
+				"minimum": 0,
+			},
+			"ack_result": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"accepted",
+					"rejected",
+					"deferred",
+				],
+			},
+			"ack_text": {
 				"type": "string",
 				"required": false,
 			},
@@ -1397,6 +1690,12 @@ const PRIMITIVES := {
 				"type": "string",
 				"default": "Unavailable",
 			},
+			"order": {
+				"type": "integer",
+				"default": 0,
+				"minimum": -100,
+				"maximum": 100,
+			},
 		},
 		"bindings": {
 			"visible": {
@@ -1411,6 +1710,37 @@ const PRIMITIVES := {
 				"type": "boolean",
 				"required": false,
 			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"title": {
+				"type": "string",
+				"required": false,
+			},
+			"detail": {
+				"type": "string",
+				"required": false,
+			},
+			"ack_sequence": {
+				"type": "integer",
+				"required": false,
+				"minimum": 0,
+			},
+			"ack_result": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"accepted",
+					"rejected",
+					"deferred",
+				],
+			},
+			"ack_text": {
+				"type": "string",
+				"required": false,
+			},
 		},
 		"events": {
 			"action": {
@@ -1418,6 +1748,209 @@ const PRIMITIVES := {
 				"value_type": "boolean",
 			},
 		},
+	},
+	"countdown": {
+		"host": "node3d",
+		"implementation": "countdown",
+		"singleton": true,
+		"default_anchor": "head",
+		"anchors": [
+			"head",
+		],
+		"user_visibility_override": false,
+		"peer_capability": "blueprint_hand_ops_v1",
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"stale_after_ms": {
+				"type": "number",
+				"default": 500,
+				"minimum": 100,
+				"maximum": 5000,
+			},
+			"outcome_ms": {
+				"type": "number",
+				"default": 1200,
+				"minimum": 0,
+				"maximum": 3000,
+			},
+			"text": {
+				"type": "string",
+				"default": "",
+			},
+			"cancel_hint": {
+				"type": "string",
+				"default": "",
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"active": {
+				"type": "boolean",
+				"required": true,
+			},
+			"remaining_ms": {
+				"type": "number",
+				"required": true,
+				"minimum": 0,
+				"maximum": 60000,
+			},
+			"total_ms": {
+				"type": "number",
+				"required": false,
+				"minimum": 0,
+				"maximum": 60000,
+			},
+			"sample": {
+				"type": "integer",
+				"minimum": 0,
+				"required": true,
+				"semantics": "refresh_token",
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"cancel_hint": {
+				"type": "string",
+				"required": false,
+			},
+			"outcome": {
+				"type": "string",
+				"required": false,
+				"enum": [
+					"",
+					"started",
+					"cancelled",
+				],
+			},
+			"outcome_text": {
+				"type": "string",
+				"required": false,
+			},
+		},
+		"events": {},
+	},
+	"hand_joystick": {
+		"host": "node3d",
+		"implementation": "hand_joystick",
+		"singleton": false,
+		"default_anchor": "world",
+		"anchors": [
+			"world",
+		],
+		"user_visibility_override": true,
+		"peer_capability": "blueprint_hand_ops_v1",
+		"properties": {
+			"visible": {
+				"type": "boolean",
+				"default": true,
+			},
+			"settings_label": {
+				"type": "string",
+				"default": "",
+			},
+			"side": {
+				"type": "string",
+				"required": true,
+				"enum": [
+					"left",
+					"right",
+				],
+			},
+			"mode": {
+				"type": "string",
+				"default": "planar",
+				"enum": [
+					"planar",
+					"lateral",
+				],
+			},
+			"dead_zone_m": {
+				"type": "number",
+				"default": 0.02,
+				"minimum": 0,
+				"maximum": 0.1,
+			},
+			"saturation_m": {
+				"type": "number",
+				"default": 0.1,
+				"minimum": 0.02,
+				"maximum": 0.3,
+			},
+			"stale_after_ms": {
+				"type": "number",
+				"default": 300,
+				"minimum": 50,
+				"maximum": 2000,
+			},
+			"color": {
+				"type": "color",
+				"default": "#4fc3f7",
+			},
+		},
+		"bindings": {
+			"visible": {
+				"type": "boolean",
+				"required": false,
+			},
+			"active": {
+				"type": "boolean",
+				"required": true,
+			},
+			"origin": {
+				"type": "number_array",
+				"length": 3,
+				"required": true,
+			},
+			"frame": {
+				"type": "number_array",
+				"length": 4,
+				"required": true,
+			},
+			"displacement": {
+				"type": "number_array",
+				"length": 3,
+				"required": false,
+			},
+			"axes": {
+				"type": "number_array",
+				"length": 2,
+				"required": true,
+			},
+			"dead_zone_m": {
+				"type": "number",
+				"required": false,
+				"minimum": 0,
+				"maximum": 0.1,
+			},
+			"saturation_m": {
+				"type": "number",
+				"required": false,
+				"minimum": 0.02,
+				"maximum": 0.3,
+			},
+			"text": {
+				"type": "string",
+				"required": false,
+			},
+			"sample": {
+				"type": "integer",
+				"minimum": 0,
+				"required": true,
+				"semantics": "refresh_token",
+			},
+		},
+		"events": {},
 	},
 	"fingertip_tactile": {
 		"host": "node3d",
@@ -1707,85 +2240,5 @@ const PRIMITIVES := {
 			},
 		},
 		"events": {},
-	},
-	"choice_dialog": {
-		"host": "node3d",
-		"implementation": "choice_dialog",
-		"singleton": true,
-		"default_anchor": "head",
-		"anchors": [
-			"head",
-		],
-		"user_visibility_override": false,
-		"properties": {
-			"visible": {
-				"type": "boolean",
-				"default": false,
-			},
-			"settings_label": {
-				"type": "string",
-				"default": "",
-			},
-			"title": {
-				"type": "string",
-				"default": "Choose a result",
-			},
-			"text": {
-				"type": "string",
-				"default": "",
-			},
-			"action": {
-				"type": "string",
-				"required": true,
-			},
-			"choices": {
-				"type": "string_array",
-				"default": [],
-				"max_length": 3,
-			},
-			"button_labels": {
-				"type": "string_array",
-				"default": [],
-				"max_length": 3,
-			},
-			"ack_timeout_s": {
-				"type": "number",
-				"default": 10.0,
-				"minimum": 1,
-				"maximum": 30,
-			},
-		},
-		"bindings": {
-			"visible": {
-				"type": "boolean",
-				"required": false,
-			},
-			"text": {
-				"type": "string",
-				"required": false,
-			},
-			"request_id": {
-				"type": "string",
-				"required": true,
-			},
-			"available": {
-				"type": "boolean",
-				"required": false,
-			},
-			"acknowledged_request": {
-				"type": "string",
-				"required": false,
-			},
-			"message": {
-				"type": "string",
-				"required": false,
-			},
-		},
-		"events": {
-			"action": {
-				"action_property": "action",
-				"value_type": "string",
-			},
-		},
 	},
 }

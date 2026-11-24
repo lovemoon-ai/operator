@@ -221,6 +221,50 @@ class NativeLifecycleTests(unittest.TestCase):
             session.blueprint.clear()
 
     @pytest.mark.fake_headset
+    def test_hand_ops_real_hello_projection_preserves_shared_keys(self):
+        # Host wire coverage only, never a replacement for physical acceptance.
+        config = _config()
+        with XrSession(config) as session:
+            ack = dict(ack_sequence_binding="ui.ack.sequence", ack_result_binding="ui.ack.result")
+            declaration = Blueprint("hand_ops.compat", (
+                BlueprintComponent.menu_action("stop", action="stop", style="danger",
+                                               intent_binding="stop.intent", **ack),
+                BlueprintComponent.countdown(active_binding="cd.active",
+                                             remaining_ms_binding="cd.remaining_ms",
+                                             sample_binding="cd.sample", text_binding="message"),
+                BlueprintComponent.menu_item("rec", title="Record", action="rec",
+                                             value_binding="rec.on", **ack),
+                BlueprintComponent.label("label", text_binding="message"),
+            ))
+            values = {"stop.intent": "stop", "cd.active": True, "cd.remaining_ms": 900,
+                      "cd.sample": 1, "message": "3", "rec.on": False,
+                      "ui.ack.sequence": 0, "ui.ack.result": ""}
+            for capabilities in (["xr_state_v1", "blueprint_v1"],
+                    ["xr_state_v1", "blueprint_v1", "blueprint_hand_ops_v1"]):
+                session.blueprint.set_blueprint(declaration)
+                session.blueprint.update(values)
+                peer, _ = _connect_fake_headset(config.pose_port, capabilities)
+                try:
+                    capable = "blueprint_hand_ops_v1" in capabilities
+                    wire = json.loads(_recv_named(peer, "Blueprint"))
+                    self.assertEqual([c["id"] for c in wire["components"]],
+                                     ["stop", "countdown", "rec", "label"] if capable
+                                     else ["rec", "label"])
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    for key in ("stop.intent", "cd.active", "cd.remaining_ms", "cd.sample"):
+                        self.assertEqual(key in state["values"], capable, key)
+                    for key in ("message", "ui.ack.sequence", "ui.ack.result", "rec.on"):
+                        self.assertIn(key, state["values"])
+                    session.blueprint.update({"cd.sample": 2, "ui.ack.sequence": 5})
+                    state = json.loads(_recv_named(peer, "BlueprintState"))
+                    self.assertEqual("cd.sample" in state["values"], capable)
+                    self.assertEqual(state["values"]["ui.ack.sequence"], 5)
+                finally:
+                    peer.close()
+                self.assertTrue(_wait_until(lambda: not session.stats().connected))
+            session.blueprint.clear()
+
+    @pytest.mark.fake_headset
     def test_real_hello_capabilities_clear_on_disconnect_replace_and_restart(self):
         # Host wire conformance only; this socket does not establish XR coverage.
         config = _config()

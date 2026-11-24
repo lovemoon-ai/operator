@@ -319,11 +319,91 @@ dynamic props without inventing dummy joints or shipping executable scenes.
 
 ## Version 1 Primitives
 
-The canonical spec currently defines `audio_cue`, `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_select`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
-`fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
+The canonical spec currently defines `audio_cue`, `controller_haptic`, `controller_model`, `hand_model`, `robot_model`, `ground_grid`, `model_lighting`, `label`, `status_lamp`, `path`, `marker`, `menu_item`, `menu_action`, `menu_select`, `text_input`, `palm_menu`, `controller_menu`, `input_binding`,
+`countdown`, `hand_joystick`, `fingertip_tactile`, `video_panel`, `controller_help`, `control_frame`,
 `operation_trajectory`, and `dense_map`. Consult `specs/blueprint/v1.json` for the authoritative
 property, binding, anchor, event, and constraint definitions; prose documents
 must not duplicate those tables as normative definitions.
+
+### Peer capability gating
+
+A primitive may declare an optional `peer_capability` in the spec
+(`controller_haptic` → `blueprint_controller_haptic_v1`; `countdown`,
+`menu_action`, `hand_joystick` → `blueprint_hand_ops_v1`). The headset
+advertises the capabilities it implements in `Hello.capabilities`. Per
+connection, `xr-bridge` removes every component whose primitive's capability
+the current peer did not advertise from the initial and every later outgoing
+Blueprint, and drops from each outgoing `BlueprintState` the keys bound **only**
+by removed components; keys shared with any retained component stay
+(`Blueprint::retain_peer_supported` / `peer_unsupported_state_keys` in
+`teleop-protocol`). A new gated primitive needs only the spec field, no bridge
+change. Hosts decide which path to use from the actual peer Hello exposed as
+`SessionStats.peer_capabilities` (Rust/Python; C++ session stats JSON).
+Local validation, the spec hash and `Blueprint::retain_supported` only describe
+this SDK build and are never a peer-support query.
+
+## Bare-hand operation: countdown, menu_action, hand_joystick, menu ack, peer capability gating
+
+These additions let an operator run data collection with bare hands. The spec
+and the generated reference (`docs/blueprint/components/{countdown,menu_action,hand_joystick}.md`)
+are normative for fields; the behaviour below is the runtime contract.
+
+- **Gating.** All three primitives require `blueprint_hand_ops_v1` (see above):
+  old APKs never receive them. The optional `order`, `text`/`title`/`detail`
+  and `ack_*` additions on `menu_item`, `palm_menu`, `controller_menu` and
+  `menu_select` are plain v1 growth: old APKs drop them and show static text
+  without acknowledgement feedback. Hosts without the capability must keep the
+  controller path and must not depend on a bare-hand STOP row; the physical
+  e-stop and controllers remain independent channels.
+- **`menu_action`.** A momentary `system_menu` row, shown in both the palm menu
+  (index-finger touch) and the controller menu (ray). Each press emits one
+  `BlueprintEvent` whose string `value` is the `intent` binding shown at press
+  time (`""` when unbound). Controller presses retain a snapshot of the row
+  until release, so a host update cannot change the intent/value of a held
+  press; hosts must reject a stale intent rather than perform
+  the opposite action (a STOP handler may ignore it). No event is sent while the
+  row is unavailable, hidden, within the re-layout lock, suspended or across a
+  connection change. `timestamp_ns` is headset `godot_ticks_ns`, the domain of
+  `xr_state.timestamp_ns`. `style` is `normal`/`primary`/`danger`; the first
+  visible danger row is pinned full-width at a fixed position above the robot
+  rows, which are ordered by `(order, declaration order)` in a two-column grid.
+  Rows whose position changed are locked briefly after a layout change; the
+  pinned danger row never is. Panel resizing applies the corresponding anchor
+  translation immediately, keeping the danger row fixed while the tracking
+  pose continues to follow the palm/controller smoothly.
+- **Acknowledgement.** Every `system_menu` row may bind `ack_sequence`,
+  `ack_result` (`accepted`/`rejected`/`deferred`) and `ack_text`. A row shows
+  feedback only when `ack_sequence` equals the `BlueprintEvent.sequence` that
+  row last emitted, so rows may share one key set (recommended
+  `ui.ack.sequence`/`ui.ack.result`/`ui.ack.text`). Hosts publish the ack in the
+  same snapshot as the state change it causes; `deferred` means a longer flow
+  (e.g. a countdown) took over. Disconnect, Blueprint replacement and
+  suspension clear pending acks. `input_binding` keeps its own
+  `acknowledged_request` protocol.
+- **`countdown`.** Singleton, head-locked, above the system menu, no input
+  capture and no events. The host owns the deadline on its own clock and, while
+  `active`, publishes `remaining_ms` with a new `sample` token at ≥10 Hz; the
+  headset extrapolates from each sample's receipt time and holds at 0 until
+  `active=false`. It never acts on reaching 0. It hides in the same frame when
+  inactive, stale beyond `stale_after_ms`, invalid, hidden, suspended,
+  disconnected or replaced. Samples received while hidden/suspended are
+  consumed without display; resuming waits for a sample received after resume,
+  so cached state cannot acquire a new receipt time. An `outcome`
+  (`started`/`cancelled`) arriving with
+  `active=false` and a new sample briefly shows `outcome_text`. This is a
+  bounded exception to "no robot messages in a head-locked HUD".
+- **`hand_joystick`.** Render-only feedback for a host-computed fist joystick.
+  `origin`, `displacement` and `frame` are in the `xr_state.hands` space
+  (metres, Y up) and the component transform stays identity; `axes` is the
+  host's normalized `[right, forward]` output. Fist detection, origin, dead zone
+  and saturation are host-owned; the headset infers nothing from hand joints.
+  It hides when inactive, stale beyond `stale_after_ms`, invalid, after an
+  origin/reference-space change until a newer sample, when suspended or
+  disconnected.
+- **UI capture.** New APKs also report which hands the menu is using in
+  `xr_state.ui_capture` (capability `xr_state_ui_capture_v1`; see
+  [wire protocol](wire-protocol.md)) so hosts can freeze arm following or trim
+  recordings to before the menu appeared.
 
 ## Host-triggered Controller Feedback
 
@@ -348,12 +428,10 @@ The APK advertises `blueprint_controller_haptic_v1` alongside
 `blueprint_pause_ghost_v1`. The bridge exposes the actual connected Hello via
 `SessionStats.peer_capabilities` in Rust and Python (and session stats JSON in
 C++). Offline/replaced/restarted connections cannot inherit an earlier peer's
-capabilities. The bridge gates initial and subsequent outgoing Blueprint/state
-messages per connection: peers lacking the dedicated haptic capability receive
-other components plus all shared state keys, with only haptics and their
-exclusive keys removed. `text_input` uses the same per-connection projection
-with `blueprint_text_input_v1` (`CAPABILITY_GATED_COMPONENTS` in
-`rust/crates/xr-bridge/src/pose_server.rs`). The Session-to-Runtime boundary retains the original
+capabilities. The bridge applies the generic spec-driven
+[peer capability gating](#peer-capability-gating) per connection: peers lacking
+`blueprint_controller_haptic_v1` receive other components plus all shared state
+keys, with only haptics and their exclusive keys removed. The Session-to-Runtime boundary retains the original
 validated declaration so two parsing passes do not lose unknown-only key
 metadata. Spec hash differences remain diagnostic; local `retain_supported`
 is never a peer-support query. Pause ghosts and legacy line selection remain

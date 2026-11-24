@@ -25,6 +25,24 @@ BLUEPRINT_STATE_SCHEMA = WIRE["state_schema"]
 BLUEPRINT_EVENT_SCHEMA = WIRE["event_schema"]
 SUPPORTED_PRIMITIVES = frozenset(PRIMITIVES)
 _TRANSFORM_SPEC = SPEC["transform"]
+#: Hello capability of a headset that renders ``controller_haptic``.
+BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY = str(
+    PRIMITIVES["controller_haptic"]["peer_capability"]
+)
+#: Hello capability of a headset that implements the bare-hand operation
+#: primitives ``countdown``, ``menu_action`` and ``hand_joystick``. Check it in
+#: ``XrSession.stats().peer_capabilities``.
+BLUEPRINT_HAND_OPS_CAPABILITY = str(PRIMITIVES["menu_action"]["peer_capability"])
+
+
+def primitive_peer_capability(component_type: str) -> str | None:
+    """Hello capability a connected headset needs to receive ``component_type``.
+
+    ``None`` means every ``blueprint_v1`` headset receives it. The bridge strips
+    components whose capability the current peer did not advertise.
+    """
+    value = PRIMITIVES[component_type].get("peer_capability")
+    return None if value is None else str(value)
 
 
 def _primitive_default_anchor(component_type: str) -> str:
@@ -62,6 +80,8 @@ _DENSE_MAP_DEFAULT_DISPLAY = str(_primitive_property_default("dense_map", "displ
 # for unknown values; authoring helpers reject them early.
 _MARKER_SHAPES = ("sphere", "ring", "arrow", "pin")
 _DENSE_MAP_DISPLAYS = ("world", "minimap")
+_MENU_ACTION_STYLES = tuple(PRIMITIVES["menu_action"]["properties"]["style"]["enum"])
+_HAND_JOYSTICK_MODES = tuple(PRIMITIVES["hand_joystick"]["properties"]["mode"]["enum"])
 
 
 def _default_position() -> tuple[float, float, float]:
@@ -197,7 +217,7 @@ def _menu_contracts(component):
             continue
         kind = _menu_kind(primitive, event)
         contract = dict(
-            action=action, title=properties["title"], kind=kind,
+            action=action, title=properties.get("title", ""), kind=kind,
             off=properties["secondary_text"] if secondary else properties.get("locked_text"),
             on=properties["secondary_text"] if secondary else properties.get("unlocked_text"),
             unavailable=properties["secondary_text"] if secondary else properties.get("unavailable_text"),
@@ -218,9 +238,27 @@ def _menu_contracts(component):
 
 def _menu_kind(primitive: Mapping[str, Any], event: str) -> str:
     """toggle (boolean event), select (bound options) or text (free string)."""
+    if primitive["implementation"] == "menu_action":
+        return "action"
     if "options" in primitive["bindings"]:
         return "select"
     return "text" if primitive["events"][event]["value_type"] == "string" else "toggle"
+
+
+def _menu_row_extras(
+    properties: dict[str, Any], bindings: dict[str, str], *, order: int | None,
+    **optional_bindings: str | None,
+) -> None:
+    """Add the optional system-menu ``order`` property and row bindings.
+
+    ``order`` is only written when given so existing declarations serialize
+    exactly as before.
+    """
+    if order is not None:
+        properties["order"] = order
+    for name, binding in optional_bindings.items():
+        if binding:
+            bindings[name] = binding
 
 
 def _required_wire_integer(name: str, value: Any, *, positive: bool) -> int:
@@ -552,9 +590,10 @@ class BlueprintComponent:
 
         Gate on the real connected peer's blueprint_controller_haptic_v1 Hello
         capability (XrSession.stats().peer_capabilities), never retain_supported
-        or spec hash. This bridge also strips haptics and their exclusive state
-        keys per connection when that capability is absent, preserving shared
-        keys and other components. Unknown components are ignored by consumers;
+        or spec hash. The bridge strips components whose primitive declares a
+        ``peer_capability`` the connected headset did not advertise, together
+        with their exclusive state keys, preserving shared keys and other
+        components. Unknown components are ignored by consumers;
         keep other Blueprint components and legacy pause-ghost lines active.
         Robot matching, resume, deadman and safety remain host-owned.
         """
@@ -830,11 +869,28 @@ class BlueprintComponent:
         item_key: str = "", locked_text: str = "Enable", unlocked_text: str = "Disable",
         unavailable_text: str = "Unavailable", user_overridable: bool | None = None,
         properties: Mapping[str, Any] | None = None,
+        text_binding: str | None = None, title_binding: str | None = None,
+        detail_binding: str | None = None, order: int | None = None,
+        ack_sequence_binding: str | None = None, ack_result_binding: str | None = None,
+        ack_text_binding: str | None = None,
     ) -> "BlueprintComponent":
-        """Contribute one item to the system-owned hand/controller menu.
+        """Contribute one on/off row to the system-owned hand/controller menu.
+
+        The row shows ``title`` and ``locked_text`` / ``unlocked_text`` for the
+        bound boolean ``value``; selecting it emits ``action`` with the toggled
+        value (a boolean). The headset never changes ``value`` itself.
 
         Optional item_key explicitly merges identical declarations in this
         Blueprint. The first declaration owns the emitted event identity.
+
+        Optional text bindings: a bound ``text`` replaces the locked/unlocked
+        status text (``unavailable_text`` still applies when unavailable),
+        ``title`` replaces the static title, and ``detail`` adds a small
+        second line. ``order`` (-100..100, default 0) sorts robot rows by
+        ``(order, declaration order)``. The ``ack_*`` bindings show the host's
+        result for this row's own event; the rule is described on
+        ``menu_action``. Headsets without these optional fields drop them and
+        show the static text without acknowledgement feedback.
         """
         bindings = {"value": value_binding}
         if available_binding:
@@ -845,6 +901,10 @@ class BlueprintComponent:
         component_properties.update(title=title, action=action,
             item_key=item_key, locked_text=locked_text, unlocked_text=unlocked_text,
             unavailable_text=unavailable_text)
+        _menu_row_extras(component_properties, bindings, order=order,
+            text=text_binding, title=title_binding, detail=detail_binding,
+            ack_sequence=ack_sequence_binding, ack_result=ack_result_binding,
+            ack_text=ack_text_binding)
         return cls(id=id, type="menu_item", properties=component_properties,
                    bindings=bindings, user_overridable=user_overridable)
 
@@ -909,6 +969,88 @@ class BlueprintComponent:
                       "acknowledged_request": acknowledged_request_binding, "message": message_binding})
 
     @classmethod
+    def menu_action(
+        cls, id: str, *, action: str, text: str = "", detail: str = "",
+        unavailable_text: str = "", style: str = "normal", order: int = 0,
+        item_key: str = "",
+        text_binding: str | None = None, detail_binding: str | None = None,
+        available_binding: str | None = None, visible_binding: str | None = None,
+        highlight_binding: str | None = None, intent_binding: str | None = None,
+        ack_sequence_binding: str | None = None, ack_result_binding: str | None = None,
+        ack_text_binding: str | None = None,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Momentary button row in the system-owned hand/controller menu.
+
+        Use it for actions without an on/off value: STOP, start/stop
+        recording, mark success/failure, switch mode. The row appears in both
+        the bare-hand palm menu (right index finger poke) and the controller
+        menu (Menu button + right ray). ``text`` / ``detail`` are the static
+        main and second-line texts; bound ``text`` / ``detail`` replace them.
+        ``available`` (default true) greys the row out and blocks presses;
+        ``unavailable_text`` then replaces the main text when non-empty.
+        ``highlight`` draws an emphasized (breathing outline) state, e.g.
+        "recording". Not hideable from headset settings.
+
+        ``style`` is ``normal``, ``primary`` (blue) or ``danger`` (red). The
+        first visible ``danger`` row is pinned full-width at the top of the
+        robot section at a fixed position, so a STOP button never moves; other
+        rows are sorted by ``(order, declaration order)`` (``order``
+        -100..100) in a two-column grid. Keep to one danger row and at most
+        six other rows to avoid paging.
+
+        Each press emits one ``BlueprintEvent`` with ``action`` and ``value`` =
+        the ``intent`` string the headset was showing at press time (``""``
+        when unbound). A controller trigger pins that row's intent and value
+        when pressed; releasing it never adopts a host update received while
+        it was held. A changed intent is rejected locally. The host must check
+        the event against its current state and
+        reject a stale intent instead of performing the opposite action
+        (e.g. bind ``intent="enter_teleop"`` while the text reads "Stand ->
+        Teleop"). A STOP handler may ignore the intent and always stop. The
+        headset keeps no value, never repeats a press during one contact, and
+        sends nothing while the row is unavailable, hidden, just re-laid-out,
+        suspended or after a reconnect. ``event.timestamp_ns`` is headset
+        ``godot_ticks_ns``, the same clock domain as ``XrFrame.timestamp_ns``,
+        so recordings can be trimmed at the exact press.
+
+        Acknowledgement (all ``system_menu`` rows): bind ``ack_sequence``
+        (integer), ``ack_result`` (``accepted``, ``rejected``, ``deferred`` or
+        ``""``) and optionally ``ack_text``. A row shows feedback only when
+        ``ack_sequence`` equals the ``BlueprintEvent.sequence`` that row last
+        emitted, so many rows may share one set of keys; the recommended keys
+        are ``ui.ack.sequence``, ``ui.ack.result`` and ``ui.ack.text``.
+        Publish the acknowledgement in the same ``blueprint.update`` snapshot
+        that applies the resulting state change. ``deferred`` means the action
+        was taken over by a longer flow such as a ``countdown``. A row with
+        ``ack_sequence`` bound shows "no response" if no matching
+        acknowledgement arrives within about 2 s; disconnect, Blueprint
+        replacement and suspension clear pending acknowledgements.
+
+        Peer gating: only headsets advertising ``blueprint_hand_ops_v1``
+        receive this component; the bridge strips it (and state keys only it
+        uses) for older headsets. Check
+        ``BLUEPRINT_HAND_OPS_CAPABILITY in XrSession.stats().peer_capabilities``
+        before relying on it. ``Blueprint`` validation and the Rust
+        ``Blueprint::retain_supported`` only reflect this SDK's local spec and
+        say nothing about the connected headset. Never rely on a bare-hand STOP
+        button on an old APK; keep the physical e-stop and controller paths.
+        """
+        if style not in _MENU_ACTION_STYLES:
+            raise ValueError(f"menu_action style must be one of {', '.join(_MENU_ACTION_STYLES)}")
+        component_properties = dict(properties or {})
+        component_properties.update(action=action, text=text, detail=detail,
+            unavailable_text=unavailable_text, style=style, item_key=item_key)
+        bindings: dict[str, str] = {}
+        _menu_row_extras(component_properties, bindings, order=order,
+            text=text_binding, detail=detail_binding, available=available_binding,
+            visible=visible_binding, highlight=highlight_binding, intent=intent_binding,
+            ack_sequence=ack_sequence_binding, ack_result=ack_result_binding,
+            ack_text=ack_text_binding)
+        return cls(id=id, type="menu_action", properties=component_properties,
+                   bindings=bindings)
+
+    @classmethod
     def menu_select(
         cls, id: str, *, title: str, action: str, options_binding: str, value_binding: str,
         available_binding: str | None = None, visible_binding: str | None = None,
@@ -916,6 +1058,9 @@ class BlueprintComponent:
         cancel_text: str = "Cancel", empty_text: str = "Not set",
         unavailable_text: str = "Unavailable", user_overridable: bool | None = None,
         properties: Mapping[str, Any] | None = None,
+        title_binding: str | None = None, detail_binding: str | None = None,
+        order: int | None = None, ack_sequence_binding: str | None = None,
+        ack_result_binding: str | None = None, ack_text_binding: str | None = None,
     ) -> "BlueprintComponent":
         """Contribute a choose-one row to the system-owned hand/controller menu.
 
@@ -930,6 +1075,11 @@ class BlueprintComponent:
         Empty strings in ``options`` are selectable and emit ``""``. If a
         state update changes the options or selected choice during a pointer
         press, that press is cancelled; press again to confirm the new choice.
+
+        Optional: bound ``title`` replaces the static title, ``detail`` adds a
+        small second line, ``order`` (-100..100) sorts robot rows, and the
+        ``ack_*`` bindings acknowledge the confirmed choice's event sequence
+        (rule described on ``menu_action``).
         """
         bindings = {"options": options_binding, "value": value_binding}
         if available_binding:
@@ -940,6 +1090,10 @@ class BlueprintComponent:
         component_properties.update(title=title, action=action, item_key=item_key,
             dialog_title=dialog_title, confirm_text=confirm_text, cancel_text=cancel_text,
             empty_text=empty_text, unavailable_text=unavailable_text)
+        _menu_row_extras(component_properties, bindings, order=order,
+            title=title_binding, detail=detail_binding,
+            ack_sequence=ack_sequence_binding, ack_result=ack_result_binding,
+            ack_text=ack_text_binding)
         return cls(id=id, type="menu_select", properties=component_properties,
                    bindings=bindings, user_overridable=user_overridable)
 
@@ -959,11 +1113,17 @@ class BlueprintComponent:
         unavailable_text: str = _PALM_MENU_UNAVAILABLE_TEXT,
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
+        text_binding: str | None = None, title_binding: str | None = None,
+        detail_binding: str | None = None, order: int | None = None,
+        ack_sequence_binding: str | None = None, ack_result_binding: str | None = None,
+        ack_text_binding: str | None = None,
     ) -> "BlueprintComponent":
         """Compatibility declaration; contributes one row to the system menu.
 
         Equivalent to ``menu_item``: the legacy palm anchor no longer positions
         a panel. Selecting the row emits ``action`` with the toggled value.
+        The optional ``text`` / ``title`` / ``detail`` bindings, ``order`` and
+        ``ack_*`` bindings behave as on ``menu_item``.
         """
         component_properties = dict(properties or {})
         component_properties.setdefault("title", title)
@@ -976,6 +1136,10 @@ class BlueprintComponent:
             bindings["available"] = available_binding
         if visible_binding:
             bindings["visible"] = visible_binding
+        _menu_row_extras(component_properties, bindings, order=order,
+            text=text_binding, title=title_binding, detail=detail_binding,
+            ack_sequence=ack_sequence_binding, ack_result=ack_result_binding,
+            ack_text=ack_text_binding)
         return cls(
             id=id,
             type="palm_menu",
@@ -1004,8 +1168,16 @@ class BlueprintComponent:
         detail_binding: str | None = None,
         properties: Mapping[str, Any] | None = None,
         user_overridable: bool | None = None,
+        text_binding: str | None = None, title_binding: str | None = None,
+        order: int | None = None, ack_sequence_binding: str | None = None,
+        ack_result_binding: str | None = None, ack_text_binding: str | None = None,
     ) -> "BlueprintComponent":
-        """Compatibility declaration; contributes rows to the system menu."""
+        """Compatibility declaration; contributes rows to the system menu.
+
+        ``detail`` keeps its original meaning: the detail text shown at the
+        bottom of the menu. The optional ``text`` / ``title`` bindings,
+        ``order`` and ``ack_*`` bindings behave as on ``menu_item``.
+        """
         component_properties = dict(properties or {})
         for key, value in dict(title=title, action=action, locked_text=locked_text,
                                unlocked_text=unlocked_text, unavailable_text=unavailable_text,
@@ -1016,6 +1188,10 @@ class BlueprintComponent:
                                  secondary_available=secondary_available_binding, detail=detail_binding).items():
             if binding:
                 bindings[key] = binding
+        _menu_row_extras(component_properties, bindings, order=order,
+            text=text_binding, title=title_binding,
+            ack_sequence=ack_sequence_binding, ack_result=ack_result_binding,
+            ack_text=ack_text_binding)
         return cls(
             id=id, type="controller_menu", properties=component_properties,
             bindings=bindings, user_overridable=user_overridable,
@@ -1042,6 +1218,133 @@ class BlueprintComponent:
             gesture="dual_trigger_hold", hold_seconds=hold_seconds,
             ack_timeout_seconds=ack_timeout_seconds, target_component=target_component),
             bindings=bindings, user_overridable=False)
+
+    @classmethod
+    def countdown(
+        cls, id: str = "countdown", *, active_binding: str, remaining_ms_binding: str,
+        sample_binding: str, total_ms_binding: str | None = None,
+        text_binding: str | None = None, cancel_hint_binding: str | None = None,
+        outcome_binding: str | None = None, outcome_text_binding: str | None = None,
+        visible_binding: str | None = None, text: str = "", cancel_hint: str = "",
+        stale_after_ms: float = 500, outcome_ms: float = 1200,
+        properties: Mapping[str, Any] | None = None,
+    ) -> "BlueprintComponent":
+        """Head-locked countdown before the host starts something (singleton).
+
+        Shows a large number (with a progress ring when ``total_ms`` is bound),
+        an explanation line (``text``, e.g. "Start recording") and an optional
+        ``cancel_hint`` (e.g. "Press again to cancel") in the centre of view,
+        above the system menu, on top of passthrough and video. It never
+        captures input. Not hideable from headset settings.
+
+        Clock: headset and host share no clock, so the host owns the deadline
+        on its own monotonic clock and, while ``active`` is true, publishes
+        ``remaining_ms = max(0, deadline - now)`` together with a new
+        ``sample`` token at 10 Hz or faster. The headset extrapolates from the
+        time it received each new sample (``remaining_ms - (now - receipt)``),
+        shows ``ceil(ms / 1000)``, and smooths small corrections. Network delay
+        only makes the headset lag slightly behind. At 0 it holds until the
+        host publishes ``active=false``; the headset never acts on reaching 0
+        and sends no events.
+
+        The countdown hides in the same frame when ``active`` is false (and no
+        outcome is pending), no new ``sample`` arrived for ``stale_after_ms``
+        (100..5000, default 500), the bindings are missing or invalid, it is
+        hidden, the runtime is suspended (settings open, app paused or
+        unfocused), on disconnect, or on Blueprint replacement/clear.
+        Samples received while hidden or suspended are consumed without being
+        displayed. Resuming requires a new sample received after resumption;
+        cached samples never restart the countdown with a new receipt time.
+
+        Outcome: when a shown countdown ends with ``active=false``, a
+        non-empty ``outcome`` (``started`` green or ``cancelled`` amber) and a
+        new ``sample`` in the same snapshot, the headset shows
+        ``outcome_text`` (localized default when empty) for ``outcome_ms``
+        (0..3000, default 1200; 0 disables it). A new ``active=true``
+        replaces it immediately.
+
+        Peer gating: only headsets advertising ``blueprint_hand_ops_v1``
+        receive this component; check ``XrSession.stats().peer_capabilities``,
+        not local validation or ``retain_supported``. The physical e-stop and
+        any safety logic remain host-owned.
+        """
+        component_properties = dict(properties or {})
+        component_properties.update(text=text, cancel_hint=cancel_hint,
+            stale_after_ms=stale_after_ms, outcome_ms=outcome_ms)
+        bindings = {"active": active_binding, "remaining_ms": remaining_ms_binding,
+                    "sample": sample_binding}
+        bindings.update({key: value for key, value in dict(
+            total_ms=total_ms_binding, text=text_binding, cancel_hint=cancel_hint_binding,
+            outcome=outcome_binding, outcome_text=outcome_text_binding,
+            visible=visible_binding,
+        ).items() if value})
+        return cls(id=id, type="countdown", properties=component_properties,
+                   bindings=bindings)
+
+    @classmethod
+    def hand_joystick(
+        cls, id: str, *, side: str, active_binding: str, origin_binding: str,
+        frame_binding: str, axes_binding: str, sample_binding: str,
+        displacement_binding: str | None = None, dead_zone_m_binding: str | None = None,
+        saturation_m_binding: str | None = None, text_binding: str | None = None,
+        visible_binding: str | None = None, mode: str = "planar",
+        dead_zone_m: float = 0.02, saturation_m: float = 0.1,
+        stale_after_ms: float = 300, color: Any = "#4fc3f7",
+        properties: Mapping[str, Any] | None = None,
+        user_overridable: bool | None = None,
+    ) -> "BlueprintComponent":
+        """Visualize a host-computed virtual joystick around the operator's hand.
+
+        Render-only feedback for a fist-drag joystick: the host decides when
+        the fist is closed, the origin, dead zone, saturation and the
+        normalized output; the headset infers nothing from hand joints and
+        sends no events. One instance per hand; ``side`` is left/right.
+
+        Coordinates: ``origin`` ``[x, y, z]`` and ``displacement`` (raw hand
+        offset from the origin) are metres in the same space as
+        ``XrFrame.hands`` joint positions (Y up, headset play space) -- copy
+        them from ``xr_state`` without any axis conversion. ``frame`` is the
+        joystick orientation ``[qx, qy, qz, qw]`` in that space: local -Z is
+        forward, +X right, +Y up (typically the head yaw at fist close). The
+        component transform must stay identity, as for ``hand_model``.
+        ``axes`` is ``[right, forward]`` in -1..1 after dead zone and
+        saturation.
+
+        ``mode="planar"`` draws a dead-zone disc and saturation ring in the
+        frame's horizontal plane, a ball at the hand and an arrow of
+        ``axes * saturation_m`` (e.g. walking). ``mode="lateral"`` draws a
+        +/-``saturation_m`` bar along +X with a slider at ``axes[0]`` (e.g.
+        turning). ``dead_zone_m`` (0..0.1, default 0.02) and ``saturation_m``
+        (0.02..0.3, default 0.1) are metres; bindings of the same name override
+        them. ``text`` (e.g. "0.42 m/s") floats 6 cm above the origin.
+
+        Publish a new ``sample`` with every update. The joystick hides in the
+        frame when ``active`` is false, no new ``sample`` arrived for
+        ``stale_after_ms`` (50..2000, default 300), data is invalid, the
+        XR origin/reference space changed (until a newer sample), the runtime
+        is suspended, or on disconnect.
+
+        Peer gating: only headsets advertising ``blueprint_hand_ops_v1``
+        receive this component; check ``XrSession.stats().peer_capabilities``.
+        """
+        if side not in ("left", "right"):
+            raise ValueError("side must be left or right")
+        if mode not in _HAND_JOYSTICK_MODES:
+            raise ValueError(f"hand_joystick mode must be one of {', '.join(_HAND_JOYSTICK_MODES)}")
+        component_properties = dict(properties or {})
+        component_properties.update(side=side, mode=mode, dead_zone_m=dead_zone_m,
+            saturation_m=saturation_m, stale_after_ms=stale_after_ms, color=color)
+        if (_is_number(dead_zone_m) and _is_number(saturation_m)
+                and dead_zone_m >= saturation_m):
+            raise ValueError("hand_joystick dead_zone_m must be smaller than saturation_m")
+        bindings = {"active": active_binding, "origin": origin_binding,
+                    "frame": frame_binding, "axes": axes_binding, "sample": sample_binding}
+        bindings.update({key: value for key, value in dict(
+            displacement=displacement_binding, dead_zone_m=dead_zone_m_binding,
+            saturation_m=saturation_m_binding, text=text_binding, visible=visible_binding,
+        ).items() if value})
+        return cls(id=id, type="hand_joystick", properties=component_properties,
+                   bindings=bindings, user_overridable=user_overridable)
 
     @classmethod
     def fingertip_tactile(

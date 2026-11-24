@@ -28,7 +28,7 @@ use tokio::task::JoinHandle;
 use tokio_util::codec::Framed;
 
 use teleop_protocol::{
-    Blueprint, BlueprintComponent, BlueprintEvent, BlueprintState, DeviceCommand, DeviceDescriptor,
+    Blueprint, BlueprintEvent, BlueprintState, DeviceCommand, DeviceDescriptor,
     DeviceTelemetry, StreamsControl, StreamsStatus, BLUEPRINT_CAPABILITY, BLUEPRINT_COMMAND,
     BLUEPRINT_EVENT_COMMAND, BLUEPRINT_SPEC_CAPABILITY, BLUEPRINT_STATE_COMMAND,
     CAPTURE_STREAMS_CAPABILITY, DEDICATED_TELEMETRY_CAPABILITY, STREAMS_CONTROL_COMMAND,
@@ -327,7 +327,9 @@ async fn handle_connection(
     } = context;
     let mut framed = Framed::new(crate::socket_io::SocketIo(socket), CommandCodec);
     let mut blueprint_enabled = false;
-    let mut withheld_components: Vec<&'static str> = Vec::new();
+    // Real Hello capabilities of this connection; components whose primitive
+    // declares an unadvertised `peer_capability` are stripped for it.
+    let mut peer_capabilities: Arc<[String]> = Arc::from(Vec::new());
     let mut negotiated_blueprint_rx = None;
     let mut negotiated_state_rx = None;
     let mut negotiated_active_blueprint = None;
@@ -343,7 +345,7 @@ async fn handle_connection(
     match tokio::time::timeout(handshake_timeout, framed.next()).await {
         Ok(Some(Ok(frame))) => {
             if frame.command == "Hello" {
-                withheld_components = withheld_gated_components(&frame.data);
+                peer_capabilities = Arc::from(hello_capabilities(&frame.data));
                 let headset_advertises_blueprint =
                     hello_supports_capability(&frame.data, BLUEPRINT_CAPABILITY);
                 let headset_blueprint_spec_matches =
@@ -417,7 +419,7 @@ async fn handle_connection(
                     if let Some(observer) = &sink.observer {
                         observer.connection(true);
                         observer.blueprint_support(blueprint_enabled);
-                        observer.peer_capabilities(hello_capabilities(&frame.data));
+                        observer.peer_capabilities(peer_capabilities.to_vec());
                     }
                 }
                 framed.send(resp).await?;
@@ -430,7 +432,7 @@ async fn handle_connection(
                         negotiated_active_blueprint = active_blueprint.clone();
                         if let Some(blueprint) = &active_blueprint {
                             framed
-                                .send(peer_blueprint_frame(blueprint, &withheld_components)?)
+                                .send(peer_blueprint_frame(blueprint, &peer_capabilities)?)
                                 .await?;
                             tracing::info!(
                                 blueprint_id = %blueprint.blueprint_id,
@@ -448,7 +450,7 @@ async fn handle_connection(
                                             .send(peer_state_frame(
                                                 &state,
                                                 active_blueprint,
-                                                &withheld_components,
+                                                &peer_capabilities,
                                             )?)
                                             .await?;
                                         tracing::info!(
@@ -542,7 +544,7 @@ async fn handle_connection(
         pending_initial_blueprint_state,
         streams_control_rx,
         send_legacy_telemetry,
-        withheld_components,
+        peer_capabilities,
     )));
 
     // Command receiver: read frames from headset.
@@ -731,13 +733,13 @@ async fn write_outbound(
     mut pending_state: Option<Arc<BlueprintState>>,
     mut streams_control_rx: Option<mpsc::Receiver<StreamsControl>>,
     send_legacy_telemetry: bool,
-    withheld_components: Vec<&'static str>,
+    peer_capabilities: Arc<[String]>,
 ) {
     let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(100));
     loop {
         if let (Some(blueprint), Some(state)) = (&active_blueprint, &pending_state) {
             if blueprint.validate_state(state).is_ok() {
-                let frame = match peer_state_frame(state, blueprint, &withheld_components) {
+                let frame = match peer_state_frame(state, blueprint, &peer_capabilities) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize deferred BlueprintState: {error}");
@@ -784,7 +786,7 @@ async fn write_outbound(
                 }
                 active_blueprint = blueprint.clone();
                 match blueprint {
-                    Some(blueprint) => match peer_blueprint_frame(&blueprint, &withheld_components) {
+                    Some(blueprint) => match peer_blueprint_frame(&blueprint, &peer_capabilities) {
                         Ok(frame) => frame,
                         Err(error) => {
                             tracing::warn!("Could not serialize Blueprint: {error}");
@@ -821,7 +823,7 @@ async fn write_outbound(
                     pending_state = Some(state);
                     continue;
                 }
-                match peer_state_frame(&state, blueprint, &withheld_components) {
+                match peer_state_frame(&state, blueprint, &peer_capabilities) {
                     Ok(frame) => frame,
                     Err(error) => {
                         tracing::warn!("Could not serialize BlueprintState: {error}");
@@ -862,52 +864,29 @@ async fn optional_recv<T>(receiver: &mut Option<mpsc::Receiver<T>>) -> Option<T>
     }
 }
 
-/// Blueprint component types a headset only receives when its Hello advertises
-/// the paired capability. Older APKs ignore unknown types, but builds before the
-/// Session fix also lost the ignored-key metadata and then rejected every
-/// BlueprintState that carried a key only such a component binds.
-const CAPABILITY_GATED_COMPONENTS: &[(&str, &str)] = &[
-    ("controller_haptic", "blueprint_controller_haptic_v1"),
-    ("audio_cue", "blueprint_audio_cue_v1"),
-    ("text_input", "blueprint_text_input_v1"),
-];
-
-fn withheld_gated_components(hello: &[u8]) -> Vec<&'static str> {
-    CAPABILITY_GATED_COMPONENTS
-        .iter()
-        .filter(|(_, capability)| !hello_supports_capability(hello, capability))
-        .map(|(component_type, _)| *component_type)
-        .collect()
-}
-
 // A real Hello gate, applied per connection on initial and every later update.
-// This also protects old APKs that lose ignored-key metadata between parsers.
-fn peer_blueprint_frame(blueprint: &Blueprint, withheld: &[&str]) -> Result<CommandFrame> {
-    let withheld_type = |c: &BlueprintComponent| withheld.contains(&c.component_type.as_str());
-    if !blueprint.components.iter().any(withheld_type) {
+// Spec-driven: a primitive with `peer_capability` reaches only peers whose
+// Hello advertised it. This also protects old APKs that lose ignored-key
+// metadata between parsers.
+fn peer_blueprint_frame(
+    blueprint: &Blueprint,
+    peer_capabilities: &[String],
+) -> Result<CommandFrame> {
+    if !blueprint.needs_peer_projection(peer_capabilities) {
         return json_frame(BLUEPRINT_COMMAND, blueprint);
     }
     let mut projected = blueprint.clone();
-    projected.components.retain(|c| !withheld_type(c));
+    projected.retain_peer_supported(peer_capabilities);
     json_frame(BLUEPRINT_COMMAND, &projected)
 }
 
 fn peer_state_frame(
     state: &BlueprintState,
     blueprint: &Blueprint,
-    withheld: &[&str],
+    peer_capabilities: &[String],
 ) -> Result<CommandFrame> {
-    let withheld_type = |c: &BlueprintComponent| withheld.contains(&c.component_type.as_str());
-    let mut ignored = std::collections::HashSet::new();
-    for component in blueprint.components.iter().filter(|c| withheld_type(c)) {
-        ignored.extend(component.bindings.values().cloned());
-    }
     // A key shared with any retained component remains visible to that component.
-    for component in blueprint.components.iter().filter(|c| !withheld_type(c)) {
-        for key in component.bindings.values() {
-            ignored.remove(key);
-        }
-    }
+    let ignored = blueprint.peer_unsupported_state_keys(peer_capabilities);
     if ignored.is_empty() {
         return json_frame(BLUEPRINT_STATE_COMMAND, state);
     }
@@ -985,24 +964,6 @@ mod tests {
     }
 
     #[test]
-    fn hello_capabilities_select_withheld_gated_components() {
-        assert_eq!(
-            withheld_gated_components(br#"{"capabilities":["blueprint_v1"]}"#),
-            vec!["controller_haptic", "audio_cue", "text_input"]
-        );
-        assert_eq!(
-            withheld_gated_components(
-                br#"{"capabilities":["blueprint_v1","blueprint_text_input_v1"]}"#
-            ),
-            vec!["controller_haptic", "audio_cue"]
-        );
-        assert!(withheld_gated_components(
-            br#"{"capabilities":["blueprint_controller_haptic_v1","blueprint_audio_cue_v1","blueprint_text_input_v1"]}"#
-        )
-        .is_empty());
-    }
-
-    #[test]
     fn audio_projection_uses_peer_hello_and_keeps_shared_haptic_state() {
         let blueprint: Blueprint = serde_json::from_value(serde_json::json!({
             "schema":"operator.blueprint.v1","blueprint_id":"sound","revision":1,
@@ -1013,8 +974,7 @@ mod tests {
             ]
         })).unwrap();
         blueprint.validate().unwrap();
-        let old = withheld_gated_components(br#"{"capabilities":["blueprint_v1","blueprint_controller_haptic_v1","blueprint_pause_ghost_v1"]}"#);
-        assert_eq!(old, vec!["audio_cue", "text_input"]);
+        let old = hello_capabilities(br#"{"capabilities":["blueprint_v1","blueprint_controller_haptic_v1","blueprint_pause_ghost_v1"]}"#);
         let projected: Blueprint =
             serde_json::from_slice(&peer_blueprint_frame(&blueprint, &old).unwrap().data).unwrap();
         assert_eq!(
@@ -1039,7 +999,7 @@ mod tests {
             assert!(projected.values.contains_key("label"));
             assert!(!projected.values.contains_key("notes"));
             assert!(!projected.values.contains_key("audio.enabled"));
-            let new = withheld_gated_components(br#"{"capabilities":["blueprint_v1","blueprint_audio_cue_v1","blueprint_controller_haptic_v1","blueprint_spec_sha256:other"]}"#);
+            let new = hello_capabilities(br#"{"capabilities":["blueprint_v1","blueprint_audio_cue_v1","blueprint_controller_haptic_v1","blueprint_spec_sha256:other"]}"#);
             let projected: BlueprintState =
                 serde_json::from_slice(&peer_state_frame(&state, &blueprint, &new).unwrap().data)
                     .unwrap();
@@ -1081,6 +1041,113 @@ mod tests {
         ));
     }
 
+    fn hand_ops_blueprint() -> Blueprint {
+        serde_json::from_value(serde_json::json!({
+            "schema": teleop_protocol::BLUEPRINT_SCHEMA,
+            "blueprint_id": "hand-ops",
+            "revision": 1,
+            "components": [
+                {"id": "cd", "type": "countdown",
+                 "bindings": {"active": "cd.active", "remaining_ms": "cd.remaining_ms",
+                              "sample": "cd.sample", "text": "ui.text"}},
+                {"id": "stop", "type": "menu_action",
+                 "properties": {"action": "stop", "style": "danger", "text": "STOP"},
+                 "bindings": {"intent": "stop.intent", "ack_sequence": "ui.ack.sequence",
+                              "ack_result": "ui.ack.result"}},
+                {"id": "walk", "type": "hand_joystick", "properties": {"side": "left"},
+                 "bindings": {"active": "js.active", "origin": "js.origin", "frame": "js.frame",
+                              "axes": "js.axes", "sample": "js.sample"}},
+                {"id": "haptic", "type": "controller_haptic", "properties": {"side": "left"},
+                 "bindings": {"pulse": "pulse", "enabled": "ui.enabled"}},
+                {"id": "rec", "type": "menu_item",
+                 "properties": {"title": "Record", "action": "rec.toggle"},
+                 "bindings": {"value": "rec.on", "ack_sequence": "ui.ack.sequence",
+                              "ack_result": "ui.ack.result"}},
+                {"id": "label", "type": "label",
+                 "bindings": {"text": "ui.text", "visible": "ui.enabled"}},
+            ],
+        }))
+        .unwrap()
+    }
+
+    fn hand_ops_state() -> BlueprintState {
+        serde_json::from_value(serde_json::json!({
+            "schema": teleop_protocol::BLUEPRINT_STATE_SCHEMA,
+            "blueprint_id": "hand-ops",
+            "blueprint_revision": 1,
+            "sequence": 1,
+            "timestamp_ns": 1,
+            "values": {
+                "cd.active": true, "cd.remaining_ms": 2500, "cd.sample": 7,
+                "stop.intent": "stop", "ui.ack.sequence": 3, "ui.ack.result": "accepted",
+                "js.active": false, "js.origin": [0, 1, 0], "js.frame": [0, 0, 0, 1],
+                "js.axes": [0, 0], "js.sample": 1,
+                "pulse": 4, "ui.enabled": true, "rec.on": false, "ui.text": "3",
+            },
+        }))
+        .unwrap()
+    }
+
+    fn projected(hello: &[u8]) -> (Vec<String>, Vec<String>) {
+        let caps = hello_capabilities(hello);
+        let blueprint = hand_ops_blueprint();
+        blueprint.validate_state(&hand_ops_state()).unwrap();
+        let wire: Blueprint =
+            serde_json::from_slice(&peer_blueprint_frame(&blueprint, &caps).unwrap().data).unwrap();
+        wire.validate().unwrap();
+        let state: BlueprintState = serde_json::from_slice(
+            &peer_state_frame(&hand_ops_state(), &blueprint, &caps)
+                .unwrap()
+                .data,
+        )
+        .unwrap();
+        wire.validate_state(&state).unwrap();
+        let mut keys: Vec<_> = state.values.keys().cloned().collect();
+        keys.sort();
+        (wire.components.into_iter().map(|c| c.id).collect(), keys)
+    }
+
+    #[test]
+    fn old_peer_hello_strips_hand_ops_and_exclusive_keys() {
+        let (ids, keys) = projected(
+            br#"{"capabilities":["xr_state_v1","blueprint_v1","blueprint_controller_haptic_v1"]}"#,
+        );
+        assert_eq!(ids, ["haptic", "rec", "label"]);
+        // Shared keys (ack, text) stay; countdown/menu_action/joystick-only keys go.
+        assert_eq!(
+            keys,
+            [
+                "pulse",
+                "rec.on",
+                "ui.ack.result",
+                "ui.ack.sequence",
+                "ui.enabled",
+                "ui.text"
+            ]
+        );
+    }
+
+    #[test]
+    fn new_peer_hello_keeps_hand_ops_components_and_keys() {
+        let (ids, keys) = projected(
+            br#"{"capabilities":["xr_state_v1","blueprint_v1","blueprint_hand_ops_v1","blueprint_controller_haptic_v1"]}"#,
+        );
+        assert_eq!(ids, ["cd", "stop", "walk", "haptic", "rec", "label"]);
+        assert_eq!(keys.len(), hand_ops_state().values.len());
+    }
+
+    #[test]
+    fn capability_gates_are_independent_per_primitive() {
+        let (ids, keys) = projected(
+            br#"{"capabilities":["xr_state_v1","blueprint_v1","blueprint_hand_ops_v1"]}"#,
+        );
+        assert_eq!(ids, ["cd", "stop", "walk", "rec", "label"]);
+        assert!(!keys.contains(&"pulse".to_string()));
+        assert!(keys.contains(&"ui.enabled".to_string())); // shared with label
+        let (ids, _) = projected(br#"not json"#);
+        assert_eq!(ids, ["rec", "label"]);
+    }
+
     #[tokio::test]
     async fn outbound_writer_omits_legacy_telemetry_for_dedicated_clients() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1103,7 +1170,7 @@ mod tests {
             None,
             None,
             false,
-            withheld_gated_components(b"{}"),
+            Arc::from(Vec::new()),
         ));
 
         assert!(
@@ -1141,7 +1208,7 @@ mod tests {
             Some(Arc::new(test_blueprint_state(2))),
             None,
             false,
-            withheld_gated_components(b"{}"),
+            Arc::from(Vec::new()),
         ));
 
         let replacement = next_frame(&mut client).await;

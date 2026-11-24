@@ -410,7 +410,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			{
 				"id": "controller_menu", "type": "controller_menu",
 				"properties": {"title": "Controller", "action": "toggle_unlock"},
-				"bindings": {"value": "hand.unlocked", "available": "hand.available"},
+				"bindings": {"value": "hand.unlocked", "available": "hand.available", "detail": "controller.detail"},
 			},
 			{
 				"id": "reset", "type": "input_binding", "properties": {"action": "reset"},
@@ -418,7 +418,13 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 			},
 			{"id": "ground", "type": "ground_grid", "properties": {"placement_target": "robot_model"}},
 			{"id": "lighting", "type": "model_lighting", "bindings": {"key_energy": "lighting.key"}},
-			{"id": "item", "type": "menu_item", "properties": {"title": "Item", "action": "toggle"}, "bindings": {"value": "hand.unlocked"}},
+			{
+				"id": "item", "type": "menu_item", "properties": {"title": "Item", "action": "toggle", "order": 5},
+				"bindings": {
+					"value": "hand.unlocked", "text": "item.text", "title": "item.title", "detail": "item.detail",
+					"ack_sequence": "ui.ack.sequence", "ack_result": "ui.ack.result", "ack_text": "ui.ack.text",
+				},
+			},
 			{
 				"id": "prompt", "type": "text_input",
 				"properties": {"title": "Prompt", "action": "prompt.submit", "placeholder": "Type", "max_length": 8},
@@ -444,6 +450,34 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 				"id": "map", "type": "dense_map", "properties": {"display": "minimap"},
 				"bindings": {"display": "map.display"},
 			},
+			{"id": "sound", "type": "audio_cue", "bindings": {"pulse": "sound.pulse", "notes": "sound.notes"}},
+			{"id": "outcome", "type": "choice_dialog", "properties": {"action": "outcome.choose"}, "bindings": {"request_id": "outcome.request"}},
+			{
+				"id": "stop", "type": "menu_action",
+				"properties": {"action": "robot.stop", "text": "STOP", "style": "danger", "order": -10},
+			},
+			{
+				"id": "record", "type": "menu_action",
+				"properties": {
+					"action": "rec.toggle", "text": "Record", "detail": "idle", "unavailable_text": "Busy", "order": 10,
+				},
+				"bindings": {
+					"text": "rec.text", "detail": "rec.detail", "available": "rec.available",
+					"highlight": "rec.highlight", "intent": "rec.intent",
+					"ack_sequence": "ui.ack.sequence", "ack_result": "ui.ack.result", "ack_text": "ui.ack.text",
+				},
+			},
+			{
+				"id": "countdown", "type": "countdown",
+				"bindings": {"active": "countdown.active", "remaining_ms": "countdown.remaining_ms", "sample": "countdown.sample"},
+			},
+			{
+				"id": "walk", "type": "hand_joystick", "properties": {"side": "left"},
+				"bindings": {
+					"active": "walk.active", "origin": "walk.origin", "frame": "walk.frame",
+					"axes": "walk.axes", "sample": "walk.sample",
+				},
+			},
 		],
 	}
 	var wire_blueprint_v: Variant = JSON.parse_string(JSON.stringify(blueprint))
@@ -453,7 +487,9 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	SessionScript._normalize_json_wire_integers(wire_blueprint, ["revision"])
 	var declared_types: Array[String] = []
 	for component_v in wire_blueprint.get("components", []) as Array:
-		declared_types.append(str((component_v as Dictionary).get("type", "")))
+		var component_type := str((component_v as Dictionary).get("type", ""))
+		if component_type not in declared_types:
+			declared_types.append(component_type)
 	declared_types.sort()
 	var spec_types: Array[String] = []
 	for primitive_name_v in BlueprintPrimitiveSpec.PRIMITIVES:
@@ -472,7 +508,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"left_palm",
 		"palm menu anchor default comes from the generated spec",
 	)
-	t.eq(runtime.component_count(), 22, "blueprint registers rendered and XR-owned components")
+	t.eq(runtime.component_count(), 28, "blueprint registers rendered and XR-owned components")
 	t.is_true(runtime.has_blueprint(), "runtime records the active blueprint")
 	t.eq(builtin_changes.size(), 5, "XR-owned views emit one initial gate update each")
 	t.is_true(runtime.component_visible("fpv"), "declared video view is initially visible")
@@ -724,7 +760,9 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"path points beyond the generated max_length are rejected",
 	)
 	_check_menu_select(t, runtime, events, blueprint_id)
-	_check_text_input(runtime, blueprint_id, events, menu_row["token"], t)
+	_check_menu_rows(t, runtime, events, blueprint_id)
+	_check_text_input(runtime, blueprint_id, events, _menu_row(runtime, "item")["token"], t)
+	var last_event_sequence := int((events.back() as Dictionary).get("sequence", 0))
 
 	var duplicate_builtin := blueprint.duplicate(true)
 	duplicate_builtin["blueprint_id"] = "%s.invalid" % blueprint_id
@@ -742,7 +780,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		runtime.apply_blueprint(duplicate_builtin),
 		"a Blueprint cannot ambiguously declare the same XR-owned view twice",
 	)
-	t.eq(runtime.component_count(), 21, "invalid replacement leaves the active Blueprint intact")
+	t.eq(runtime.component_count(), 27, "invalid replacement leaves the active Blueprint intact")
 
 	runtime.clear()
 	t.is_false(bool((builtin_changes.back() as Dictionary).get("visible", true)),
@@ -756,6 +794,19 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 		"the local system menu Blueprint (with Show video) stays valid",
 	)
 	t.is_false(runtime.has_blueprint(), "clear removes active blueprint identity")
+	t.is_true(runtime.apply_blueprint({
+		"schema": BlueprintContract.BLUEPRINT_SCHEMA, "blueprint_id": "%s.next" % blueprint_id, "revision": 1,
+		"components": [{"id": "again", "type": "menu_action", "properties": {"action": "again"}}],
+	}), "a replacement Blueprint with a momentary row applies")
+	var again_row := _menu_row(runtime, "again")
+	t.is_true(runtime.dispatch_menu_action(again_row.get("token", {}) as Dictionary, ""),
+		"an unbound intent dispatches as the empty string")
+	t.is_true(
+		int((events.back() as Dictionary).get("sequence", 0)) > last_event_sequence,
+		"event sequences stay monotonic across clear() and Blueprint replacement",
+	)
+	t.eq((events.back() as Dictionary).get("value"), "", "an unbound intent is sent as an empty string")
+	runtime.clear()
 	_check_input_models(t)
 	origin.free()
 
@@ -818,14 +869,14 @@ func _check_text_input(
 	t.eq(event.get("action"), "prompt.submit", "text event uses the declared action")
 	t.eq(event.get("value"), "wave hi", "text event carries the submitted string")
 	t.is_true(
-		runtime.apply_state(_state(blueprint_id, 2, 11, {"prompt.text": "wave hi"})),
+		runtime.apply_state(_state(blueprint_id, 2, 17, {"prompt.text": "wave hi"})),
 		"the host echoes the accepted text",
 	)
 	for row: Dictionary in runtime.menu_entries():
 		if (row["token"] as Dictionary)["component_id"] == "prompt":
 			t.eq(row.get("text"), "wave hi", "the row shows the host-echoed text")
 	t.is_false(
-		runtime.apply_state(_state(blueprint_id, 2, 12, {"prompt.text": true})),
+		runtime.apply_state(_state(blueprint_id, 2, 18, {"prompt.text": true})),
 		"a text row value binding only accepts strings",
 	)
 	runtime.set_suspended(true)
@@ -884,6 +935,108 @@ func _check_menu_select(t: OperatorTestAssertions, runtime: Node, events: Array,
 	t.is_false(bool(row.get("available", true)), "available=false disables the row")
 	t.is_false(runtime.dispatch_menu_select(token, "Pick cup"), "an unavailable row cannot be confirmed")
 	t.eq(events.size(), before + 2, "a rejected confirm emits nothing")
+
+
+func _check_menu_rows(t: OperatorTestAssertions, runtime: Node, events: Array, blueprint_id: String) -> void:
+	var stop := _menu_row(runtime, "stop")
+	t.eq(stop.get("kind"), "action", "menu_action contributes a momentary row")
+	t.eq(stop.get("style"), "danger", "menu_action carries its static style")
+	t.eq(stop.get("order"), -10, "menu rows carry their order property")
+	t.eq(stop.get("text"), "STOP", "unbound menu_action text falls back to its property")
+	t.eq(stop.get("intent"), "", "an unbound intent is the empty string")
+	t.eq(stop.get("unavailable_text"), "STOP", "an empty unavailable_text keeps the main text")
+	t.is_true(bool(stop.get("available", false)), "menu_action is available by default")
+	t.is_false(bool(stop.get("ack_bound", true)), "a row without ack_sequence has no pending acknowledgement")
+	var record := _menu_row(runtime, "record")
+	t.eq(record.get("text"), "Record", "static text shows until BlueprintState binds one")
+	t.eq(record.get("subtitle"), "idle", "static detail is the row subtitle")
+	t.eq(record.get("style"), "normal", "menu_action style defaults to normal")
+	t.eq(_menu_row(runtime, "task").get("style"), "normal", "non-momentary rows have the normal style")
+	t.is_true(runtime.apply_state(_state(blueprint_id, 2, 11, {
+		"rec.text": "Stop 00:12", "rec.detail": "recording", "rec.available": true,
+		"rec.highlight": true, "rec.intent": "stop",
+		"item.text": "Bound", "item.title": "Bound title", "item.detail": "row detail",
+		"controller.detail": "bottom detail",
+		"ui.ack.sequence": 0, "ui.ack.result": "", "ui.ack.text": "",
+	})), "menu text, detail, highlight, intent and ack bindings are accepted")
+	record = _menu_row(runtime, "record")
+	t.eq(record.get("text"), "Stop 00:12", "a bound text replaces the static menu_action text")
+	t.eq(record.get("subtitle"), "recording", "a bound detail replaces the static subtitle")
+	t.is_true(bool(record.get("highlight", false)), "highlight follows its binding")
+	t.eq(record.get("intent"), "stop", "the row carries the bound intent it shows")
+	t.eq(record.get("unavailable_text"), "Busy", "a non-empty unavailable_text replaces the text")
+	var item := _menu_row(runtime, "item")
+	t.eq(item.get("text"), "Bound", "a bound text overrides locked/unlocked text")
+	t.eq(item.get("title"), "Bound title", "a bound title overrides the static title")
+	t.eq(item.get("subtitle"), "row detail", "a bound detail is the toggle row subtitle")
+	t.eq(item.get("order"), 5, "toggle rows carry their order property")
+	var controller := _menu_row(runtime, "controller_menu")
+	t.eq(controller.get("detail"), "bottom detail", "controller_menu detail keeps its menu-bottom meaning")
+	t.eq(controller.get("subtitle"), "", "controller_menu detail is never a row subtitle")
+	t.eq(controller.get("text"), "Unlock", "an unbound toggle text keeps locked_text")
+
+	var before := events.size()
+	var token: Dictionary = record["token"]
+	t.is_false(runtime.dispatch_menu(token, false), "a momentary row never takes the toggle path")
+	t.is_false(runtime.dispatch_menu_select(token, "stop"), "a momentary row never takes the select path")
+	t.is_false(runtime.dispatch_menu_action(token, "start"), "a press that showed a stale intent emits nothing")
+	t.eq(events.size(), before, "rejected presses emit nothing")
+	t.is_true(runtime.dispatch_menu_action(token, "stop"), "a press that showed the current intent is sent")
+	t.eq(events.size(), before + 1, "a momentary press emits exactly one event")
+	var event := events.back() as Dictionary
+	t.eq(event.get("component_id"), "record", "menu_action event identifies its component")
+	t.eq(event.get("action"), "rec.toggle", "menu_action event uses the robot-authored action")
+	t.eq(event.get("value"), "stop", "menu_action event value is the shown intent")
+	var emitted := int(event.get("sequence", 0))
+	record = _menu_row(runtime, "record")
+	t.eq(int(record.get("ack_emitted", 0)), emitted, "the row remembers the sequence it emitted")
+	t.is_true(bool(record.get("ack_bound", false)), "the row binds ack_sequence")
+	t.is_false(bool(record.get("ack_match", true)), "no acknowledgement before the robot answers")
+	item = _menu_row(runtime, "item")
+	t.is_true(runtime.dispatch_menu(item["token"] as Dictionary, false), "the toggle row still dispatches")
+	var item_sequence := int((events.back() as Dictionary).get("sequence", 0))
+	t.is_true(item_sequence > emitted, "every menu event takes a fresh sequence")
+	t.is_true(runtime.apply_state(_state(blueprint_id, 2, 12, {
+		"rec.available": true, "rec.intent": "stop",
+		"ui.ack.sequence": emitted, "ui.ack.result": "accepted", "ui.ack.text": "Stopped",
+	})), "an acknowledgement for the momentary press is accepted")
+	record = _menu_row(runtime, "record")
+	t.is_true(bool(record.get("ack_match", false)), "the ack naming the row's emitted sequence matches")
+	t.eq(record.get("ack_result"), "accepted", "the matched ack carries its result")
+	t.eq(record.get("ack_text"), "Stopped", "the matched ack carries its text")
+	item = _menu_row(runtime, "item")
+	t.is_false(bool(item.get("ack_match", true)), "a row sharing the ack keys ignores another row's sequence")
+	t.eq(item.get("ack_result"), "", "an unmatched row reports no ack result")
+	t.is_false(runtime.apply_state(_state(blueprint_id, 2, 13, {
+		"rec.available": true, "rec.intent": "stop",
+		"ui.ack.sequence": item_sequence, "ui.ack.result": "bogus_free_text_is_invalid",
+	})), "ack_result outside the generated enum is rejected")
+	t.is_true(runtime.apply_state(_state(blueprint_id, 2, 14, {
+		"rec.available": true, "rec.intent": "stop",
+		"ui.ack.sequence": item_sequence, "ui.ack.result": "rejected", "ui.ack.text": "",
+	})), "the shared ack keys can answer another row")
+	t.is_true(bool(_menu_row(runtime, "item").get("ack_match", false)), "the toggle row matches its own sequence")
+	t.is_false(bool(_menu_row(runtime, "record").get("ack_match", true)), "the momentary row no longer matches")
+	t.is_false(RuntimeScript.menu_ack_matches(7, 7, 7), "an ack equal to the baseline at emission never matches")
+	t.is_true(RuntimeScript.menu_ack_matches(7.0, 7, 3), "a JSON float ack matches an int sequence")
+	t.is_true(RuntimeScript.menu_ack_matches(7, 7, null), "an unbound baseline does not block a match")
+	t.is_false(RuntimeScript.menu_ack_matches(6, 7, null), "an ack for another sequence never matches")
+	t.is_false(RuntimeScript.menu_ack_matches(0, 0, null), "nothing matches before a press")
+	t.is_false(RuntimeScript.menu_ack_matches("7", 7, null), "a non-integer ack never matches")
+
+	t.is_true(runtime.apply_state(_state(blueprint_id, 2, 15, {"rec.available": false, "rec.intent": "stop"})),
+		"menu_action availability follows BlueprintState")
+	t.is_false(runtime.dispatch_menu_action(token, "stop"), "an unavailable momentary row emits nothing")
+	runtime.set_suspended(true)
+	t.is_false(runtime.dispatch_menu_action(token, "stop"), "a suspended runtime emits nothing")
+	runtime.set_suspended(false)
+	t.is_true(runtime.apply_state(_state(blueprint_id, 2, 16, {"rec.available": true, "rec.intent": "stop"})),
+		"the momentary row becomes available again")
+	t.is_false(runtime.dispatch_menu_action(token, "stop"), "a token from an earlier menu generation emits nothing")
+	t.eq(int(_menu_row(runtime, "record").get("ack_emitted", -1)), 0,
+		"suspension drops pending acknowledgements")
+	t.is_true(runtime.dispatch_menu_action(_menu_row(runtime, "record")["token"] as Dictionary, "stop"),
+		"the live token dispatches again")
 
 
 func _state(

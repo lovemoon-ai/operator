@@ -29,6 +29,8 @@ var _enabled := false
 var _connected := false
 var _can_recenter := false
 var _last_error := ""
+## side -> godot_ticks_ns at which the current continuous UI capture began; 0 = inactive.
+var _capture_since := {"left": 0, "right": 0}
 
 
 func configure(origin: XROrigin3D, camera: XRCamera3D, left: XRController3D, right: XRController3D,
@@ -124,7 +126,14 @@ func _refresh_menu() -> void:
 	if not is_instance_valid(menu):
 		return
 	var remote: Array[Dictionary] = robot_runtime.menu_entries() if _connected and robot_runtime != null else []
-	menu.call("set_content", Composer.compose(runtime.menu_entries(), remote), _detail)
+	var detail := _detail
+	if detail.is_empty():
+		# controller_menu's `detail` binding is the menu-bottom detail text.
+		for row in remote:
+			if bool(row.get("visible", false)) and not str(row.get("detail", "")).is_empty():
+				detail = str(row["detail"])
+				break
+	menu.call("set_content", Composer.compose(runtime.menu_entries(), remote), detail)
 	_sync_select_dialog(remote)
 
 
@@ -158,6 +167,43 @@ func _on_select_confirmed(choice: String) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(menu):
 		return
+	_present(delta)
+	_update_ui_capture()
+
+
+## xr_state `ui_capture` source. Per side: whether the system menu (or its
+## menu_select dialog) currently occupies that hand, and the godot_ticks_ns
+## instant (Time.get_ticks_usec() * 1000, the BlueprintEvent.timestamp_ns
+## domain) at which the current continuous capture began, 0 when inactive.
+## Hands: left = palm menu visible; right = right index fingertip within arm
+## distance over the panel. Controllers: left = menu open; right = right ray
+## on the panel or a press held on it. An open dialog captures both sides.
+func ui_capture_state() -> Dictionary:
+	var left_since := int(_capture_since["left"])
+	var right_since := int(_capture_since["right"])
+	return {
+		"left": {"active": left_since > 0, "since_ns": left_since},
+		"right": {"active": right_since > 0, "since_ns": right_since},
+	}
+
+
+func _update_ui_capture() -> void:
+	var sides: Dictionary = {"left": false, "right": false}
+	if _enabled and is_instance_valid(menu):
+		var menu_sides: Variant = menu.call("capture_state")
+		if menu_sides is Dictionary:
+			sides = menu_sides as Dictionary
+	if is_instance_valid(select_dialog) and bool(select_dialog.call("is_open")):
+		sides = {"left": true, "right": true}
+	var now_ns := Time.get_ticks_usec() * 1000
+	for side in ["left", "right"]:
+		if not bool(sides.get(side, false)):
+			_capture_since[side] = 0
+		elif int(_capture_since[side]) == 0:
+			_capture_since[side] = maxi(1, now_ns)
+
+
+func _present(delta: float) -> void:
 	var interaction := get_node_or_null("/root/OperatorInteraction")
 	var mode := str(interaction.get("current_mode")) if interaction != null else "head"
 	var enabled := _enabled and _camera != null
@@ -195,13 +241,17 @@ func _on_menu_item(item: Dictionary) -> void:
 		target = runtime
 	elif item.get("owner") == "robot" and _connected and robot_runtime != null:
 		target = robot_runtime
-	if target == null:
-		return
-	if item.get("kind") == "text":
-		# A text_input editor submission; the view only emits non-empty text.
-		target.submit_menu_text(token, str(item.get("submitted_text", "")))
-	else:
-		target.dispatch_menu(token, bool(item.get("value", false)))
+	var dispatched := false
+	if target != null:
+		if str(item.get("kind", "")) == "text":
+			dispatched = target.submit_menu_text(token, str(item.get("submitted_text", "")))
+		elif str(item.get("kind", "")) == "action":
+			# The event value is the intent the row showed when it was pressed.
+			dispatched = target.dispatch_menu_action(token, str(item.get("intent", "")))
+		else:
+			dispatched = target.dispatch_menu(token, bool(item.get("value", false)))
+	if not dispatched:
+		menu.call("reject_press", token)
 
 
 ## True while the user has hidden the Blueprint's video panel (override false).

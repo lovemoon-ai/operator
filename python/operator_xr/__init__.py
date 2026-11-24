@@ -23,6 +23,9 @@ from .models import (
     Joint,
     MotionTrackerState,
     Pose,
+    UiCapture,
+    UiCaptureSide,
+    XR_STATE_UI_CAPTURE_CAPABILITY,
     XrFrame,
 )
 from .session import BridgeConfig, VideoFeedConfig, XrSession
@@ -47,6 +50,8 @@ from .retargeting import PoseDeltaRetargeter, Retargeter
 from .ik import CallableIK, DampedLeastSquaresIK, IKSolver
 from .protocol.retargeting import RetargetingRequest, RetargetingResult
 from .blueprint import (
+    BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY,
+    BLUEPRINT_HAND_OPS_CAPABILITY,
     Blueprint,
     BlueprintClient,
     BlueprintComponent,
@@ -81,6 +86,9 @@ __all__ = [
     "XrCapture",
     "stream_capability",
     "XrFrame",
+    "UiCapture",
+    "UiCaptureSide",
+    "XR_STATE_UI_CAPTURE_CAPABILITY",
     "Pose",
     "ControllerInput",
     "ControllerState",
@@ -102,6 +110,8 @@ __all__ = [
     "DampedLeastSquaresIK",
     "RetargetingRequest",
     "RetargetingResult",
+    "BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY",
+    "BLUEPRINT_HAND_OPS_CAPABILITY",
     "Blueprint",
     "BlueprintClient",
     "BlueprintComponent",

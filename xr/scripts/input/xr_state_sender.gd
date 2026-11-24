@@ -14,6 +14,9 @@ signal frame_sent(frame_id: int, timestamp_ns: int)
 signal tracking_blocked(report: Dictionary)
 
 var tracking_provider: TrackingProvider
+## Returns SystemMenuHost.ui_capture_state(): {"left"|"right": {"active": bool,
+## "since_ns": int}}. Invalid or malformed means both hands idle.
+var ui_capture_provider: Callable = Callable()
 var tcp_handler: TcpHandler
 var _sending := false
 var _last_process_frame := -1
@@ -112,6 +115,7 @@ func _process(_delta: float) -> void:
 		_on_tracking_invalidated({"phase": "waiting_body"})
 		return
 	var frame := XrStateSink.frame_v1(snapshot)
+	frame["ui_capture"] = ui_capture_snapshot()
 	if _send_frame(frame) == OK:
 		_has_published_tracking = true
 		frame_sent.emit(int(frame.get("frame_id", 0)), int(frame.get("timestamp_ns", 0)))
@@ -136,6 +140,34 @@ func _observe_input_mode() -> bool:
 		_on_tracking_invalidated({"phase": "input_mode_changed"})
 
 	return sessions.input_mode_pending()
+
+
+## Always-present `ui_capture` field (capability xr_state_ui_capture_v1).
+## since_ns is godot_ticks_ns, the XrStateFrame.timestamp_ns domain.
+func ui_capture_snapshot() -> Dictionary:
+	var state: Variant = null
+	if ui_capture_provider.is_valid():
+		state = ui_capture_provider.call()
+	return normalize_ui_capture(state)
+
+
+static func normalize_ui_capture(state: Variant) -> Dictionary:
+	var result := {}
+	for side in ["left", "right"]:
+		var active := false
+		var since_ns := 0
+		if state is Dictionary:
+			var entry_v: Variant = (state as Dictionary).get(side, null)
+			if entry_v is Dictionary:
+				var active_v: Variant = (entry_v as Dictionary).get("active", false)
+				var since_v: Variant = (entry_v as Dictionary).get("since_ns", 0)
+				var since_valid := since_v is int \
+					or (since_v is float and is_finite(float(since_v)) and float(since_v) == floorf(float(since_v)))
+				if active_v is bool and bool(active_v) and since_valid and int(since_v) >= 0:
+					active = true
+					since_ns = int(since_v)
+		result[side] = {"active": active, "since_ns": since_ns}
+	return result
 
 
 func _send_frame(frame: Dictionary) -> Error:

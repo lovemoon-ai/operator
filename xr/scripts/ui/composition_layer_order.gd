@@ -16,6 +16,10 @@ extends RefCounted
 const SYSTEM_MENU := 20
 ## Status lamps drawn with the menus (controller lamps, wrist lamps).
 const SYSTEM_INDICATOR := 21
+## Blueprint `countdown`: head-locked, above even the system menu so an
+## operator cannot miss that recording / teleop is about to start. Never an
+## interaction target, so it cannot steal rays from the menu below it.
+const COUNTDOWN := 22
 ## Ray-hit priority matching the visual order: when the menu overlaps any
 ## other panel, the ray must hit the panel the user sees on top.
 const SYSTEM_MENU_INTERACTION_PRIORITY := 200

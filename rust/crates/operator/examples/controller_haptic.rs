@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             && stats
                 .peer_capabilities
                 .iter()
-                .any(|c| c == "blueprint_controller_haptic_v1")
+                .any(|c| c == operator_xr::BLUEPRINT_CONTROLLER_HAPTIC_CAPABILITY)
     };
     println!("Waiting for current peer Hello with blueprint_controller_haptic_v1");
     let initial = loop {

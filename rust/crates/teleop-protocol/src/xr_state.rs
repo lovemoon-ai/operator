@@ -11,6 +11,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 pub const XR_STATE_SCHEMA_VERSION: u16 = 1;
+/// Hello capability of a headset that sends [`XrStateFrame::ui_capture`] in
+/// every `xr_state` frame.
+pub const XR_STATE_UI_CAPTURE_CAPABILITY: &str = "xr_state_ui_capture_v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct XrStateFrame {
@@ -30,6 +33,34 @@ pub struct XrStateFrame {
     pub body: Option<BodyState>,
     #[serde(default)]
     pub motion_trackers: Vec<MotionTrackerState>,
+    /// Which hands the headset's own UI is currently using (palm menu,
+    /// fingertip near a menu button). Always sent by headsets advertising
+    /// [`XR_STATE_UI_CAPTURE_CAPABILITY`]; `None` from older headsets means
+    /// unknown, not "not captured".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_capture: Option<UiCapture>,
+}
+
+/// Per-hand UI occupancy reported by the headset. Facts only: whether to
+/// freeze arm following or trim recordings is the host's decision.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiCapture {
+    #[serde(default)]
+    pub left: UiCaptureSide,
+    #[serde(default)]
+    pub right: UiCaptureSide,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiCaptureSide {
+    /// The headset UI is using this hand in this frame.
+    #[serde(default)]
+    pub active: bool,
+    /// Start of the current capture in headset `godot_ticks_ns`, the same
+    /// domain as [`XrStateFrame::timestamp_ns`] and Blueprint event
+    /// timestamps. 0 when never active.
+    #[serde(default)]
+    pub since_ns: u64,
 }
 
 impl Default for XrStateFrame {
@@ -44,6 +75,7 @@ impl Default for XrStateFrame {
             hands: HandPair::default(),
             body: None,
             motion_trackers: Vec::new(),
+            ui_capture: None,
         }
     }
 }
@@ -197,5 +229,52 @@ mod tests {
         assert_eq!(decoded, frame);
         assert_eq!(decoded.frame_id, 42);
         assert_eq!(decoded.head.unwrap().sample_timestamp_ns, 999);
+    }
+
+    #[test]
+    fn ui_capture_round_trips_and_is_absent_for_old_headsets() {
+        let wire = serde_json::json!({
+            "schema_version": 1, "frame_id": 7, "timestamp_ns": 500,
+            "ui_capture": {"left": {"active": true, "since_ns": 123},
+                           "right": {"active": false, "since_ns": 0}},
+        });
+        let frame: XrStateFrame = serde_json::from_value(wire.clone()).unwrap();
+        let capture = frame.ui_capture.clone().unwrap();
+        assert!(capture.left.active && capture.left.since_ns == 123);
+        assert!(!capture.right.active && capture.right.since_ns == 0);
+        let encoded = serde_json::to_value(&frame).unwrap();
+        assert_eq!(encoded["ui_capture"], wire["ui_capture"]);
+        assert_eq!(
+            serde_json::from_value::<XrStateFrame>(encoded).unwrap(),
+            frame
+        );
+
+        // Old APK: no field means unknown, and it is not invented on re-encode.
+        let old: XrStateFrame = serde_json::from_value(
+            serde_json::json!({"schema_version": 1, "frame_id": 8, "timestamp_ns": 600}),
+        )
+        .unwrap();
+        assert_eq!(old.ui_capture, None);
+        assert!(serde_json::to_value(&old)
+            .unwrap()
+            .get("ui_capture")
+            .is_none());
+
+        // Partial sides default rather than failing the whole frame.
+        let partial: XrStateFrame = serde_json::from_value(serde_json::json!({
+            "schema_version": 1, "frame_id": 9, "timestamp_ns": 700,
+            "ui_capture": {"right": {"active": true}},
+        }))
+        .unwrap();
+        assert_eq!(
+            partial.ui_capture,
+            Some(UiCapture {
+                left: UiCaptureSide::default(),
+                right: UiCaptureSide {
+                    active: true,
+                    since_ns: 0
+                },
+            })
+        );
     }
 }

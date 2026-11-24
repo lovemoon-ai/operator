@@ -260,6 +260,15 @@ existing line fallback independently. See `examples/controller_haptic.py` for
 left/right/both feedback with connection-generation guards; run only with an
 idle real headset and a wearer, who must confirm the tactile result.
 
+The same per-peer gating applies to every primitive whose spec declares a
+`peer_capability`. The bare-hand operation primitives `menu_action`,
+`countdown` and `hand_joystick` require `BLUEPRINT_HAND_OPS_CAPABILITY`
+(`blueprint_hand_ops_v1`); without it keep the controller path and do not rely
+on a bare-hand STOP row. Headsets advertising
+`XR_STATE_UI_CAPTURE_CAPABILITY` also report `XrFrame.ui_capture` (which hands
+the menu is using); `None` means unknown. See the builder docstrings and
+`docs/blueprint/components/` for the event, acknowledgement and clock rules.
+
 `custom_robot.py` starts with robot control locked. Open the left-palm menu and
 touch it with the other hand to unlock, then hold the right controller grip to
 drive the example retargeter. Replace `DemoRobot` with the vendor SDK calls;

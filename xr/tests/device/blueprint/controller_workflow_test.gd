@@ -14,6 +14,7 @@ class TimedBinding:
 		feedback.append(pattern)
 
 
+const Layout := preload("res://scripts/ui/system_menu_layout.gd")
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	var origin := XROrigin3D.new()
 	(Engine.get_main_loop() as SceneTree).root.add_child(origin)
@@ -149,7 +150,7 @@ func _test_system_scope(origin: XROrigin3D, camera: XRCamera3D, controllers: Arr
 	t.eq(str((groups["system"][0] as Dictionary)["text"]), "Settings", "Settings is first")
 	t.is_true(buttons.has(&"system_1"), "connection follows Settings without an empty slot")
 	var menu_viewport_size := Vector2i(menu.get("_viewport_size"))
-	t.eq(menu_viewport_size.y, 280, "the menu shrinks after omitting recenter")
+	t.eq(menu_viewport_size.y, _layout_height(2, false, 0), "the menu shrinks after omitting recenter")
 	var settings_row: Dictionary = shell.runtime.menu_entries()[0]
 	shell.runtime.dispatch_menu(settings_row["token"], true)
 	t.eq(settings_events.size(), 1, "Settings is dispatched locally from the first row")
@@ -202,3 +203,8 @@ func _test_system_scope(origin: XROrigin3D, camera: XRCamera3D, controllers: Arr
 	router.free()
 	shell.free()
 	remote.free()
+
+
+func _layout_height(system_rows: int, has_danger: bool, grid_rows: int) -> int:
+	var size: Vector2i = Layout.geometry(Layout.shape(system_rows, has_danger, grid_rows))["size"]
+	return size.y

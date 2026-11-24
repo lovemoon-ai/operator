@@ -1,6 +1,6 @@
 # `controller_haptic`
 
-<!-- Generated from specs/blueprint/v1.json (sha256 bf7a78cb38d73d50d2e52648f5a75a314f781d379c9255aaca2413388f14d985) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
+<!-- Generated from specs/blueprint/v1.json (sha256 b006ecb76aeb7525dd17f7805569e9ba57420790216de58d094fd866227a7dc8) and python/operator_xr/blueprint.py by scripts/generate_blueprint_docs.py. Do not edit. -->
 
 Trigger physical controller feedback from host state, without geometry.
 
@@ -34,9 +34,10 @@ A currently submitted hardware pulse may finish within duration_ms.
 
 Gate on the real connected peer's blueprint_controller_haptic_v1 Hello
 capability (XrSession.stats().peer_capabilities), never retain_supported
-or spec hash. This bridge also strips haptics and their exclusive state
-keys per connection when that capability is absent, preserving shared
-keys and other components. Unknown components are ignored by consumers;
+or spec hash. The bridge strips components whose primitive declares a
+`peer_capability` the connected headset did not advertise, together
+with their exclusive state keys, preserving shared keys and other
+components. Unknown components are ignored by consumers;
 keep other Blueprint components and legacy pause-ghost lines active.
 Robot matching, resume, deadman and safety remain host-owned.
 
@@ -47,6 +48,7 @@ Robot matching, resume, deadman and safety remain host-owned.
 | Default anchor | world |
 | Allowed anchors | world |
 | Headset visibility override | no |
+| Requires peer capability | blueprint_controller_haptic_v1 |
 
 ## Example
 
