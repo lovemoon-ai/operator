@@ -1001,7 +1001,10 @@ class BlueprintComponent:
 
         Each press emits one ``BlueprintEvent`` with ``action`` and ``value`` =
         the ``intent`` string the headset was showing at press time (``""``
-        when unbound). The host must check it against its current state and
+        when unbound). A controller trigger pins that row's intent and value
+        when pressed; releasing it never adopts a host update received while
+        it was held. A changed intent is rejected locally. The host must check
+        the event against its current state and
         reject a stale intent instead of performing the opposite action
         (e.g. bind ``intent="enter_teleop"`` while the text reads "Stand ->
         Teleop"). A STOP handler may ignore the intent and always stop. The
@@ -1249,6 +1252,9 @@ class BlueprintComponent:
         (100..5000, default 500), the bindings are missing or invalid, it is
         hidden, the runtime is suspended (settings open, app paused or
         unfocused), on disconnect, or on Blueprint replacement/clear.
+        Samples received while hidden or suspended are consumed without being
+        displayed. Resuming requires a new sample received after resumption;
+        cached samples never restart the countdown with a new receipt time.
 
         Outcome: when a shown countdown ends with ``active=false``, a
         non-empty ``outcome`` (``started`` green or ``cancelled`` amber) and a

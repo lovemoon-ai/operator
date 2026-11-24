@@ -25,6 +25,9 @@ outcome is pending), no new `sample` arrived for `stale_after_ms`
 (100..5000, default 500), the bindings are missing or invalid, it is
 hidden, the runtime is suspended (settings open, app paused or
 unfocused), on disconnect, or on Blueprint replacement/clear.
+Samples received while hidden or suspended are consumed without being
+displayed. Resuming requires a new sample received after resumption;
+cached samples never restart the countdown with a new receipt time.
 
 Outcome: when a shown countdown ends with `active=false`, a
 non-empty `outcome` (`started` green or `cancelled` amber) and a

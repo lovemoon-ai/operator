@@ -96,6 +96,20 @@ func _check_stale_and_hide(t: OperatorTestAssertions) -> void:
 	t.eq(str(_eval(clock, T0 + 730_000)["mode"]), "countdown", "a new active sample shows after resume")
 	_update(clock, false, 1500, 5, T0 + 740_000)
 	t.eq(str(_eval(clock, T0 + 740_000)["mode"]), "hidden", "active=false without outcome hides immediately")
+	# Host updates may keep arriving while settings hide the countdown. Consume
+	# their tokens without making them look freshly received on resume.
+	var suspended: RefCounted = CountdownScript.Clock.new()
+	_update(suspended, true, 3000, 1, T0)
+	suspended.call("hide", 2)
+	suspended.call("hide", 3)
+	_update(suspended, true, 2000, 3, T0 + 2_000_000)
+	t.eq(str(_eval(suspended, T0 + 2_000_000)["mode"]), "hidden",
+		"resume cannot replay a sample consumed while suspended, even after its stale deadline")
+	_update(suspended, true, 1900, 4, T0 + 2_010_000)
+	t.eq(str(_eval(suspended, T0 + 2_010_000)["mode"]), "countdown",
+		"a sample received after resume may display")
+	t.almost_eq(float(_eval(suspended, T0 + 2_010_000)["shown_ms"]), 1900.0, 0.01,
+		"the post-resume countdown starts from the newly published remaining time")
 
 
 func _check_invalid(t: OperatorTestAssertions) -> void:

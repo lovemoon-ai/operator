@@ -50,7 +50,11 @@ class Clock:
 
 	## Hide immediately but remember the last sample, so a later refresh with
 	## the same token (resume, unrelated key change) cannot revive old data.
-	func hide() -> void:
+	func hide(sample: Variant = null) -> void:
+		# Consume tokens received while disabled so resume cannot replay them
+		# with a new receipt time; only a later sample may show again.
+		if CountdownMath.valid_sample(sample):
+			_sample = sample
 		counting = false
 		outcome = ""
 		outcome_text = ""
@@ -284,7 +288,7 @@ func update_state(values: Dictionary, enabled: bool) -> void:
 	_text = str(text_v) if text_v is String else ""
 	_cancel_hint = str(hint_v) if hint_v is String else ""
 	if not enabled:
-		_clock.hide()
+		_clock.hide(values.get("sample", null))
 		_hide_layer()
 		return
 	_clock.update(

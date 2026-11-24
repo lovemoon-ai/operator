@@ -358,7 +358,9 @@ are normative for fields; the behaviour below is the runtime contract.
 - **`menu_action`.** A momentary `system_menu` row, shown in both the palm menu
   (index-finger touch) and the controller menu (ray). Each press emits one
   `BlueprintEvent` whose string `value` is the `intent` binding shown at press
-  time (`""` when unbound); hosts must reject a stale intent rather than perform
+  time (`""` when unbound). Controller presses retain a snapshot of the row
+  until release, so a host update cannot change the intent/value of a held
+  press; hosts must reject a stale intent rather than perform
   the opposite action (a STOP handler may ignore it). No event is sent while the
   row is unavailable, hidden, within the re-layout lock, suspended or across a
   connection change. `timestamp_ns` is headset `godot_ticks_ns`, the domain of
@@ -366,7 +368,9 @@ are normative for fields; the behaviour below is the runtime contract.
   visible danger row is pinned full-width at a fixed position above the robot
   rows, which are ordered by `(order, declaration order)` in a two-column grid.
   Rows whose position changed are locked briefly after a layout change; the
-  pinned danger row never is.
+  pinned danger row never is. Panel resizing applies the corresponding anchor
+  translation immediately, keeping the danger row fixed while the tracking
+  pose continues to follow the palm/controller smoothly.
 - **Acknowledgement.** Every `system_menu` row may bind `ack_sequence`,
   `ack_result` (`accepted`/`rejected`/`deferred`) and `ack_text`. A row shows
   feedback only when `ack_sequence` equals the `BlueprintEvent.sequence` that
@@ -382,7 +386,10 @@ are normative for fields; the behaviour below is the runtime contract.
   headset extrapolates from each sample's receipt time and holds at 0 until
   `active=false`. It never acts on reaching 0. It hides in the same frame when
   inactive, stale beyond `stale_after_ms`, invalid, hidden, suspended,
-  disconnected or replaced. An `outcome` (`started`/`cancelled`) arriving with
+  disconnected or replaced. Samples received while hidden/suspended are
+  consumed without display; resuming waits for a sample received after resume,
+  so cached state cannot acquire a new receipt time. An `outcome`
+  (`started`/`cancelled`) arriving with
   `active=false` and a new sample briefly shows `outcome_text`. This is a
   bounded exception to "no robot messages in a head-locked HUD".
 - **`hand_joystick`.** Render-only feedback for a host-computed fist joystick.

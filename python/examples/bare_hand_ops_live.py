@@ -442,6 +442,7 @@ def main(argv=None) -> None:
             auto_steps = list(AUTO_SCRIPT)
             next_auto = None
             last_clock = 0.0
+            stdin_open = True
             try:
                 while session.is_running:
                     stats = session.stats()
@@ -469,10 +470,15 @@ def main(argv=None) -> None:
                         next_auto = time.monotonic() + 3.0 if args.auto else None
 
                     command = None
-                    readable, _, _ = select.select([sys.stdin], [], [], 0.01)
+                    readable, _, _ = select.select([sys.stdin] if stdin_open else [], [], [], 0.01)
                     if readable:
                         line = sys.stdin.readline()
-                        command = "quit" if not line else line.strip().lower()
+                        if line:
+                            command = line.strip().lower()
+                        elif args.auto:
+                            stdin_open = False  # Background auto runs may have no terminal.
+                        else:
+                            command = "quit"
                     if active and next_auto is not None and time.monotonic() >= next_auto:
                         if not auto_steps:
                             command = "quit"

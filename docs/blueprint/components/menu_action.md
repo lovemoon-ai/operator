@@ -23,7 +23,10 @@ six other rows to avoid paging.
 
 Each press emits one `BlueprintEvent` with `action` and `value` =
 the `intent` string the headset was showing at press time (`""`
-when unbound). The host must check it against its current state and
+when unbound). A controller trigger pins that row's intent and value
+when pressed; releasing it never adopts a host update received while
+it was held. A changed intent is rejected locally. The host must check
+the event against its current state and
 reject a stale intent instead of performing the opposite action
 (e.g. bind `intent="enter_teleop"` while the text reads "Stand ->
 Teleop"). A STOP handler may ignore the intent and always stop. The

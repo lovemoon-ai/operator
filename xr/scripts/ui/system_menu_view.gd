@@ -63,6 +63,8 @@ var _toggle_initialized := false
 var _toggle_down := false
 var _source: Array = []
 var _ray_pressed_action := &""
+## Pin the row the wearer pressed; release must never adopt a newer intent/value.
+var _ray_pressed_row: Dictionary = {}
 ## Non-empty while a Blueprint text_input row is being edited.
 var _editor_row: Dictionary = {}
 var _editor_field: LineEdit
@@ -197,6 +199,8 @@ func _assign_rows() -> void:
 		for slot in [Layout.PREVIOUS_SLOT, Layout.NEXT_SLOT]:
 			next_ids[slot] = "%s@%s" % [str(slot), str(_action_rects.get(slot, Rect2()))]
 	_slot_ids = next_ids
+	if _pointer_pressed and not _action_available(_ray_pressed_action):
+		clear_pointer()
 	# Visibility, order or count changed: the button under the finger or ray
 	# may now be a different one. Cancel the press (unless it is on the pinned
 	# danger row, which never moves) and lock moved slots.
@@ -241,7 +245,12 @@ func _update_size() -> void:
 	# The panel top stays where a full layout's top would be, so the pinned
 	# danger row does not move when rows below it appear or disappear.
 	var top := 0.5 * width * Layout.full_height_ratio()
-	_blueprint_anchor_offset = Transform3D(Basis.IDENTITY, Vector3(0.0, top - 0.5 * quad_size.y, 0.0))
+	var next_offset := Transform3D(Basis.IDENTITY, Vector3(0.0, top - 0.5 * quad_size.y, 0.0))
+	if _has_smoothed_transform:
+		# Resizing changes the quad immediately. Apply the matching anchor
+		# correction immediately too, before smoothing the next tracking pose.
+		transform = transform * _blueprint_anchor_offset.affine_inverse() * next_offset
+	_blueprint_anchor_offset = next_offset
 
 
 func update_presentation(mode: String, enabled: bool, palm: Dictionary, head_local: Transform3D,
@@ -574,6 +583,10 @@ func _flash_style_for(strong: bool) -> StyleBoxFlat:
 
 
 func _trigger_action(action: StringName) -> void:
+	_activate_action(action, {})
+
+
+func _activate_action(action: StringName, pressed_row: Dictionary) -> void:
 	if not _enabled or not is_visible_in_tree() or not _action_available(action):
 		return
 	if not _editor_row.is_empty():
@@ -585,12 +598,13 @@ func _trigger_action(action: StringName) -> void:
 		_play_feedback("click", 0.0, self)
 		_page = Layout.clamp_page(_grid.size(), _page + (-1 if action == Layout.PREVIOUS_SLOT else 1))
 		_assign_rows()
-	elif _rows.has(action) and (_rows[action] as Dictionary).get("kind") == "text":
-		_open_editor(_rows[action] as Dictionary)
 	elif _rows.has(action):
-		var row := _rows[action] as Dictionary
-		_play_feedback("confirm" if Layout.is_danger(row) else "click", 0.0, self)
-		item_activated.emit(row.duplicate(true))
+		var row: Dictionary = pressed_row if not pressed_row.is_empty() else _rows[action] as Dictionary
+		if row.get("kind") == "text":
+			_open_editor(row)
+		else:
+			_play_feedback("confirm" if Layout.is_danger(row) else "click", 0.0, self)
+			item_activated.emit(row.duplicate(true))
 
 
 func _touch_state(local_tip: Vector3) -> Dictionary:
@@ -673,16 +687,19 @@ func set_pointer_pressed(pressed: bool) -> void:
 	var eligible := action != &"" and _action_available(action) and is_interaction_target_visible() \
 		and _accepts_pointer() and Layout.slot_pressable(_locks, action, Time.get_ticks_msec())
 	var activate := _pointer_pressed and not pressed and eligible and action == _ray_pressed_action
+	var pressed_row := _ray_pressed_row
 	_pointer_pressed = pressed and eligible
 	_ray_pressed_action = action if _pointer_pressed else &""
+	_ray_pressed_row = (_rows.get(action, {}) as Dictionary).duplicate(true) if _pointer_pressed else {}
 	if activate:
-		_trigger_action(action)
+		_activate_action(action, pressed_row)
 	_refresh_pointer_feedback()
 
 
 func clear_pointer() -> void:
 	_pointer_pressed = false
 	_ray_pressed_action = &""
+	_ray_pressed_row = {}
 	super.clear_pointer()
 	_refresh_pointer_feedback()
 

@@ -160,6 +160,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	host.free()
 	remote.free()
 	router.free()
+	await _press_snapshot_and_anchor(origin, camera, controllers, trackers, tree, t)
 	origin.free()
 	for tracker in trackers:
 		XRServer.remove_tracker(tracker)
@@ -279,3 +280,97 @@ func _ordinary_button_cancel(origin: Node3D, tree: SceneTree, t: OperatorTestAss
 func _layout_height(system_rows: int, has_danger: bool, grid_rows: int) -> int:
 	var size: Vector2i = Layout.geometry(Layout.shape(system_rows, has_danger, grid_rows))["size"]
 	return size.y
+
+
+## Real menu -> router -> runtime coverage: state changes during a held trigger
+## cannot change the action, and a layout resize cannot move the pinned STOP.
+func _press_snapshot_and_anchor(origin: XROrigin3D, camera: XRCamera3D,
+		controllers: Array[XRController3D], trackers: Array[XRPositionalTracker],
+		tree: SceneTree, t: OperatorTestAssertions) -> void:
+	for index in range(2):
+		_set_pose(trackers[index], Transform3D(Basis.IDENTITY, Vector3(-0.2 if index == 0 else 0.2, 1, -0.5)))
+	trackers[0].set_input(&"menu_button", false)
+	var runtime := Runtime.new()
+	origin.add_child(runtime)
+	runtime.configure(origin, camera, controllers[0], controllers[1], null)
+	var host := Host.new()
+	origin.add_child(host)
+	host.configure(origin, camera, controllers[0], controllers[1], null, runtime)
+	host.set_process(false)
+	host.update_context(true, false, true)
+	var menu: Node3D = host.menu
+	var events: Array = []
+	runtime.event_emitted.connect(func(event: Dictionary) -> void: events.append(event))
+	t.is_true(runtime.apply_blueprint({
+		"schema": BlueprintContract.BLUEPRINT_SCHEMA, "blueprint_id": "device.menu_regressions", "revision": 1,
+		"components": [
+			{"id": "stop", "type": "menu_action", "properties": {"action": "stop", "text": "STOP", "style": "danger"}},
+			{"id": "record", "type": "menu_action", "properties": {"action": "record", "order": 0},
+			 "bindings": {"intent": "rec.intent", "text": "rec.text", "available": "rec.ready"}},
+			{"id": "toggle", "type": "menu_item", "properties": {"title": "Toggle", "action": "toggle", "order": 1},
+			 "bindings": {"value": "toggle.value"}},
+			{"id": "extra", "type": "menu_action", "properties": {"action": "extra", "order": 2},
+			 "bindings": {"visible": "extra.visible"}},
+		],
+	}), "held-press regression Blueprint is accepted")
+	var values := {"rec.intent": "cancel", "rec.text": "Cancel", "rec.ready": true,
+		"toggle.value": false, "extra.visible": false}
+	_regression_state(runtime, 1, values)
+	_present(menu)
+	_toggle(trackers[0], menu)
+	await tree.create_timer(Layout.RELAYOUT_LOCK_MS / 1000.0 + 0.05).timeout
+	var router := Router.new()
+	origin.add_child(router)
+	router.configure(origin, camera, controllers[0], controllers[1], null)
+	router.controller_source_filter = func(_pointer: XRController3D) -> bool: return true
+	router.set_targets([menu])
+	_aim(trackers[1], menu, &"robot_0")
+	router._on_controller_button_pressed(&"trigger_click", controllers[1])
+	values["rec.intent"] = "stop"
+	values["rec.text"] = "Stop recording"
+	_regression_state(runtime, 2, values)
+	router._on_controller_button_released(&"trigger_click", controllers[1])
+	t.eq(events.size(), 0, "releasing Cancel after the deadline cannot emit Stop recording")
+	_aim(trackers[1], menu, &"robot_0")
+	router._on_controller_button_pressed(&"trigger_click", controllers[1])
+	values["rec.text"] = "Stop 00:01"
+	_regression_state(runtime, 3, values)
+	router._on_controller_button_released(&"trigger_click", controllers[1])
+	t.eq(events.size(), 1, "a cosmetic text update does not cancel the same intent")
+	if not events.is_empty():
+		t.eq(events.back()["value"], "stop", "a fresh trigger press sends the intent the wearer pressed")
+	_aim(trackers[1], menu, &"robot_0")
+	router._on_controller_button_pressed(&"trigger_click", controllers[1])
+	values["rec.ready"] = false
+	_regression_state(runtime, 4, values)
+	values["rec.ready"] = true
+	_regression_state(runtime, 5, values)
+	router._on_controller_button_released(&"trigger_click", controllers[1])
+	t.eq(events.size(), 1, "a transient disable cancels the held press even if availability returns")
+	_aim(trackers[1], menu, &"robot_1")
+	router._on_controller_button_pressed(&"trigger_click", controllers[1])
+	values["toggle.value"] = true
+	_regression_state(runtime, 6, values)
+	router._on_controller_button_released(&"trigger_click", controllers[1])
+	t.eq(events.size(), 1, "a held toggle cannot adopt the host's new value")
+	_present(menu)
+	var before := menu.global_transform * _slot_local(menu, Layout.DANGER_SLOT)
+	values["extra.visible"] = true
+	_regression_state(runtime, 7, values)
+	var expanded := menu.global_transform * _slot_local(menu, Layout.DANGER_SLOT)
+	t.is_true(expanded.is_equal_approx(before), "STOP stays fixed in world space in the resize frame")
+	_present(menu)
+	t.is_true((menu.global_transform * _slot_local(menu, Layout.DANGER_SLOT)).is_equal_approx(before),
+		"the next smoothed pose does not move STOP after expansion")
+	values["extra.visible"] = false
+	_regression_state(runtime, 8, values)
+	t.is_true((menu.global_transform * _slot_local(menu, Layout.DANGER_SLOT)).is_equal_approx(before),
+		"STOP stays fixed immediately when the extra grid row disappears")
+	router.free()
+	host.free()
+	runtime.free()
+
+
+func _regression_state(runtime: Node, sequence: int, values: Dictionary) -> void:
+	runtime.apply_state({"schema": BlueprintContract.STATE_SCHEMA, "blueprint_id": "device.menu_regressions",
+		"blueprint_revision": 1, "sequence": sequence, "timestamp_ns": sequence, "values": values.duplicate(true)})
