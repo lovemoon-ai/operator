@@ -245,7 +245,7 @@ H2 系列仍使用同一条 LAN 命令；CLI 会自动改走 BRTC/eMMC。使用 
 plate 的 filament 数一致：
 
 ```bash
-bambu-cli --printer h2s-lan print start \
+bambu-cli --printer lab print start \
   --plate 1 --ams-mapping 3 --flow-calibration --vibration-calibration \
   ./part.gcode.3mf
 ```
