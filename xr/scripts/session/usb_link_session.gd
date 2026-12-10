@@ -7,9 +7,11 @@ extends Node
 ## Rules (hdeploy b77bc318 / requirement 2122d465):
 ##   - one intent at a time; `start()` attempts immediately;
 ##   - a failed / timed-out / dropped attempt waits 1 s, then 2 s, then 3 s
-##     (cap) and keeps retrying with no attempt limit;
+##     (cap); after MAX_FAILED_ATTEMPTS consecutive failed attempts the intent
+##     stops (STOPPED) and `gave_up` sends the operator back to Settings;
 ##   - never two attempts in flight and never two pending retry timers;
-##   - only protocol readiness (`mark_ready`) resets the back-off, an open
+##   - only protocol readiness (`mark_ready`) resets the back-off and the
+##     failed-attempt count, an open
 ##     socket alone does not (adb accepts the loopback socket even when nothing
 ##     listens on the robot side);
 ##   - `stop()` (user Disconnect, switching link/scope/protocol/port, exit)
@@ -30,6 +32,8 @@ signal attempt_requested(port: int, attempt: int)
 ## ignored because the state already left the attempt.
 signal drop_requested(reason: String)
 signal status_changed(state: int, detail: String)
+## Fired once the intent stopped after MAX_FAILED_ATTEMPTS failed attempts.
+signal gave_up(reason: String)
 
 enum State {
 	IDLE,        ## No USB intent (WiFi/Inside/XRT, or never started).
@@ -45,6 +49,8 @@ const DEFAULT_CONTROL_PORT := 63901
 ## Telemetry is fixed for the wired link, independent of the control port.
 const TELEMETRY_PORT := 63903
 const RETRY_DELAYS_SEC: Array[float] = [1.0, 2.0, 3.0]
+## Consecutive failed attempts (since start() or readiness) before giving up.
+const MAX_FAILED_ATTEMPTS := 3
 ## Same budget as one TcpHandler connect attempt. A socket that opened but
 ## never produced a DeviceDescriptor within it is dropped and retried.
 const HANDSHAKE_TIMEOUT_SEC := 10.0
@@ -59,6 +65,7 @@ var generation := 0
 var attempts := 0
 var last_failure := ""
 var _retry_index := 0
+var _failed_attempts := 0
 var _retry_remaining := -1.0
 var _handshake_remaining := -1.0
 var _connect_remaining := -1.0
@@ -97,6 +104,7 @@ func start(control_port: int) -> bool:
 	port = control_port
 	attempts = 0
 	_retry_index = 0
+	_failed_attempts = 0
 	last_failure = ""
 	_attempt()
 	return true
@@ -130,6 +138,7 @@ func mark_ready() -> void:
 	_handshake_remaining = -1.0
 	_connect_remaining = -1.0
 	_retry_index = 0
+	_failed_attempts = 0
 	last_failure = ""
 	_set_state(State.READY, "")
 
@@ -181,6 +190,16 @@ func _schedule_retry(reason: String) -> void:
 	_handshake_remaining = -1.0
 	_connect_remaining = -1.0
 	last_failure = reason
+	# A ready link going away is not a failed attempt; its redials are.
+	if state != State.READY:
+		_failed_attempts += 1
+		if _failed_attempts >= MAX_FAILED_ATTEMPTS:
+			generation += 1
+			_retry_index = 0
+			_retry_remaining = -1.0
+			_set_state(State.STOPPED, reason)
+			gave_up.emit(reason)
+			return
 	var delay := RETRY_DELAYS_SEC[mini(_retry_index, RETRY_DELAYS_SEC.size() - 1)]
 	_retry_index = mini(_retry_index + 1, RETRY_DELAYS_SEC.size() - 1)
 	_retry_remaining = delay

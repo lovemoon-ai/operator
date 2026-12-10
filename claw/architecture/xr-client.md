@@ -448,7 +448,10 @@ video override; a feed without a TCP port is reported unavailable.
 
 `UsbLinkSession` is the single owner of the USB connection intent: the first
 attempt is immediate, then failures, timeouts and drops retry after 1 s, 2 s,
-then 3 s (cap) with no attempt limit, one attempt and one timer at a time. An
+then 3 s (cap), one attempt and one timer at a time. After 3 consecutive
+failed attempts (counted since Connect/launch or the last ready handshake) the
+intent stops and the settings page opens with the reason, so an unplugged
+cable never strands the operator outside Settings and the launcher. An
 open socket is only "connecting" (adb accepts it even when nothing listens);
 the back-off resets when the DeviceDescriptor is accepted. A socket without a
 handshake is dropped after the single-attempt budget (10 s). Operator

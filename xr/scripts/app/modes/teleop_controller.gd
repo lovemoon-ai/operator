@@ -514,6 +514,7 @@ func _create_v2_nodes() -> void:
 	_usb_link.connect("attempt_requested", _on_usb_attempt_requested)
 	_usb_link.connect("drop_requested", _on_usb_drop_requested)
 	_usb_link.connect("status_changed", _on_usb_status_changed)
+	_usb_link.connect("gave_up", _on_usb_gave_up)
 	add_child(_usb_link)
 	_blueprint_runtime = BlueprintRuntimeScript.new()
 	_blueprint_runtime.name = "BlueprintRuntime"
@@ -2738,6 +2739,18 @@ func _on_usb_drop_requested(reason: String) -> void:
 		_host_session.disconnect_all()
 	elif _tcp_handler != null:
 		_tcp_handler.call("disconnect_from_robot")
+
+
+## Repeated failed attempts: stop waiting and hand the operator the settings
+## page (Connect retries; Exit returns to the launcher).
+func _on_usb_gave_up(reason: String) -> void:
+	print("[Operator] USB link gave up after %d attempts: %s" % [
+		UsbLinkSessionScript.MAX_FAILED_ATTEMPTS, reason])
+	_set_link_active(false)
+	_show_settings_panel_with_status(tr("UI_USB_LINK_STATUS") % (tr("UI_USB_STATE_GAVE_UP") % [
+		UsbLinkSessionScript.MAX_FAILED_ATTEMPTS, _usb_failure_text(reason)]))
+	if _settings_ui and _settings_ui.has_method("select_group"):
+		_settings_ui.call("select_group", "robot")
 
 
 func _on_usb_status_changed(state: int, detail: String) -> void:

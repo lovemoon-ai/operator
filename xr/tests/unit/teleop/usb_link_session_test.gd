@@ -1,6 +1,6 @@
 extends RefCounted
-## Wired (USB) control-link owner: immediate first attempt, 1 -> 2 -> 3 s
-## capped back-off with no attempt limit, readiness (not socket open) resets
+## Wired (USB) control-link owner: immediate first attempt, 1 -> 2 s
+## back-off, give-up after 3 consecutive failed attempts, readiness (not socket open) resets
 ## it, no concurrent attempts or duplicate timers, operator Disconnect pauses
 ## and Connect resumes, superseded events are ignored.
 
@@ -12,6 +12,7 @@ class Recorder:
 	extends RefCounted
 	var attempts: Array[Dictionary] = []
 	var drops: Array[String] = []
+	var gave_up: Array[String] = []
 	## Optional synchronous failure injected from inside the connect call, like
 	## TcpHandler's "Failed to initiate connection".
 	var fail_synchronously := false
@@ -24,6 +25,9 @@ class Recorder:
 
 	func on_drop(reason: String) -> void:
 		drops.append(reason)
+
+	func on_gave_up(reason: String) -> void:
+		gave_up.append(reason)
 
 
 func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
@@ -44,6 +48,7 @@ func _make() -> Array:
 	recorder.session = session
 	session.connect("attempt_requested", recorder.on_attempt)
 	session.connect("drop_requested", recorder.on_drop)
+	session.connect("gave_up", recorder.on_gave_up)
 	return [session, recorder]
 
 
@@ -57,7 +62,7 @@ func _test_first_attempt_and_backoff(t: OperatorTestAssertions) -> void:
 	t.eq(int(rec.attempts[0]["port"]), 63901, "the attempt targets the configured control port")
 	t.eq(int(session.get("state")), UsbLinkSessionScript.State.CONNECTING, "first attempt is connecting")
 
-	var expected_delays := [1.0, 2.0, 3.0, 3.0, 3.0, 3.0]
+	var expected_delays := [1.0, 2.0]
 	for i in expected_delays.size():
 		session.call("on_transport_failed", "Connection error")
 		var delay: float = expected_delays[i]
@@ -68,8 +73,17 @@ func _test_first_attempt_and_backoff(t: OperatorTestAssertions) -> void:
 		t.eq(rec.attempts.size(), before, "no attempt before the %.0f s back-off elapses" % delay)
 		session.call("tick", 0.1)
 		t.eq(rec.attempts.size(), before + 1, "exactly one attempt after the %.0f s back-off" % delay)
-	t.eq(int(rec.attempts[-1]["attempt"]), expected_delays.size() + 1,
-		"retries keep going past the cap with no attempt limit")
+	t.eq(rec.gave_up.size(), 0, "two failed attempts keep retrying")
+	session.call("on_transport_failed", "Connection error")
+	t.eq(rec.gave_up, ["Connection error"] as Array[String], "the third failed attempt gives up once")
+	t.eq(int(session.get("state")), UsbLinkSessionScript.State.STOPPED, "giving up stops the intent")
+	t.eq(float(session.call("retry_remaining")), -1.0, "giving up leaves no pending retry")
+	session.call("tick", 60.0)
+	t.eq(rec.attempts.size(), 3, "no attempts after giving up")
+	session.call("start", 63901)
+	t.eq(rec.attempts.size(), 4, "Connect resumes with an immediate attempt")
+	session.call("on_transport_failed", "Connection error")
+	t.eq(rec.gave_up.size(), 1, "Connect starts a fresh failure count")
 	session.free()
 
 
@@ -95,7 +109,7 @@ func _test_ready_resets_backoff(t: OperatorTestAssertions) -> void:
 	var session: Node = pair[0]
 	var rec: Recorder = pair[1]
 	session.call("start", 63901)
-	for i in 3:
+	for i in 2:
 		session.call("on_transport_failed", "Connection error")
 		session.call("tick", 3.1)
 	session.call("on_transport_connected")
