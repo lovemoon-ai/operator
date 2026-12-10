@@ -833,6 +833,24 @@ var current_locale: String = FALLBACK_LOCALE
 func _ready() -> void:
 	_register_translations()
 	apply_system_locale()
+	_install_cjk_fallback_font()
+
+
+## Fullwidth CJK punctuation next to Latin text or digits ("Robot）", "63903（")
+## is shaped in the default (Latin-only) font's run, where the OS fallback does
+## not reach it, so it rendered as tofu. An explicit fallback is used per glyph.
+func _install_cjk_fallback_font() -> void:
+	var base: Font = ThemeDB.fallback_font
+	var paths := OS.get_system_font_path_for_text("sans-serif", "中文（），。：", "zh", "Hans")
+	if base == null or paths.is_empty():
+		return
+	var cjk := FontFile.new()
+	if cjk.load_dynamic_font(paths[0]) != OK:
+		return
+	var fallbacks: Array[Font] = base.fallbacks
+	fallbacks.append(cjk)
+	base.fallbacks = fallbacks
+	print("[Localization] CJK fallback font: %s" % paths[0])
 
 
 func apply_system_locale() -> void:
