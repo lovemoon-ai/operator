@@ -2746,8 +2746,11 @@ func _on_usb_drop_requested(reason: String) -> void:
 ## Repeated failed attempts: stop waiting and hand the operator the settings
 ## page (Connect retries; Exit returns to the launcher).
 func _on_usb_gave_up(reason: String) -> void:
+	if _usb_link_wanted():
+		return  # A new Connect superseded this give-up before it was handled.
 	print("[Operator] USB link gave up after %d attempts: %s" % [
 		UsbLinkSessionScript.MAX_FAILED_ATTEMPTS, reason])
+	_disconnect_outside_media()
 	_set_link_active(false)
 	_show_settings_panel_with_status(tr("UI_USB_LINK_STATUS") % (tr("UI_USB_STATE_GAVE_UP") % [
 		UsbLinkSessionScript.MAX_FAILED_ATTEMPTS, _usb_failure_text(reason)]))
