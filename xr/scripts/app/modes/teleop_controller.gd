@@ -514,7 +514,9 @@ func _create_v2_nodes() -> void:
 	_usb_link.connect("attempt_requested", _on_usb_attempt_requested)
 	_usb_link.connect("drop_requested", _on_usb_drop_requested)
 	_usb_link.connect("status_changed", _on_usb_status_changed)
-	_usb_link.connect("gave_up", _on_usb_gave_up)
+	# Deferred: the failure that gave up still writes its raw reason to the
+	# settings status (target fault/state) after this signal.
+	_usb_link.connect("gave_up", _on_usb_gave_up, CONNECT_DEFERRED)
 	add_child(_usb_link)
 	_blueprint_runtime = BlueprintRuntimeScript.new()
 	_blueprint_runtime.name = "BlueprintRuntime"
