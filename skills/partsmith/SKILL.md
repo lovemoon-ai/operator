@@ -48,6 +48,28 @@ partsmith reply <design> <feedback-id> --done --text "已在 r3 修改：…"
 - 处理反馈：读 `show` → 改模型 → push 新版本 → `reply --done` 说明改了什么、在哪个版本。
 - 设计 task 里不要擅自打印或加工；制造由用户在网页上发起打印任务。
 
+## 装配检查
+
+零件要装到已有结构上（机器人底盘、机架、外壳、之前的零件等）时，检查能否顺利装上。网页「装配」
+标签显示，只作提示，不阻止打印。
+
+```bash
+partsmith assembly <design> <rev> assembly.json   # 格式见 partsmith -h；也可以放在 push 的 meta 里
+```
+
+- 已有结构作为 `parts[].role: "ref"` 放进同一坐标系（简化模型即可，只需接口附近准确）；外购件
+  用 `"buy"`。只有 `print` 件会出现在打印对话框。
+- `dims`：每个接口尺寸写 `source`：`measured`（用户实测）、`cad`、`assumed`，并写 `how`
+  告诉用户怎么量。不要把 CAD 或估计值标成 measured。依赖未实测尺寸的 PASS 网页会显示为未知。
+- `fasteners`：规格、长度、位置 `p`、拧入方向 `axis`、拧进什么、用什么工具从哪侧拧。核对咬合
+  长度、是否顶底或碰到后面的东西、螺丝头空间、工具能否伸到；塑料件写明自攻还是热熔螺母。
+- `steps`：装配顺序；每步的 `fasteners` 按拧紧顺序排列（对角）。只给顺序和"先全部轻拧到位再
+  对角拧紧、塑料件不要拧过头"，不给扭矩值。
+- `checks`：配合、紧固、可装性、顺序、公差、运动（如对接行程）逐项给 PASS/WARN/FAIL/UNKNOWN，
+  `dims` 写依赖的尺寸 ID。
+- 用户在网页填实测值后会发来【设计反馈】装配检查消息：把实测尺寸改成 `measured`、按实测值复查，
+  用 `partsmith assembly` 更新；需要改结构就发新版本并附新报告。
+
 ## 打印：作为打印 AI 执行 job
 
 打印任务的第一条消息包含 job ID、零件、打印机 profile、材料、用途和任务目录。必须同时遵守
@@ -88,7 +110,7 @@ partsmith job status <job> failed --note "原因"
 ## 打印机状态同步
 
 打印主机上运行 systemd 用户服务 `partsmith-printer-sync`（`partsmith printers sync --loop`），
-只读调用 bambu-cli 推送状态、AMS 和 LAN 摄像头画面；不上传 IP、序列号、访问码。网页
+只读调用 bambu-cli 推送状态和 AMS，网页点「获取画面」时才拍一张 LAN 摄像头画面；不上传 IP、序列号、访问码。网页
 「打印机」页显示这些状态，3 分钟没有更新显示为未知。排障：
 
 ```bash
