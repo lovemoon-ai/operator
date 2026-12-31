@@ -1,0 +1,7 @@
+interface:
+  display_name: "Partsmith"
+  short_description: "上传零件设计版本、处理网页反馈、执行经网页审批的打印任务"
+  default_prompt: "使用 $partsmith 把这个零件上传到 Partsmith，并处理网页上的反馈。"
+
+policy:
+  allow_implicit_invocation: true
