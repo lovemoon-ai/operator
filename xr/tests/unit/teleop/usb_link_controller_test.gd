@@ -152,6 +152,7 @@ func run(_ctx: Dictionary, t: OperatorTestAssertions) -> void:
 	_test_discovery_cannot_preempt(t)
 	_test_disconnect_and_resume(t)
 	_test_switch_cancels_previous(t)
+	_test_gives_up_to_settings(t)
 
 
 func _make() -> Dictionary:
@@ -189,6 +190,7 @@ func _make() -> Dictionary:
 	usb.connect("attempt_requested", controller._on_usb_attempt_requested)
 	usb.connect("drop_requested", controller._on_usb_drop_requested)
 	usb.connect("status_changed", controller._on_usb_status_changed)
+	usb.connect("gave_up", controller._on_usb_gave_up)
 	(fx["discovery"] as HostDiscovery).endpoint_found.connect(session.on_endpoint_discovered)
 	return fx
 
@@ -368,4 +370,30 @@ func _test_switch_cancels_previous(t: OperatorTestAssertions) -> void:
 	usb.call("tick", 30.0)
 	t.eq(_usb_starts(fx).size(), usb_count, "a late WiFi failure never revives the USB intent")
 	t.eq(controller._usb_status_text, "", "WiFi shows no USB status")
+	_dispose(fx)
+
+
+## Relaunch with a saved USB link but no cable: after three failed attempts
+## the operator is back on Settings instead of an endless retry.
+func _test_gives_up_to_settings(t: OperatorTestAssertions) -> void:
+	var fx := _make()
+	var controller = fx["controller"]
+	var usb: Node = fx["usb"]
+	var panel := Node3D.new()
+	controller._settings_panel = panel
+	controller._begin_launch_window_with(_usb_options())
+	t.is_false(controller._settings_menu_open, "launch starts the saved USB link without Settings")
+	controller._on_connection_failed("Connection error")
+	usb.call("tick", 1.1)
+	controller._on_connection_failed("Connection error")
+	usb.call("tick", 2.1)
+	t.is_false(controller._settings_menu_open, "two failed attempts keep retrying")
+	controller._on_connection_failed("Connection error")
+	t.is_true(controller._settings_menu_open, "the third failed attempt opens Settings")
+	t.is_true(panel.visible, "the settings page is shown")
+	t.eq(int(usb.get("state")), UsbLinkSessionScript.State.STOPPED, "the USB intent is stopped")
+	var before := _usb_starts(fx).size()
+	usb.call("tick", 30.0)
+	t.eq(_usb_starts(fx).size(), before, "no further attempts after giving up")
+	panel.free()
 	_dispose(fx)

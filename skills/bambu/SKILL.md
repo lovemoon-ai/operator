@@ -76,6 +76,8 @@ description: 使用 bambu-cli 安装、配置、诊断、切片、审核、监�
 - 不读取、复制或打印 Bambu Studio 的登录 token。云 helper 应直接复用已登录 Studio
   会话和已安装插件。
 - 输出诊断信息给用户前，遮盖 Access Code、PIN、token；公开日志也应酌情遮盖序列号。
+- 具体打印机的 IP、序列号、Access Code、profile 名和 AMS 现状只保存在本机 bambu-cli 配置
+  与 `0600` 凭据文件中，运行时实时查询；不要写进本 skill、lesson 或示例。
 
 ## 命令语法不变量
 

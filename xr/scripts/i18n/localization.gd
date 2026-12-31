@@ -221,6 +221,7 @@ const MESSAGES := {
 		"UI_USB_STATE_RETRYING": "Retrying in %.0f s · %s",
 		"UI_USB_STATE_CONNECTED": "Connected",
 		"UI_USB_STATE_DISCONNECTED": "Disconnected",
+		"UI_USB_STATE_GAVE_UP": "Stopped after %d failed attempts · %s · check the cable, then Connect",
 		"UI_USB_REASON_REFUSED": "connection refused (adb reverse missing or robot service not running)",
 		"UI_USB_REASON_TIMEOUT": "connection timed out",
 		"UI_USB_REASON_CLOSED": "connection closed by the robot side",
@@ -631,6 +632,7 @@ const MESSAGES := {
 		"UI_USB_STATE_RETRYING": "重试中 · %.0f 秒后 · %s",
 		"UI_USB_STATE_CONNECTED": "已连接",
 		"UI_USB_STATE_DISCONNECTED": "已断开",
+		"UI_USB_STATE_GAVE_UP": "连续 %d 次连接失败，已停止 · %s · 请检查数据线后点击连接",
 		"UI_USB_REASON_REFUSED": "连接被拒绝（adb reverse 缺失或机器人服务未运行）",
 		"UI_USB_REASON_TIMEOUT": "连接超时",
 		"UI_USB_REASON_CLOSED": "机器人端关闭了连接",
@@ -831,6 +833,24 @@ var current_locale: String = FALLBACK_LOCALE
 func _ready() -> void:
 	_register_translations()
 	apply_system_locale()
+	_install_cjk_fallback_font()
+
+
+## Fullwidth CJK punctuation next to Latin text or digits ("Robot）", "63903（")
+## is shaped in the default (Latin-only) font's run, where the OS fallback does
+## not reach it, so it rendered as tofu. An explicit fallback is used per glyph.
+func _install_cjk_fallback_font() -> void:
+	var base: Font = ThemeDB.fallback_font
+	var paths := OS.get_system_font_path_for_text("sans-serif", "中文（），。：", "zh", "Hans")
+	if base == null or paths.is_empty():
+		return
+	var cjk := FontFile.new()
+	if cjk.load_dynamic_font(paths[0]) != OK:
+		return
+	var fallbacks: Array[Font] = base.fallbacks
+	fallbacks.append(cjk)
+	base.fallbacks = fallbacks
+	print("[Localization] CJK fallback font: %s" % paths[0])
 
 
 func apply_system_locale() -> void:

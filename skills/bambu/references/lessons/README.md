@@ -30,6 +30,9 @@
 | [`2026-09-11-h2-project-file-protocol.md`](2026-09-11-h2-project-file-protocol.md) | H2 系列 LAN 打印、FTPS `STOR` 返回 `553` | 未使用官方 BRTC/eMMC 本地打印接口；失败后未经新授权自动重发 |
 | [`2026-09-11-h2-local-mqtt-readiness.md`](2026-09-11-h2-local-mqtt-readiness.md) | H2 本地连接成功、BRTC 上传后发送阶段返回 `-4030` | 未发送 `pushall` 并等待本地 `push_status`；把连接回调误当作发布通道就绪 |
 | [`2026-09-11-h2-device-cert-signing.md`](2026-09-11-h2-device-cert-signing.md) | H2 已收到 `push_status`，但特权打印命令仍返回 `-4030` | 未安装应用/设备证书；缺少 `device_cert_installed` 就绪证据 |
+| [`2026-12-01-h2-lan-only-blocks-device-cert.md`](2026-12-01-h2-lan-only-blocks-device-cert.md) | H2 LAN 提交前 `local-connect` 在证书阶段超时、打印机开着仅局域网模式 | `device_cert_ready` 不为 true；用只读命令正常替代证书就绪 |
+| [`2026-12-03-h2-lan-submit-stays-idle.md`](2026-12-03-h2-lan-submit-stays-idle.md) | H2 LAN 提交返回成功但打印机持续 `IDLE` | 未确认无隐藏任务就重发；无提交锁导致重复提交 |
+| [`2026-12-07-feature-cuts-bed-tangent-contact.md`](2026-12-07-feature-cuts-bed-tangent-contact.md) | 横躺圆柱/圆锥/圆角件底部开槽、缝或孔 | 贴床切线被挖掉导致局部悬空，成片外墙从空中起打未经接受 |
 
 H2 系列排障按表中顺序执行：先区分 FTPS 数据连接与写入能力，再切换 BRTC/eMMC，随后验证
 本地 `push_status`，最后验证设备证书。某一层成功不能替代下一层；只有目标任务进入
