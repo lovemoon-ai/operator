@@ -70,6 +70,27 @@ partsmith assembly <design> <rev> assembly.json   # 格式见 partsmith -h；也
 - 用户在网页填实测值后会发来【设计反馈】装配检查消息：把实测尺寸改成 `measured`、按实测值复查，
   用 `partsmith assembly` 更新；需要改结构就发新版本并附新报告。
 
+## 项目：多个设计之间的装配
+
+多个设计要装在一起时（机器人底盘 + 各种支架、车端 + 桩端），放进一个项目。网页设计列表里项目是
+一个可折叠节点，点开看整体装配、装配关系和检查状态。
+
+```bash
+partsmith project set <project> --name "…" --desc "…"
+partsmith project bind <project>                 # 当前 task 成为项目 task（负责全部设计）
+partsmith project add <project> <design> --pose x,y,z,rx,ry,rz   # 在项目坐标系里的位置（mm / 度，XYZ）
+partsmith project link <project> <link-id> --from <装上去的设计> --to <被装的设计> --title "…" assembly.json
+partsmith project show <project>                 # 设计、位置、关系（含是否需复查）、实测值
+partsmith bind <design>                          # 子 task 接管某个设计，它的网页反馈发到子 task
+```
+
+- 一个项目一个项目 task；可以用 conductor 新建子 task，子 task 里 `partsmith bind <design>`。没被
+  接管的设计，反馈发给项目 task。
+- 已有结构（底盘、机架）单独作为一个设计，零件全部 `role: "ref"`；实测值记在项目上，所有关系共用。
+- 关系报告格式同 `partsmith assembly`，但零件写 `"<design>/<file>"`、坐标用项目坐标系。报告记录
+  检查时双方的版本；任何一方发新版本后网页显示"需复查"，收到【装配关系】消息后按最新版本复查。
+- 一个设计内部的装配（如桩体各零件）仍用该设计版本上的 `assembly`。
+
 ## 打印：作为打印 AI 执行 job
 
 打印任务的第一条消息包含 job ID、零件、打印机 profile、材料、用途和任务目录。必须同时遵守
